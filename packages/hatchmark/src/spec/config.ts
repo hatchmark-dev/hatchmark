@@ -447,10 +447,15 @@ const readCopy = {
   copy: "every column, so editing metrics never refetches",
 };
 
+const databaseFile = relativePath.refine((p) => !isRemotePath(p.toLowerCase()), {
+  error:
+    "must be a database file inside the project; duckdb and sqlite sources can't read cloud storage",
+});
+
 const duckdbSource = z
   .strictObject({
     type: z.literal("duckdb"),
-    path: relativePath,
+    path: databaseFile,
     table: tableName.meta({
       description: "The table or view to read, as name or schema.name; without a schema, main.",
     }),
@@ -461,7 +466,7 @@ const duckdbSource = z
 const sqliteSource = z
   .strictObject({
     type: z.literal("sqlite"),
-    path: relativePath,
+    path: databaseFile,
     table: tableName.meta({ description: "The table or view to read from the SQLite file." }),
     ...fileSourceOptions,
   })
