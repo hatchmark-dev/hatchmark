@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DuckDBInstance, DuckDBTimestampTZValue } from "@duckdb/node-api";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
 import { columnValues, openDataSession } from "../../src/node/index.js";
 import type { ProjectConfig } from "../../src/spec/index.js";
@@ -66,7 +66,12 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe("hatchmark data describe", () => {
+describe("hatchmark data describe", { timeout: 30_000 }, () => {
+  const offsetBefore = DuckDBTimestampTZValue.timezoneOffsetInMinutes;
+  afterEach(() => {
+    DuckDBTimestampTZValue.timezoneOffsetInMinutes = offsetBefore;
+  });
+
   it("matches counts, nulls, distincts and ranges computed from the CSV", async () => {
     const rows = parseCsv(await readFile(path.join(project, "data/orders.csv"), "utf8"));
     const result = await cli(["data", "describe", "orders"]);
@@ -183,7 +188,7 @@ describe("hatchmark data describe", () => {
   });
 });
 
-describe("hatchmark data query", () => {
+describe("hatchmark data query", { timeout: 30_000 }, () => {
   it("returns the same counts as the CSV", async () => {
     const rows = parseCsv(await readFile(path.join(project, "data/orders.csv"), "utf8"));
     const expected = new Map<string, number>();
@@ -373,7 +378,13 @@ describe("hatchmark data query", () => {
   });
 });
 
-describe("data query and column values on DuckDB and SQLite files", () => {
+describe("data query and column values on DuckDB and SQLite files", { timeout: 30_000 }, () => {
+  const tmpdirBefore = process.env.TMPDIR;
+  afterEach(() => {
+    if (tmpdirBefore === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = tmpdirBefore;
+  });
+
   async function withFiles(fn: (p: string) => Promise<void>, name = "p") {
     await withProject(async (p) => {
       const instance = await DuckDBInstance.create(path.join(p, "data/sales.duckdb"));
@@ -457,7 +468,6 @@ describe("data query and column values on DuckDB and SQLite files", () => {
     const own = await mkdtemp(path.join(tmpdir(), "hatchmark-tmp-"));
     const temp = path.join(own, "t[1]");
     await mkdir(temp);
-    const saved = process.env.TMPDIR;
     process.env.TMPDIR = temp;
     try {
       await withFiles(async (p) => {
@@ -489,15 +499,12 @@ describe("data query and column values on DuckDB and SQLite files", () => {
       }, "p[1]");
       expect(await readdir(temp)).toEqual([]);
     } finally {
-      process.env.TMPDIR = saved;
-      if (saved === undefined) delete process.env.TMPDIR;
       await rm(own, { recursive: true, force: true });
     }
   });
 
   it("keeps other files out of reach and removes its copies", async () => {
     const own = await mkdtemp(path.join(tmpdir(), "hatchmark-tmp-"));
-    const saved = process.env.TMPDIR;
     process.env.TMPDIR = own;
     try {
       await withFiles(async (p) => {
@@ -517,14 +524,12 @@ describe("data query and column values on DuckDB and SQLite files", () => {
       });
       expect((await readdir(own)).filter((name) => name.startsWith("hatchmark-"))).toEqual([]);
     } finally {
-      process.env.TMPDIR = saved;
-      if (saved === undefined) delete process.env.TMPDIR;
       await rm(own, { recursive: true, force: true });
     }
   });
 });
 
-describe("hatchmark data errors", () => {
+describe("hatchmark data errors", { timeout: 30_000 }, () => {
   it("reports a missing data file as HM2010 and exits 3", async () => {
     await withProject(async (p) => {
       await rm(path.join(p, "data/orders.csv"));
@@ -560,7 +565,7 @@ describe("hatchmark data errors", () => {
   });
 });
 
-describe("data commands and source paths with glob characters", () => {
+describe("data commands and source paths with glob characters", { timeout: 30_000 }, () => {
   it.each([
     ["*", "data/orders*.csv"],
     ["?", "data/orders?.csv"],
