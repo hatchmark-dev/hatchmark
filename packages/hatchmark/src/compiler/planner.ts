@@ -46,6 +46,7 @@ import { planHorizons, type TimeColumn } from "./horizons.js";
 import { paramsForQuery, resolveParams } from "./params.js";
 import {
   type BlockPlan,
+  bindsSelect,
   type Compiler,
   type MeasureComponent,
   type MeasureExpression,
@@ -1468,9 +1469,7 @@ export function appliedFilters(
   return filters.filter((filter) => {
     if (filter.type === "period") return !readsNoData(plan);
     if (filter.type !== "select") return true;
-    return plan.queries.some((q) =>
-      q.params.some((p) => p.kind === "select" && p.id === filter.id),
-    );
+    return bindsSelect(plan, filter.id);
   });
 }
 

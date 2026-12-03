@@ -111,7 +111,7 @@ import type {
   QueryPlan,
   QueryResult,
 } from "./plan.js";
-import { waterfallRows } from "./plan.js";
+import { bindsSelect, waterfallRows } from "./plan.js";
 import { tableGroupingSets } from "./planner.js";
 import { elapsedShare, flowTarget, pointTarget, targetBuckets } from "./targets.js";
 import {
@@ -3473,7 +3473,7 @@ function selectFilters(
 ): { selectFilters: NonNullable<DashboardData["selectFilters"]> } | Record<string, never> {
   const queries = new Map(plan.queries.map((q) => [q.id, q]));
   const shown = plan.params.flatMap((param) => {
-    if (param.kind !== "select" || param.sources.length === 0 || param.crossfilter) return [];
+    if (param.kind !== "select" || param.crossfilter || !bindsSelect(plan, param.id)) return [];
     const filter = filters?.find((f) => f.type === "select" && f.id === param.id);
     const values = selectValues({ ...param, source: "" }, context.bindings);
     const blocks = plan.blocks

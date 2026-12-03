@@ -357,18 +357,24 @@ describe("asking about a page that reads no data", { timeout: 30_000 }, () => {
         JSON.parse(html.match(/data-hm-pages[^>]*>(.*?)<\/script>/)?.[1] ?? "null");
       const expected = { monthly, sales: ["window", "region"] };
 
+      const hasSelect = (html: string) => /<div class="hm-select[ "]/.test(html);
+
       const out = path.join(root, "out");
       expect((await cli(["build", "--json", "--out", out], root)).code).toBe(0);
-      expect(links(await readFile(path.join(out, "sales", "index.html"), "utf8"))).toEqual(
-        expected,
-      );
+      const built = (page: string) => readFile(path.join(out, page, "index.html"), "utf8");
+      expect(links(await built("sales"))).toEqual(expected);
+      expect(hasSelect(await built("sales"))).toBe(true);
+      expect(hasSelect(await built("monthly"))).toBe(false);
 
       const started = await startDevServer({ root, port: 0, host: "127.0.0.1", log: () => {} });
       if ("report" in started) throw new Error(JSON.stringify(started.report));
       try {
         await started.server.idle();
-        const html = await (await fetch(new URL("/sales/", started.server.url))).text();
-        expect(links(html)).toEqual(expected);
+        const served = async (page: string) =>
+          (await fetch(new URL(`/${page}/`, started.server.url))).text();
+        expect(links(await served("sales"))).toEqual(expected);
+        expect(hasSelect(await served("sales"))).toBe(true);
+        expect(hasSelect(await served("monthly"))).toBe(false);
       } finally {
         await started.server.close();
       }
