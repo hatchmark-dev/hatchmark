@@ -241,10 +241,12 @@ export async function startDevServer(
   const databases = createDatabaseStore({ root, env });
   let texts = new Map<string, string>();
   let reading: Map<string, string> | undefined;
+  let invalidated = new Set<string>();
   const held = new Map<string, object>();
   const forget = (file: string) => {
     texts.delete(file);
     reading?.delete(file);
+    invalidated.add(file);
     held.delete(file);
   };
   const nodeHost = nodeProjectHost(root, env, databases);
@@ -253,7 +255,7 @@ export async function startDevServer(
     readText: async (file) => {
       const at = projectPath(root, file);
       const text = (held.has(at) ? texts.get(at) : undefined) ?? (await nodeHost.readText(file));
-      if (text) reading?.set(at, text);
+      if (text && !invalidated.has(at)) reading?.set(at, text);
       return text;
     },
   };
@@ -350,6 +352,7 @@ export async function startDevServer(
       else if (now.size === 0 && texts.has(file)) hold(file);
     }
     reading = new Map();
+    invalidated = new Set();
     const loaded = await loadProject(host);
     const next = loaded.project;
     const spec = next?.config.spec;

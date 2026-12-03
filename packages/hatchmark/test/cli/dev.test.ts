@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import palettes from "@hatchmark/render/themes/palettes.json" with { type: "json" };
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dev } from "../../src/cli/commands/dev.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
@@ -10,6 +10,41 @@ import { runDashboard } from "../../src/compiler/index.js";
 import { type DevServer, startDevServer } from "../../src/dev/server.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { copyProject, EXAMPLE } from "../node/fixture.js";
+
+const hooks = vi.hoisted(() => ({
+  read: undefined as undefined | ((file: string, text: string | undefined) => Promise<void>),
+  unlink: undefined as undefined | ((file: string) => void),
+}));
+
+vi.mock("../../src/node/index.js", async (original) => {
+  const mod = await original<typeof import("../../src/node/index.js")>();
+  return {
+    ...mod,
+    nodeProjectHost: (...args: Parameters<typeof mod.nodeProjectHost>) => {
+      const host = mod.nodeProjectHost(...args);
+      return {
+        ...host,
+        readText: async (file: string) => {
+          const text = await host.readText(file);
+          await hooks.read?.(file, text);
+          return text;
+        },
+      };
+    },
+  };
+});
+
+vi.mock("vite", async (original) => {
+  const mod = await original<typeof import("vite")>();
+  return {
+    ...mod,
+    createServer: async (...args: Parameters<typeof mod.createServer>) => {
+      const vite = await mod.createServer(...args);
+      vite.watcher.on("unlink", (file) => hooks.unlink?.(file));
+      return vite;
+    },
+  };
+});
 
 interface HmrMessage {
   type: string;
@@ -800,6 +835,48 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
         await writeFile(sales, "");
         const error = await dev.hmr.next("hatchmark:error", 5_000);
         expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+      },
+    },
+    {
+      name: "read in flight across unlink and empty recreation: not held",
+      wait: 10_000,
+      async run(dev, sales) {
+        const trends = dev.file("dashboards/trends.yaml");
+        let release = () => {};
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        try {
+          const captured = new Promise<string | undefined>((resolve) => {
+            hooks.read = async (file, text) => {
+              if (file !== "dashboards/sales.yaml") return;
+              hooks.read = undefined;
+              resolve(text);
+              await released;
+            };
+          });
+          const unlinked = new Promise<void>((resolve) => {
+            hooks.unlink = (file) => {
+              if (path.basename(file) === "sales.yaml") resolve();
+            };
+          });
+          await writeFile(
+            `${dev.dir}.edit`,
+            (await readFile(trends, "utf8")).replace(/^title:.*$/m, "title: Trends over time"),
+          );
+          await rename(`${dev.dir}.edit`, trends);
+          expect(await captured).toContain("Revenue by channel");
+          await rm(sales);
+          await unlinked;
+          await writeFile(sales, "", { flag: "wx" });
+          release();
+          const error = await dev.hmr.next("hatchmark:error", 5_000);
+          expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+        } finally {
+          release();
+          hooks.read = undefined;
+          hooks.unlink = undefined;
+        }
       },
     },
   ];
