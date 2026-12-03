@@ -105,6 +105,11 @@ const statements = (outside: string): Record<string, string> => {
     attach: `count(*)); ATTACH ${secret("evil.duckdb")} AS evil; SELECT (count(*)`,
     copy: `count(*)); COPY (SELECT 1) TO ${secret("written.csv")}; SELECT (count(*)`,
     load: "count(*)); LOAD httpfs; SELECT (count(*)",
+    cr_comment: "count(*) -- c\r); CREATE TEMP TABLE hm_injected AS SELECT 1; SELECT (count(*)\n",
+    unicode_dollar:
+      "count(*) + (SELECT 0 FROM (SELECT 1) é$$)); CREATE TEMP TABLE hm_injected AS SELECT 1; SELECT (count(*) + (SELECT 0 FROM (SELECT 1) é$$)",
+    e_string:
+      "count(*) + length(E'\\' ')); CREATE TEMP TABLE hm_injected AS SELECT 1; SELECT (count(*) + length(E'\\' ')",
     overwrite_source:
       "count(*)); COPY (SELECT 1 AS x) TO (current_setting('allowed_paths')[1]) (FORMAT csv); SELECT (count(*)",
   };
@@ -309,6 +314,13 @@ describe("a sql metric is one SQL expression", () => {
       inject(
         loaded,
         "read_csv",
+        '(WITH d AS (UPDATE "__hm_source_lite" SET x = 999 RETURNING 1) SELECT count(*) FROM d)',
+      );
+      expect((await runDashboard(loaded, "read_csv", executor)).data).toBeUndefined();
+      await unchanged("a data-modifying CTE");
+      inject(
+        loaded,
+        "read_csv",
         "(SELECT count(*) FROM duckdb_tables() WHERE table_name = 'hm_injected')",
       );
       expect(kpi((await runDashboard(loaded, "read_csv", executor)).data?.blocks)).toContain(
@@ -461,6 +473,8 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
         await executor.close();
       }
     };
+    expect((await build("forge")).diagnostics?.map((d) => d.code)).toContain("HM2015");
+    inject(written.project, "forge", forge.replace("count(*));", "count(*) -- c\r);"));
     expect((await build("forge")).diagnostics?.map((d) => d.code)).toContain("HM2015");
     const total = await build("total");
     expect(kpi(total.data?.blocks)).toContain('"value":11');

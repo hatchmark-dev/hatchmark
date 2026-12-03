@@ -1,4 +1,4 @@
-const IDENTIFIER_CHAR = /[A-Za-z0-9_$]/;
+const IDENTIFIER_CHAR = /[A-Za-z0-9_$\u0080-\u{10FFFF}]/u;
 
 /**
  * Why a sql metric's text is not one self-contained expression, or undefined when it is. Its
@@ -12,19 +12,24 @@ export function sqlExpressionProblem(text: string): string | undefined {
     const ch = text[i];
     const pair = text.slice(i, i + 2);
     if (ch === "'" || ch === '"') {
-      let end = text.indexOf(ch, i + 1);
-      while (end >= 0 && text[end + 1] === ch) end = text.indexOf(ch, end + 2);
-      if (end < 0)
+      const escapes =
+        ch === "'" && /[eE]/.test(text[i - 1] ?? "") && !IDENTIFIER_CHAR.test(text[i - 2] ?? "");
+      let end = i + 1;
+      while (end < text.length && (text[end] !== ch || text[end + 1] === ch)) {
+        end += (escapes && text[end] === "\\") || text[end] === ch ? 2 : 1;
+      }
+      if (end >= text.length) {
         return ch === "'" ? "a string literal is not closed" : "a quoted name is not closed";
+      }
       i = end + 1;
       continue;
     }
     if (pair === "--") {
-      const end = text.indexOf("\n", i);
+      const end = text.slice(i).search(/[\r\n]/);
       if (end < 0) {
         return "a -- comment on its last line would hide the rest of the query; end the text with a new line or use /* */";
       }
-      i = end + 1;
+      i += end + 1;
       continue;
     }
     if (pair === "/*") {
@@ -44,7 +49,9 @@ export function sqlExpressionProblem(text: string): string | undefined {
     }
     const dollar =
       ch === "$" && !IDENTIFIER_CHAR.test(text[i - 1] ?? "")
-        ? /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(text.slice(i))?.[0]
+        ? /^\$(?:[A-Za-z_\u0080-\u{10FFFF}][A-Za-z0-9_\u0080-\u{10FFFF}]*)?\$/u.exec(
+            text.slice(i),
+          )?.[0]
         : undefined;
     if (dollar !== undefined) {
       const end = text.indexOf(dollar, i + dollar.length);
