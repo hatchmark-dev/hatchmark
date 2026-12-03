@@ -538,8 +538,8 @@ describe("scratch directories a stopped build left behind", () => {
       },
     });
     const tmp = path.join(written.root, ".hatchmark", "tmp");
-    const fresh = path.join(tmp, "executor-fresh");
-    const stale = path.join(tmp, "executor-stale");
+    const fresh = path.join(tmp, "hatchmark-executor-fresh");
+    const stale = path.join(tmp, "hatchmark-executor-stale");
     for (const dir of [fresh, stale]) {
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, "heartbeat"), "");
@@ -578,8 +578,8 @@ describe("scratch directories a stopped build left behind", () => {
   it("removes a stale one whatever process id its name carries, without a heartbeat file too", async () => {
     const { root, tmp } = await project();
     const old = new Date(Date.now() - 11 * 60_000);
-    const named = path.join(tmp, "executor-1-abandoned");
-    const bare = path.join(tmp, "executor-no-heartbeat");
+    const named = path.join(tmp, "hatchmark-executor-1-abandoned");
+    const bare = path.join(tmp, "hatchmark-executor-no-heartbeat");
     await mkdir(path.join(named, "spill"), { recursive: true });
     await writeFile(path.join(named, "heartbeat"), "");
     await utimes(path.join(named, "heartbeat"), old, old);
@@ -588,7 +588,7 @@ describe("scratch directories a stopped build left behind", () => {
     await cli(["build", "--json", "--cwd", root], { ...quiet, cwd: root });
     expect(existsSync(named)).toBe(false);
     expect(existsSync(bare)).toBe(false);
-    expect(existsSync(path.join(tmp, "executor-fresh"))).toBe(true);
+    expect(existsSync(path.join(tmp, "hatchmark-executor-fresh"))).toBe(true);
   });
 
   for (const [name, args] of ENTRY_POINTS) {
@@ -604,9 +604,11 @@ describe("scratch directories a stopped build left behind", () => {
         await cli(args(root), { ...quiet, cwd: root });
       }
       const left = await readdir(tmp);
-      expect(left).not.toContain("executor-stale");
-      expect(left).toContain("executor-fresh");
-      expect(left.filter((n) => n.startsWith("executor-"))).toEqual(["executor-fresh"]);
+      expect(left).not.toContain("hatchmark-executor-stale");
+      expect(left).toContain("hatchmark-executor-fresh");
+      expect(left.filter((n) => n.startsWith("hatchmark-executor-"))).toEqual([
+        "hatchmark-executor-fresh",
+      ]);
     });
   }
 
