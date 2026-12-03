@@ -15,10 +15,10 @@ vi.mock("../../src/compiler/sql.js", async (orig) => {
   const m = await orig<typeof import("../../src/compiler/sql.js")>();
   return {
     ...m,
-    fanQuerySql: (...a: Parameters<typeof m.fanQuerySql>) => {
+    fanGroupsQuerySql: (...a: Parameters<typeof m.fanGroupsQuerySql>) => {
       toggle.calls++;
       if (!toggle.fan) return undefined;
-      const out = m.fanQuerySql(...a);
+      const out = m.fanGroupsQuerySql(...a);
       if (out) toggle.fanned++;
       return out;
     },
