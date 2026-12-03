@@ -285,6 +285,20 @@ export async function build(
   flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
   deps: BuildDeps = defaultDeps,
 ): Promise<CommandResult> {
+  const terminate = () => process.exit(143);
+  process.once("SIGTERM", terminate);
+  try {
+    return await buildOnce(ctx, flags, deps);
+  } finally {
+    process.off("SIGTERM", terminate);
+  }
+}
+
+async function buildOnce(
+  ctx: CommandContext,
+  flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
+  deps: BuildDeps,
+): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env });
   const { project, diagnostics: loadDiagnostics } = await loadProject(
     nodeProjectHost(ctx.root, ctx.io.env, databases),

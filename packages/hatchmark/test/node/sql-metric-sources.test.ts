@@ -1,6 +1,5 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,7 +7,10 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dev } from "../../src/cli/commands/dev.js";
+import { run as cli } from "../../src/cli/main.js";
 import { runDashboard } from "../../src/compiler/index.js";
+import { startDevServer } from "../../src/dev/server.js";
 import type { DatabaseStore } from "../../src/node/database.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS, type Project } from "../../src/spec/index.js";
@@ -361,25 +363,113 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
       await executor.close();
     }
     expect(process.listeners("exit").filter((l) => !listening.has(l))).toEqual([]);
+  });
+});
 
-    const stateTmp = path.join(written.root, ".hatchmark", "tmp");
-    const stopped = spawnSync(process.execPath, ["-e", ""]).pid;
-    const abandoned = `executor-${stopped}-abandoned`;
-    const live = `executor-${process.pid}-live`;
-    for (const dir of [abandoned, live]) {
-      await mkdir(path.join(stateTmp, dir));
-      await writeFile(path.join(stateTmp, dir, "copy-0.parquet"), "");
+describe("scratch directories a stopped build left behind", () => {
+  const ENTRY_POINTS: [string, (root: string) => string[]][] = [
+    ["build", (root) => ["build", "--json", "--cwd", root]],
+    ["build --no-cache", (root) => ["build", "--json", "--no-cache", "--cwd", root]],
+    ["query", (root) => ["query", "total", "--json", "--cwd", root]],
+    ["dev", () => []],
+  ];
+
+  async function project() {
+    const written = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Abandoned scratch",
+        timezone: "UTC",
+        sources: {
+          orders: { type: "csv", path: "data/orders.csv" },
+          warehouse: { type: "postgres", env: "HM_SOURCES_TEST_UNSET_DB", table: "t" },
+        },
+      },
+      "data/orders.csv": `id,ts,x\n1,${AT},5\n`,
+      "metrics/total.yaml": metric({
+        type: "aggregate",
+        aggregate: "sum",
+        column: "x",
+        table: "orders",
+        time: "ts",
+      }),
+      "dashboards/main.yaml": {
+        title: "Main",
+        blocks: [{ type: "kpi", id: "kpi", metric: "total", compare: "none" }],
+      },
+    });
+    const tmp = path.join(written.root, ".hatchmark", "tmp");
+    const fresh = path.join(tmp, "executor-fresh");
+    const stale = path.join(tmp, "executor-stale");
+    for (const dir of [fresh, stale]) {
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, "heartbeat"), "");
+      await writeFile(path.join(dir, "copy-0.parquet"), "");
     }
-    const next = await createDuckDbExecutor({ root: written.root, config, databases: store });
+    const old = new Date(Date.now() - 11 * 60_000);
+    await utimes(path.join(stale, "heartbeat"), old, old);
+    return { root: written.root, tmp };
+  }
+
+  const quiet = {
+    stdout: () => {},
+    stderr: () => {},
+    env: {},
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  };
+
+  it("removes a stale one in the system temp directory and keeps a fresh one", async () => {
+    const { root } = await project();
+    const fresh = await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
+    const stale = await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
     try {
-      const left = await readdir(stateTmp);
-      expect(left).not.toContain(abandoned);
-      expect(left).toContain(live);
+      for (const dir of [fresh, stale]) await writeFile(path.join(dir, "heartbeat"), "");
+      const old = new Date(Date.now() - 11 * 60_000);
+      await utimes(path.join(stale, "heartbeat"), old, old);
+      await cli(["build", "--json", "--cwd", root], { ...quiet, cwd: root });
+      expect(existsSync(stale)).toBe(false);
+      expect(existsSync(fresh)).toBe(true);
     } finally {
-      await next.close();
-      await rm(path.join(stateTmp, live), { recursive: true, force: true });
+      await rm(fresh, { recursive: true, force: true });
+      await rm(stale, { recursive: true, force: true });
     }
   });
+
+  it("removes a stale one whatever process id its name carries, without a heartbeat file too", async () => {
+    const { root, tmp } = await project();
+    const old = new Date(Date.now() - 11 * 60_000);
+    const named = path.join(tmp, "executor-1-abandoned");
+    const bare = path.join(tmp, "executor-no-heartbeat");
+    await mkdir(path.join(named, "spill"), { recursive: true });
+    await writeFile(path.join(named, "heartbeat"), "");
+    await utimes(path.join(named, "heartbeat"), old, old);
+    await mkdir(bare);
+    await utimes(bare, old, old);
+    await cli(["build", "--json", "--cwd", root], { ...quiet, cwd: root });
+    expect(existsSync(named)).toBe(false);
+    expect(existsSync(bare)).toBe(false);
+    expect(existsSync(path.join(tmp, "executor-fresh"))).toBe(true);
+  });
+
+  for (const [name, args] of ENTRY_POINTS) {
+    it(`${name} removes a stale one and keeps one whose owner is alive`, async () => {
+      const { root, tmp } = await project();
+      if (name === "dev") {
+        await dev(
+          { io: { ...quiet, cwd: root }, root, mode: "json", color: false, quiet: true },
+          { port: "0", host: "127.0.0.1", open: false },
+          { start: startDevServer, stopped: async () => {} },
+        );
+      } else {
+        await cli(args(root), { ...quiet, cwd: root });
+      }
+      const left = await readdir(tmp);
+      expect(left).not.toContain("executor-stale");
+      expect(left).toContain("executor-fresh");
+      expect(left.filter((n) => n.startsWith("executor-"))).toEqual(["executor-fresh"]);
+    });
+  }
 });
 
 describe.skipIf(POSTGRES === undefined)("a sql metric on a PostgreSQL source", () => {

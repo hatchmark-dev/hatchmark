@@ -1,5 +1,5 @@
 import { constants, rmSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -179,19 +179,25 @@ export async function createDuckDbExecutor(options: {
     options.state ??
     (databases?.root === options.root ? databases.state : undefined) ??
     path.join(options.root, ".hatchmark");
+  await removeAbandonedScratch(path.join(databases?.state ?? state, "tmp"), "executor-");
+  await removeAbandonedScratch(tmpdir(), "hatchmark-executor-");
   const stateTmp = path.join(state, "tmp");
   const scratch = Object.values(options.config.sources).some(
     (s) => isDatabaseSource(s) || isRemoteSource(s),
   )
     ? await mkdir(stateTmp, { recursive: true })
-        .then(async () => {
-          await removeAbandonedScratch(stateTmp);
-          return mkdtemp(path.join(stateTmp, `executor-${process.pid}-`));
-        })
-        .catch(() => mkdtemp(path.join(tmpdir(), `hatchmark-executor-${process.pid}-`)))
-    : await mkdtemp(path.join(tmpdir(), `hatchmark-executor-${process.pid}-`));
+        .then(() => mkdtemp(path.join(stateTmp, "executor-")))
+        .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
+    : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
   const removeScratch = () => rmSync(scratch, { recursive: true, force: true });
   process.on("exit", removeScratch);
+  const heartbeat = path.join(scratch, HEARTBEAT);
+  await writeFile(heartbeat, "");
+  const beating = setInterval(() => {
+    const now = new Date();
+    utimes(heartbeat, now, now).catch(() => undefined);
+  }, HEARTBEAT_MS);
+  beating.unref();
   const instance = await DuckDBInstance.create(":memory:", {
     ...CONFINED,
     temp_directory: path.join(scratch, "spill"),
@@ -565,6 +571,7 @@ export async function createDuckDbExecutor(options: {
       }
       connection.closeSync();
       instance.closeSync();
+      clearInterval(beating);
       process.off("exit", removeScratch);
       await rm(scratch, { recursive: true, force: true });
       await ownStore?.close();
@@ -1460,21 +1467,24 @@ const CONFINED = {
   autoinstall_known_extensions: "false",
 };
 
-/** Removes the scratch directories in dir that belong to processes no longer running. */
-async function removeAbandonedScratch(dir: string): Promise<void> {
-  for (const entry of await readdir(dir)) {
-    const pid = Number(/^executor-(\d+)-/.exec(entry)?.[1]);
-    if (!Number.isInteger(pid) || pid <= 0 || running(pid)) continue;
-    await rm(path.join(dir, entry), { recursive: true, force: true });
-  }
-}
+const HEARTBEAT = "heartbeat";
+const HEARTBEAT_MS = 30_000;
+const ABANDONED_MS = 10 * 60_000;
 
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+/**
+ * Removes the scratch directories in dir named with prefix whose heartbeat is older than
+ * ABANDONED_MS: their executor stopped without closing, in this process or another one,
+ * possibly in another container that shares the state directory.
+ */
+async function removeAbandonedScratch(dir: string, prefix: string): Promise<void> {
+  const entries = await readdir(dir).catch(() => [] as string[]);
+  for (const entry of entries.filter((e) => e.startsWith(prefix))) {
+    const at = path.join(dir, entry);
+    const beat = await stat(path.join(at, HEARTBEAT))
+      .catch(() => stat(at))
+      .catch(() => undefined);
+    if (beat === undefined || Date.now() - beat.mtimeMs <= ABANDONED_MS) continue;
+    await rm(at, { recursive: true, force: true });
   }
 }
 
