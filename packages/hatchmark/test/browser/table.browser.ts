@@ -480,8 +480,8 @@ describe("sideways scroll cue", () => {
         expect(start.background).toBe(start.card);
         expect(start.edge).not.toContain("-1px 0px 0px 0px inset");
         await page.click(".hm-more-cue");
-        await page.waitForFunction(
-          () => (document.querySelector(".hm-table-wrap") as HTMLElement).scrollLeft > 0,
+        await page.waitForFunction(() =>
+          document.querySelector(".hm-table-wrap")?.classList.contains("hm-sx"),
         );
         const moved = await cue(page);
         expect(moved.scrolled).toBe(true);
@@ -570,7 +570,14 @@ describe("sideways scroll cue", () => {
     const page = await open("tall", 390);
     expect(await page.$eval(".hm-table-wrap", (n) => n.classList.contains("hm-grow"))).toBe(true);
     await page.evaluate(() => window.scrollTo(0, 600));
-    await page.waitForTimeout(100);
+    await page.waitForFunction(() => {
+      const cell = document.querySelector(".hm-table thead th:last-child") as HTMLElement;
+      const box = (document.querySelector(".hm-more-cue") as HTMLElement).getBoundingClientRect();
+      const head = cell.getBoundingClientRect();
+      return (
+        head.top < 100 && Math.abs(box.top + box.height / 2 - (head.top + head.height / 2)) < 1
+      );
+    });
     const place = await page.evaluate(() => {
       const cell = document.querySelector(".hm-table thead th:last-child") as HTMLElement;
       const box = (document.querySelector(".hm-more-cue") as HTMLElement).getBoundingClientRect();
