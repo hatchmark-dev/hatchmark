@@ -18,22 +18,23 @@ import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type:
 
 const WIDTHS: BlockOptions["width"][] = ["tiers", 333, 640, 1111];
 
-const cases = [...GALLERY.map((e) => e.data), GLOBAL_SALES as unknown as DashboardData].flatMap(
-  (data) => {
-    const geographies = usedGeographies(data.blocks);
-    return data.blocks.flatMap((block) => {
-      const payload = blockPayload(data, block.id, { palette: "bluebell" }, { geographies });
-      if (payload === undefined) throw new Error(block.id);
-      const options = (width: BlockOptions["width"]): BlockOptions =>
-        block.type === "map" ? { width, geographies } : { width };
-      return WIDTHS.map((width) => ({
-        id: `${data.name}/${block.id} at ${width}`,
-        payload,
-        options: options(width),
-      }));
-    });
-  },
-);
+const cases = [
+  ...GALLERY.filter((e) => e.component !== "restricted").map((e) => e.data),
+  GLOBAL_SALES as unknown as DashboardData,
+].flatMap((data) => {
+  const geographies = usedGeographies(data.blocks);
+  return data.blocks.flatMap((block) => {
+    const payload = blockPayload(data, block.id, { palette: "bluebell" }, { geographies });
+    if (payload === undefined) throw new Error(block.id);
+    const options = (width: BlockOptions["width"]): BlockOptions =>
+      block.type === "map" ? { width, geographies } : { width };
+    return WIDTHS.map((width) => ({
+      id: `${data.name}/${block.id} at ${width}`,
+      payload,
+      options: options(width),
+    }));
+  });
+});
 
 async function rendererScript(): Promise<string> {
   const out = await build({

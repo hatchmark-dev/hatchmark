@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { stateDir } from "../../src/node/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
 const TYPES: Record<string, string> = {
@@ -465,7 +466,10 @@ describe("a reader without one metric", () => {
   ] as const) {
     it(`sees every block that doesn't use it (${query || "default"})`, async () => {
       const manifest = JSON.parse(
-        await readFile(path.join(roots.split ?? "", "_hatchmark", "split.json"), "utf8"),
+        await readFile(
+          path.join(stateDir(path.dirname(roots.split ?? ""), process.env), "split.json"),
+          "utf8",
+        ),
       ) as { pages: { page: string; parts: { file: string; metrics: string[] }[] }[] };
       const parts = manifest.pages.find((p) => p.page === "picks")?.parts ?? [];
       const denied = parts.filter((p) => p.metrics.includes("orders"));
