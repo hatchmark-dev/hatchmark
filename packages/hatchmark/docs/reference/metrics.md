@@ -108,6 +108,8 @@ better: up
   `coalesce(sum(amount), 99)`. An additive metric whose SQL gives null there shows 0.
 - Build warns when a table's rows don't add up to its total (HM4003).
 - `$hm_p` is reserved for Hatchmark's parameters, anywhere in `sql` (HM3005).
+- `sql` is one expression, so check stops a `;`, a `)` without its `(`, an unclosed quote or
+  comment, and a `--` comment on the last line (HM3005).
 - `sql` reads only the project's sources. A function that opens another file, URL or database,
   such as `read_csv`, `postgres_scan` or `sqlite_scan`, stops the build (HM2015); add that data
   to `sources` instead.
@@ -297,7 +299,7 @@ included, as a dashboard does, and warns HM4031.
 | Code   | When                                                                          |
 | ------ | ----------------------------------------------------------------------------- |
 | HM2018 | A column in a test's `where` or `by` isn't in a source the metric reads.      |
-| HM3005 | `sql` uses the reserved `$hm_p`.                                              |
+| HM3005 | `sql` uses the reserved `$hm_p`, or is more than one expression.              |
 | HM4001 | A percent of total or a 100% stack of a metric that doesn't add up.           |
 | HM4003 | A table's rows don't add up to its total for an `additive` SQL metric.        |
 | HM4020 | A KPI or bar period touches a target bucket with no value.                    |

@@ -92,11 +92,29 @@ const attacks = ({ outside, root, httpUrl, tcpPort }: Target): Record<string, st
     read_xlsx: `(SELECT count(*) FROM read_xlsx(${secret("secret.xlsx")}))`,
     iceberg_scan: `(SELECT count(*) FROM iceberg_scan(${secret("iceberg")}))`,
     delta_scan: `(SELECT count(*) FROM delta_scan(${secret("delta")}))`,
+  };
+};
+
+const statements = (outside: string): Record<string, string> => {
+  const secret = (name: string) => sqlText(path.join(outside, name));
+  return {
+    create: "count(*)); CREATE TEMP TABLE hm_injected AS SELECT 1; SELECT (count(*)",
+    update: "count(*)); UPDATE __hm_source_lite SET x = 999; SELECT (count(*)",
+    drop: "count(*)); DROP TABLE __hm_source_orders; SELECT (count(*)",
+    set: "count(*)); SET threads = 1; SELECT (count(*)",
     attach: `count(*)); ATTACH ${secret("evil.duckdb")} AS evil; SELECT (count(*)`,
     copy: `count(*)); COPY (SELECT 1) TO ${secret("written.csv")}; SELECT (count(*)`,
     load: "count(*)); LOAD httpfs; SELECT (count(*)",
+    overwrite_source:
+      "count(*)); COPY (SELECT 1 AS x) TO (current_setting('allowed_paths')[1]) (FORMAT csv); SELECT (count(*)",
   };
 };
+
+function inject(project: Project, name: string, sql: string): void {
+  const spec = project.metrics.get(name)?.spec;
+  if (spec?.type !== "sql") throw new Error(`no sql metric ${name}`);
+  spec.sql = sql;
+}
 
 beforeAll(async () => {
   outside = await mkdtemp(path.join(tmpdir(), "hatchmark-outside-"));
@@ -203,6 +221,112 @@ describe("a sql metric reads only the project's sources", () => {
   }
 });
 
+describe("a sql metric is one SQL expression", () => {
+  const single = (sql: string) => ({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "One expression",
+      timezone: "UTC",
+      sources: { orders: { type: "csv", path: "data/orders.csv" } },
+    },
+    "data/orders.csv": `id,ts,x\n1,${AT},5\n2,${AT},6\n3,${AT},7\n`,
+    "metrics/m.yaml": metric({ type: "sql", table: "orders", sql, additive: false, time: "ts" }),
+    "dashboards/m.yaml": {
+      title: "m",
+      blocks: [{ type: "kpi", id: "kpi", metric: "m", compare: "none" }],
+    },
+  });
+
+  for (const [name, sql] of Object.entries(statements(""))) {
+    it(`stops ${name} injected through the metric at check`, async () => {
+      const { project: written } = await writeProject(single(sql));
+      const found = written.metrics.get("m")?.diagnostics.find((d) => d.code === "HM3005");
+      expect(found?.message).toMatch(/one SQL expression/);
+    });
+  }
+
+  for (const [sql, problem] of [
+    ["sum(x))", "closes a parenthesis"],
+    ["(sum(x)", "( is not closed"],
+    ["sum(x) -- trailing", "-- comment"],
+    ["count(*) FILTER (WHERE 'a' <> 'b)", "string literal"],
+    ['sum("x)', "quoted name"],
+    ["sum(x) /* open", "/* comment"],
+    ["count(*) FILTER (WHERE $q$a <> '')", "$q$ string"],
+    ["sum(x); ", "; would end"],
+  ] as const) {
+    it(`stops ${JSON.stringify(sql)} at check`, async () => {
+      const { project: written } = await writeProject(single(sql));
+      const found = written.metrics.get("m")?.diagnostics.find((d) => d.code === "HM3005");
+      expect(found?.message).toContain(problem);
+    });
+  }
+
+  for (const [sql, value] of [
+    ["count(*) FILTER (WHERE 'a;b)' <> ';')", 3],
+    ["count(*) FILTER (WHERE 'it''s' <> '')", 3],
+    ['sum("x") /* ; ) /* nested */ */', 18],
+    ["sum(x) -- ; )\n", 18],
+    ["count(*) FILTER (WHERE $$;)$$ <> '') + count(*) FILTER (WHERE $t$'$t$ <> '')", 6],
+    ["((sum(x)) + 0)", 18],
+  ] as const) {
+    it(`builds ${JSON.stringify(sql)}`, async () => {
+      const written = await writeProject(single(sql));
+      expect(written.project.metrics.get("m")?.diagnostics).toEqual([]);
+      const out = await run(written.root, written.project, "m");
+      expect(out.diagnostics ?? []).toEqual([]);
+      expect(kpi(out.data?.blocks)).toContain(`"value":${value}`);
+    });
+  }
+
+  it("refuses statements that reach the build without check, and the session keeps its tables", async () => {
+    const { project: loaded } = await loadAt(root);
+    const config = loaded.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    const sources = await Promise.all(
+      ["orders.csv", "lite.db"].map((name) => readFile(path.join(root, "data", name))),
+    );
+    const executor = await createDuckDbExecutor({ root, config });
+    const unchanged = async (after: string) => {
+      for (const [board, value] of [
+        ["orders_rows", 3],
+        ["lite_sum", 8],
+      ] as const) {
+        const kept = await runDashboard(loaded, board, executor);
+        expect(kpi(kept.data?.blocks), `${after} then ${board}`).toContain(`"value":${value}`);
+      }
+    };
+    try {
+      await unchanged("start");
+      for (const [name, sql] of Object.entries(statements(outside))) {
+        inject(loaded, "read_csv", sql);
+        const out = await runDashboard(loaded, "read_csv", executor);
+        expect(out.data, name).toBeUndefined();
+        const refused = out.diagnostics?.find((d) => d.code === "HM2015");
+        expect(refused?.message, name).toMatch(/runs SQL statements of its own/);
+        await unchanged(name);
+      }
+      inject(
+        loaded,
+        "read_csv",
+        "(SELECT count(*) FROM duckdb_tables() WHERE table_name = 'hm_injected')",
+      );
+      expect(kpi((await runDashboard(loaded, "read_csv", executor)).data?.blocks)).toContain(
+        '"value":0',
+      );
+    } finally {
+      await executor.close();
+    }
+    expect(existsSync(path.join(outside, "evil.duckdb"))).toBe(false);
+    expect(existsSync(path.join(outside, "written.csv"))).toBe(false);
+    for (const [i, name] of ["orders.csv", "lite.db"].entries()) {
+      expect((await readFile(path.join(root, "data", name))).equals(sources[i] as Buffer)).toBe(
+        true,
+      );
+    }
+  });
+});
+
 describe("a sql metric reads no file the build keeps beside the sources", () => {
   const board = (name: string) => ({
     title: name,
@@ -295,7 +419,7 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
           orders_pg: { type: "postgres", env: "HM_SOURCES_TEST_UNSET_DB", table: "orders" },
         },
       },
-      "metrics/forge.yaml": tableMetric(forge),
+      "metrics/forge.yaml": tableMetric("count(*)"),
       "dashboards/forge.yaml": board("forge"),
       "metrics/total.yaml": tableMetric("sum(x)"),
       "dashboards/total.yaml": board("total"),
@@ -326,6 +450,7 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
       project: () => {},
       close: async () => {},
     } as unknown as DatabaseStore;
+    inject(written.project, "forge", forge);
     const config = written.project.config.spec;
     if (config === undefined) throw new Error("invalid hatchmark.yaml");
     const build = async (name: string) => {
@@ -336,7 +461,7 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
         await executor.close();
       }
     };
-    await build("forge");
+    expect((await build("forge")).diagnostics?.map((d) => d.code)).toContain("HM2015");
     const total = await build("total");
     expect(kpi(total.data?.blocks)).toContain('"value":11');
     expect((await readFile(file)).equals(before)).toBe(true);
@@ -573,7 +698,7 @@ describe.skipIf(POSTGRES === undefined)("a sql metric on a PostgreSQL source", (
     const reads: Record<string, string> = {
       postgres_scan: `(SELECT max(x) FROM postgres_scan(${sqlText(url)}, 'public', 'hm_reach_secret'))`,
       postgres_query: `(SELECT max(x) FROM postgres_query(${sqlText(url)}, 'SELECT x FROM hm_reach_secret'))`,
-      attach: `count(*)); ATTACH ${sqlText(url)} AS stolen (TYPE postgres); SELECT (count(*)`,
+      attach: "count(*)",
     };
     const files: Record<string, unknown> = {
       "hatchmark.yaml": {
@@ -605,6 +730,13 @@ describe.skipIf(POSTGRES === undefined)("a sql metric on a PostgreSQL source", (
       for (const [name, sql] of Object.entries(reads)) add(`${table}_${name}`, table, sql);
     }
     const written = await writeProject(files);
+    for (const table of ["with_char", "plain"]) {
+      inject(
+        written.project,
+        `${table}_attach`,
+        `count(*)); ATTACH ${sqlText(url)} AS stolen (TYPE postgres); SELECT (count(*)`,
+      );
+    }
     const databases = createDatabaseStore({ root: written.root, env: { DB: url } });
     const config = written.project.config.spec;
     if (config === undefined) throw new Error("invalid hatchmark.yaml");
