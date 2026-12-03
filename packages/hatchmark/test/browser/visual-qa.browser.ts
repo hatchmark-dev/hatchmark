@@ -36,10 +36,10 @@ interface Known {
 
 const KNOWN: Known[] = [
   {
-    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/the-ledger\/.*)$/,
+    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/the-ledger\/(job-market\/)?index\.html)$/,
     viewports: ["1440", "390"],
     rule: "contrast",
-    scope: /^svg hm-card hm-map-card$/,
+    scope: /^svg hm-card hm-map-card hm-map-tiles$/,
     text: /^[A-Z]{2}$/,
     atLeast: 3,
     reason: "tile codes are light on mid-tone tiles wherever light text reaches 3:1",
@@ -382,7 +382,8 @@ const SAMPLES = `<style>:root{--hm-c1:#2563eb;--hm-c2:#d4d4d8}body{margin:20px;f
 </svg>
 <svg width="300" height="50" style="display:block" font-family="sans-serif">
   <text x="10" y="60" font-size="20" transform="scale(1 .5)" fill="#18181b">Squashed ten</text>
-</svg>`;
+</svg>
+<div class="hm-card hm-map-card"><svg width="100" height="30" style="display:block" font-family="sans-serif" font-size="12"><text x="10" y="20" fill="#888888">ZZ</text></svg><svg class="hm-map-layer hm-map-tiles" width="100" height="30" style="display:block" font-family="sans-serif" font-size="12"><text x="10" y="20" fill="#888888">ZZ</text></svg></div>`;
 
 describe("the checker itself", () => {
   it("tolerates a known finding only for its own labels, elements, widths and severity", () => {
@@ -403,6 +404,22 @@ describe("the checker itself", () => {
       atLeast: 2.1,
       reason: "a sample entry",
     };
+    const map = "svg hm-card hm-map-card hm-map-tiles";
+    const [codes] = KNOWN as [Known];
+    const hex = "gallery/map-us-tiles-hex";
+    expect(tolerated(codes, hex, "1440", at("contrast", "ZZ", 3.54, map))).toBe(true);
+    expect(tolerated(codes, hex, "1440", at("contrast", "ZZ", 2.9, map))).toBe(false);
+    expect(
+      tolerated(codes, hex, "1440", at("contrast", "ZZ", 3.54, "svg hm-card hm-map-card")),
+    ).toBe(false);
+    expect(
+      tolerated(
+        codes,
+        "examples/the-ledger/other/index.html",
+        "1440",
+        at("contrast", "ZZ", 3.54, map),
+      ),
+    ).toBe(false);
     const scatter = "gallery/scatter-color-other";
     const dots = "svg hm-card hm-scatter";
     expect(
@@ -452,6 +469,12 @@ describe("the checker itself", () => {
       await page.addScriptTag({ content: script });
       const { findings } = await scan(page);
       const got = findings.map((f) => `${f.rule}: ${f.text}`).sort();
+      expect(
+        findings
+          .filter((f) => f.text === "ZZ")
+          .map((f) => f.scope)
+          .sort(),
+      ).toEqual(["svg hm-card hm-map-card", "svg hm-card hm-map-card hm-map-tiles"]);
       expect(got).toEqual(
         [
           "collision: $1,204 / $988",
@@ -463,6 +486,8 @@ describe("the checker itself", () => {
           "contrast: focus ring on Pale ring",
           "contrast: series colour c2 #d4d4d8",
           "overflow: Cut off",
+          "contrast: ZZ",
+          "contrast: ZZ",
           "overflow: Out of frame",
           "overflow: Quarterly revenue by region",
           "small: Eleven pixel note",
