@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, link, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -63,7 +63,6 @@ import {
 } from "../spec/index.js";
 import {
   createDatabaseStore,
-  DATABASE_DIR,
   DatabaseError,
   type DatabaseSession,
   type DatabaseStore,
@@ -179,7 +178,11 @@ export async function createDuckDbExecutor(options: {
     options.state ??
     (databases?.root === options.root ? databases.state : undefined) ??
     path.join(options.root, ".hatchmark");
-  const instance = await DuckDBInstance.create(":memory:", CONFINED);
+  const scratch = await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
+  const instance = await DuckDBInstance.create(":memory:", {
+    ...CONFINED,
+    temp_directory: path.join(scratch, "spill"),
+  });
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
   await connection.run("SET preserve_insertion_order = true");
@@ -188,21 +191,17 @@ export async function createDuckDbExecutor(options: {
   }
   const sourceFile = (source: FileSource) =>
     path.join(options.root, ...normalizePath(source.path).split("/"));
-  const kinds = Object.values(options.config.sources);
-  const copies = kinds.some((s) => s.type === "duckdb" || s.type === "sqlite")
-    ? await mkdtemp(path.join(tmpdir(), "hatchmark-copies-"))
-    : undefined;
   const access: Access = {
-    paths: kinds.flatMap((s) => (isFileSource(s) && !isRemoteSource(s) ? [sourceFile(s)] : [])),
-    directories: [
-      ...(kinds.some((s) => isDatabaseSource(s) || isRemoteSource(s))
-        ? [
-            copyPath(options.root, state, DATABASE_DIR),
-            copyPath(options.root, state, ".hatchmark/tmp"),
-          ]
-        : []),
-      ...(copies !== undefined ? [copies] : []),
-    ],
+    paths: Object.values(options.config.sources).flatMap((s) =>
+      isFileSource(s) && !isRemoteSource(s) ? [sourceFile(s)] : [],
+    ),
+    directories: [scratch],
+  };
+  let staged = 0;
+  const stage = async (file: string) => {
+    const target = path.join(scratch, `copy-${staged++}.parquet`);
+    await link(file, target).catch(() => copyFile(file, target));
+    return target;
   };
   await confine(connection, access);
   const sources = new Map<string, Promise<LoadedSource>>();
@@ -230,7 +229,7 @@ export async function createDuckDbExecutor(options: {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
     return isDatabaseSource(source) || isRemoteSource(source)
-      ? (databases as DatabaseStore).copy(name, source).then((copy) => {
+      ? (databases as DatabaseStore).copy(name, source).then(async (copy) => {
           if (copy.copied !== undefined) copied.set(name, copy.copied);
           return loadSource(
             into,
@@ -240,10 +239,10 @@ export async function createDuckDbExecutor(options: {
               path: copy.file,
               ...(source.timezone ? { timezone: source.timezone } : {}),
             },
-            copyPath(options.root, state, copy.file),
+            await stage(copyPath(options.root, state, copy.file)),
           );
         })
-      : loadSource(into, name, source, sourceFile(source), copies === undefined ? {} : { copies });
+      : loadSource(into, name, source, sourceFile(source), { copies: scratch });
   };
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);
@@ -259,7 +258,10 @@ export async function createDuckDbExecutor(options: {
     const existing = isolated.get(key);
     if (existing) return existing;
     const opening = (async function openIsolated() {
-      const own = await DuckDBInstance.create(":memory:", CONFINED);
+      const own = await DuckDBInstance.create(":memory:", {
+        ...CONFINED,
+        temp_directory: path.join(scratch, `spill-${isolated.size}`),
+      });
       let into: DuckDBConnection | undefined;
       try {
         into = await own.connect();
@@ -550,7 +552,7 @@ export async function createDuckDbExecutor(options: {
       }
       connection.closeSync();
       instance.closeSync();
-      if (copies !== undefined) await rm(copies, { recursive: true, force: true });
+      await rm(scratch, { recursive: true, force: true });
       await ownStore?.close();
     },
   };

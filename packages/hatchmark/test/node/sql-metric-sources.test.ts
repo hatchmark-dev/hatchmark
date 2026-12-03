@@ -199,6 +199,84 @@ describe("a sql metric reads only the project's sources", () => {
   }
 });
 
+describe("a sql metric reads no file the build keeps beside the sources", () => {
+  const board = (name: string) => ({
+    title: name,
+    blocks: [{ type: "kpi", id: "kpi", metric: name, compare: "none" }],
+  });
+  const sqlMetric = (sql: string) =>
+    metric({ type: "sql", table: "orders", sql, additive: false, time: "ts" });
+
+  it("reads no other project's database copy in a shared state directory", async () => {
+    const shared = await mkdtemp(path.join(tmpdir(), "hatchmark-shared-state-"));
+    try {
+      const copies = path.join(shared, "cache", "v1", "s");
+      await mkdir(copies, { recursive: true });
+      const instance = await DuckDBInstance.create(":memory:");
+      const connection = await instance.connect();
+      await connection.run(
+        `COPY (SELECT ${MARKER}::BIGINT AS x) TO ${sqlText(path.join(copies, "payroll.0123456789abcdef0123456789abcdef.parquet"))} (FORMAT parquet)`,
+      );
+      connection.closeSync();
+      instance.closeSync();
+      const stolen = `(SELECT max(x) FROM read_parquet(${sqlText(path.join(copies, "*.parquet"))}))`;
+      const written = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "Shared state",
+          timezone: "UTC",
+          sources: {
+            orders: { type: "csv", path: "data/orders.csv" },
+            warehouse: { type: "postgres", env: "HM_SOURCES_TEST_UNSET_DB", table: "t" },
+          },
+        },
+        "data/orders.csv": `id,ts,x\n1,${AT},5\n`,
+        "metrics/stolen.yaml": sqlMetric(stolen),
+        "dashboards/stolen.yaml": board("stolen"),
+      });
+      const config = written.project.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const executor = await createDuckDbExecutor({ root: written.root, config, state: shared });
+      try {
+        const out = await runDashboard(written.project, "stolen", executor);
+        expect(kpi(out)).not.toContain(String(MARKER));
+        expect(out.diagnostics?.map((d) => d.code)).toContain("HM2015");
+      } finally {
+        await executor.close();
+      }
+    } finally {
+      await rm(shared, { recursive: true, force: true });
+    }
+  });
+
+  it("reads nothing in DuckDB's default temp directory under the working directory", async () => {
+    const spill = path.join(process.cwd(), ".tmp");
+    const secret = path.join(spill, "hatchmark-sources-secret.csv");
+    const existed = existsSync(spill);
+    await mkdir(spill, { recursive: true });
+    await writeFile(secret, `x\n${MARKER}\n`);
+    try {
+      const written = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "Temp directory",
+          timezone: "UTC",
+          sources: { orders: { type: "csv", path: "data/orders.csv" } },
+        },
+        "data/orders.csv": `id,ts,x\n1,${AT},5\n`,
+        "metrics/stolen.yaml": sqlMetric(`(SELECT max(x) FROM read_csv(${sqlText(secret)}))`),
+        "dashboards/stolen.yaml": board("stolen"),
+      });
+      const out = await run(written.root, written.project, "stolen");
+      expect(kpi(out)).not.toContain(String(MARKER));
+      expect(out.diagnostics?.map((d) => d.code)).toContain("HM2015");
+    } finally {
+      await rm(secret, { force: true });
+      if (!existed) await rm(spill, { recursive: true, force: true });
+    }
+  });
+});
+
 describe.skipIf(POSTGRES === undefined)("a sql metric on a PostgreSQL source", () => {
   const url = POSTGRES as string;
 
