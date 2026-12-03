@@ -72,6 +72,7 @@ import {
   type TextUse,
 } from "./database.js";
 import { installExtension, networkSettings } from "./network.js";
+import { ownScratch, removeAbandonedScratch, type Scratch } from "./scratch.js";
 import { copyPath, literalGlob } from "./state.js";
 
 // @duckdb/node-api decodes every string value with one shared TextDecoder, whose default strips a
@@ -1514,26 +1515,11 @@ const CONFINED = {
   autoinstall_known_extensions: "false",
 };
 
-const HEARTBEAT = "heartbeat";
-const HEARTBEAT_MS = 30_000;
-const ABANDONED_MS = 10 * 60_000;
-
-/** A scratch directory that a running executor or data session owns. */
-export interface Scratch {
-  dir: string;
-  /** Recreates dir and dirs if a sweep removed them, and refreshes the heartbeat. */
-  beat(): Promise<void>;
-  /** Stops the heartbeat. */
-  stop(): void;
-  /** Stops the heartbeat, waits for a refresh in flight and removes dir. */
-  remove(): Promise<void>;
-}
-
 /**
  * Opens a scratch directory under the state directory's tmp when the project has database or
- * remote sources, else in the system temp directory, after removing the abandoned ones in both.
- * Its heartbeat stays fresh until stop, and process exit removes it. dirs are directories inside
- * it that beat also recreates; the caller may add to them later.
+ * remote sources, else in the system temp directory, after removing the abandoned scratch
+ * directories of executors, data sessions and the database stores in both. dirs are directories
+ * inside it that beat also recreates; the caller may add to them later.
  */
 export async function openScratch(options: {
   config: ProjectConfig;
@@ -1541,8 +1527,8 @@ export async function openScratch(options: {
   sweep: string;
   dirs?: string[];
 }): Promise<Scratch> {
-  await removeAbandonedScratch(path.join(options.sweep, "tmp"), "executor-");
-  await removeAbandonedScratch(tmpdir(), "hatchmark-executor-");
+  await removeAbandonedScratch(path.join(options.sweep, "tmp"), ["executor-", "db-", "remote-"]);
+  await removeAbandonedScratch(tmpdir(), ["hatchmark-executor-", "hatchmark-hive-"]);
   const stateTmp = path.join(options.state, "tmp");
   const dir = Object.values(options.config.sources).some(
     (s) => isDatabaseSource(s) || isRemoteSource(s),
@@ -1551,62 +1537,7 @@ export async function openScratch(options: {
         .then(() => mkdtemp(path.join(stateTmp, "executor-")))
         .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
     : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
-  const removeOnExit = () => rmSync(dir, { recursive: true, force: true });
-  process.on("exit", removeOnExit);
-  const dirs = options.dirs ?? [];
-  let stopped = false;
-  const beats = new Set<Promise<void>>();
-  const beat = async () => {
-    if (stopped) return;
-    const refreshing = (async () => {
-      await mkdir(dir, { recursive: true });
-      for (const inner of dirs) await mkdir(inner, { recursive: true });
-      await writeFile(path.join(dir, HEARTBEAT), "");
-    })();
-    beats.add(refreshing);
-    try {
-      await refreshing;
-    } finally {
-      beats.delete(refreshing);
-    }
-  };
-  await beat();
-  const beating = setInterval(() => {
-    beat().catch(() => undefined);
-  }, HEARTBEAT_MS);
-  beating.unref();
-  const stop = () => {
-    stopped = true;
-    clearInterval(beating);
-  };
-  return {
-    dir,
-    beat,
-    stop,
-    async remove() {
-      stop();
-      await Promise.allSettled(beats);
-      process.off("exit", removeOnExit);
-      await rm(dir, { recursive: true, force: true });
-    },
-  };
-}
-
-/**
- * Removes the scratch directories in dir named with prefix whose heartbeat is older than
- * ABANDONED_MS: their executor stopped without closing, in this process or another one,
- * possibly in another container that shares the state directory.
- */
-async function removeAbandonedScratch(dir: string, prefix: string): Promise<void> {
-  const entries = await readdir(dir).catch(() => [] as string[]);
-  for (const entry of entries.filter((e) => e.startsWith(prefix))) {
-    const at = path.join(dir, entry);
-    const beat = await stat(path.join(at, HEARTBEAT))
-      .catch(() => stat(at))
-      .catch(() => undefined);
-    if (beat === undefined || Date.now() - beat.mtimeMs <= ABANDONED_MS) continue;
-    await rm(at, { recursive: true, force: true }).catch(() => undefined);
-  }
+  return ownScratch(dir, options.dirs);
 }
 
 /** The files and directories a confined connection may still read. */

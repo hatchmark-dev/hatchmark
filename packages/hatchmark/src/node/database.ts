@@ -14,6 +14,7 @@ import {
 import { installExtension, networkSettings, operatorEnvironment } from "./network.js";
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
+import { ownScratch, type Scratch } from "./scratch.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
@@ -1699,7 +1700,11 @@ export function createDatabaseStore(options: {
       closed.catch(reject);
     });
   const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
-  let wroteTemporary = false;
+  let temporaryScratch: Promise<Scratch> | undefined;
+  const ownTemporary = () => {
+    temporaryScratch ??= ownScratch(absolute(temporary));
+    return temporaryScratch;
+  };
   const absolute = (relative: string) => copyPath(root, state, relative);
   const dir = absolute(DATABASE_DIR);
 
@@ -1815,8 +1820,8 @@ export function createDatabaseStore(options: {
           base,
           ...(copied !== undefined ? { copied } : {}),
         };
-        await mkdir(path.dirname(final), { recursive: true });
-        if (options.readOnly) wroteTemporary = true;
+        if (options.readOnly) await ownTemporary();
+        else await mkdir(path.dirname(final), { recursive: true });
         const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
         try {
           await connection.run(
@@ -1987,7 +1992,7 @@ export function createDatabaseStore(options: {
     async close() {
       for (const session of [...sessions]) await session.close();
       await remote.close();
-      if (wroteTemporary) await rm(absolute(temporary), { recursive: true, force: true });
+      await (await temporaryScratch?.catch(() => undefined))?.remove();
     },
   };
   return store;

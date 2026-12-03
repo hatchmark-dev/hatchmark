@@ -28,6 +28,7 @@ import {
   networkSettings,
   operatorEnvironment,
 } from "./network.js";
+import { ownScratch, type Scratch } from "./scratch.js";
 import { copyPath, literalGlob, stateDir } from "./state.js";
 
 const FORMAT = 1;
@@ -530,7 +531,8 @@ async function hiveColumns(
     .getRows()
     .map((row) => String(row[0]))
     .filter((column) => column !== HIVE_FILE && quote(column) !== ORDINAL);
-  const root = await mkdtemp(path.join(tmpdir(), "hatchmark-hive-"));
+  const hive = await ownScratch(await mkdtemp(path.join(tmpdir(), "hatchmark-hive-")));
+  const root = hive.dir;
   try {
     if (root.includes("=")) throw new Error(`the temporary directory ${root} has = in its path`);
     const probe = path.join(root, "probe.parquet");
@@ -576,7 +578,7 @@ async function hiveColumns(
       join: ` JOIN "__hm_hive" USING (${quote(HIVE_FILE)})`,
     };
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await hive.remove();
   }
 }
 
@@ -595,7 +597,11 @@ export function createRemoteStore(options: {
   const absolute = (relative: string) => copyPath(root, state, relative);
   const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;
   const fetched = new Map<string, Promise<DatabaseCopy>>();
-  let wroteTemporary = false;
+  let temporaryScratch: Promise<Scratch> | undefined;
+  const ownTemporary = () => {
+    temporaryScratch ??= ownScratch(absolute(temporary));
+    return temporaryScratch;
+  };
 
   const describe = async (file: string) => {
     const instance = await DuckDBInstance.create(":memory:", isolated);
@@ -667,7 +673,9 @@ export function createRemoteStore(options: {
       if (age >= 0 && age < limit) return toCopy(relative, known, "cached");
     }
     const storage = await openStorage(name, source, env, now);
-    const scratch = absolute(`.hatchmark/tmp/remote-${randomUUID()}`);
+    const downloadDir = absolute(`.hatchmark/tmp/remote-${randomUUID()}`);
+    const scratch = path.join(downloadDir, "files");
+    let downloads: Scratch | undefined;
     try {
       const listedAt = now().getTime();
       const listing = await list(storage.connection, source.path);
@@ -678,7 +686,7 @@ export function createRemoteStore(options: {
         await writeFile(metaFile, JSON.stringify(renewed));
         return toCopy(relative, renewed, "cached");
       }
-      await mkdir(scratch, { recursive: true });
+      downloads = await ownScratch(downloadDir, [scratch]);
       for (const [i, object] of listing.entries()) {
         storage.session.reading = object.key;
         const reader = await storage.connection.runAndReadAll(
@@ -705,8 +713,8 @@ export function createRemoteStore(options: {
         );
       }
       const final = absolute(relative);
-      if (options.readOnly) wroteTemporary = true;
-      await mkdir(path.dirname(final), { recursive: true });
+      if (options.readOnly) await ownTemporary();
+      else await mkdir(path.dirname(final), { recursive: true });
       const fresh = `${final}.${randomUUID()}.tmp`;
       try {
         await convert(name, source, scratch, fresh, listing);
@@ -741,7 +749,7 @@ export function createRemoteStore(options: {
       throw storageError(name, source, error, storage.session, now);
     } finally {
       await storage.close();
-      await rm(scratch, { recursive: true, force: true });
+      await downloads?.remove();
     }
   };
 
@@ -754,7 +762,7 @@ export function createRemoteStore(options: {
       return loading;
     },
     async close() {
-      if (wroteTemporary) await rm(absolute(temporary), { recursive: true, force: true });
+      await (await temporaryScratch?.catch(() => undefined))?.remove();
     },
   };
 }

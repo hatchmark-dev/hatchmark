@@ -1,4 +1,14 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
@@ -208,6 +218,39 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
     const again = await hatchmark(root, ["build", "--out", out], env);
     expect(again.code).toBe(0);
     expect(await readdir(root)).not.toContain(".hatchmark");
+  });
+
+  it("keeps a read-only store's copies in a heartbeat folder and sweeps one a killed command left", async () => {
+    const root = await project(true);
+    const state = await temporary("hm-state-dir-");
+    const stateTmp = path.join(state, "tmp");
+    const killed = path.join(stateTmp, "db-killed");
+    await mkdir(killed, { recursive: true });
+    await writeFile(path.join(killed, "sales.parquet"), "x");
+    await writeFile(path.join(killed, "heartbeat"), "");
+    const old = new Date(Date.now() - 11 * 60_000);
+    await utimes(path.join(killed, "heartbeat"), old, old);
+    const env = { HM_DB_URL: PG, HATCHMARK_STATE_DIR: state };
+    const store = createDatabaseStore({ root, env, readOnly: true });
+    try {
+      await store.copy("sales", { type: "postgres", env: "HM_DB_URL", table } as never);
+      const own = (await readdir(stateTmp)).filter((n) => n !== "db-killed");
+      expect(own).toHaveLength(1);
+      expect((await readdir(path.join(stateTmp, own[0] as string))).sort()).toEqual([
+        "heartbeat",
+        "sales.parquet",
+      ]);
+    } finally {
+      await store.close();
+    }
+    expect(await readdir(stateTmp)).toEqual(["db-killed"]);
+    const queried = await hatchmark(
+      root,
+      ["data", "query", "SELECT count(*) AS n FROM sales"],
+      env,
+    );
+    expect(queried.code).toBe(0);
+    expect(await readdir(stateTmp)).toEqual([]);
   });
 
   it("reports the real error once when the state directory cannot be written", async () => {
