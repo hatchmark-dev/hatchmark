@@ -1,4 +1,5 @@
-import { copyFile, link, mkdtemp, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -200,7 +201,7 @@ export async function createDuckDbExecutor(options: {
   let staged = 0;
   const stage = async (file: string) => {
     const target = path.join(scratch, `copy-${staged++}.parquet`);
-    await link(file, target).catch(() => copyFile(file, target));
+    await copyFile(file, target, constants.COPYFILE_FICLONE);
     return target;
   };
   await confine(connection, access);

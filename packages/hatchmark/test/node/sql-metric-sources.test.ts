@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runDashboard } from "../../src/compiler/index.js";
+import type { DatabaseStore } from "../../src/node/database.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS, type Project } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
@@ -274,6 +275,68 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
       await rm(secret, { force: true });
       if (!existed) await rm(spill, { recursive: true, force: true });
     }
+  });
+
+  it("cannot write through a loaded database copy to the cached one", async () => {
+    const cached = ".hatchmark/cache/v1/s/orders_pg.0123456789abcdef0123456789abcdef.parquet";
+    const forge =
+      "count(*)); COPY (SELECT * FROM (VALUES (1, TIMESTAMP '2026-06-02 10:00:00', 999999::BIGINT)) v(id, ts, x)) TO (replace(current_setting('temp_directory'), 'spill', 'copy-0.parquet')) (FORMAT parquet, USE_TMP_FILE false); SELECT (count(*)";
+    const tableMetric = (sql: string) =>
+      metric({ type: "sql", table: "orders_pg", sql, additive: false, time: "ts" });
+    const written = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Write-through",
+        timezone: "UTC",
+        sources: {
+          orders_pg: { type: "postgres", env: "HM_SOURCES_TEST_UNSET_DB", table: "orders" },
+        },
+      },
+      "metrics/forge.yaml": tableMetric(forge),
+      "dashboards/forge.yaml": board("forge"),
+      "metrics/total.yaml": tableMetric("sum(x)"),
+      "dashboards/total.yaml": board("total"),
+    });
+    const file = path.join(written.root, ...cached.split("/"));
+    await mkdir(path.dirname(file), { recursive: true });
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    await connection.run(
+      `COPY (SELECT * FROM (VALUES (1, TIMESTAMP '2026-06-02 10:00:00', 5::BIGINT), (2, TIMESTAMP '2026-06-02 10:00:00', 6::BIGINT)) v(id, ts, x)) TO ${sqlText(file)} (FORMAT parquet)`,
+    );
+    connection.closeSync();
+    instance.closeSync();
+    const before = await readFile(file);
+    const store = {
+      state: path.join(written.root, ".hatchmark"),
+      root: written.root,
+      copy: async () => ({
+        file: cached,
+        stored_at: AT,
+        columns: [],
+        decimals: {},
+        origin: "cached",
+      }),
+      verify: async () => {},
+      checkChars: () => {},
+      chars: async () => [],
+      project: () => {},
+      close: async () => {},
+    } as unknown as DatabaseStore;
+    const config = written.project.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    const build = async (name: string) => {
+      const executor = await createDuckDbExecutor({ root: written.root, config, databases: store });
+      try {
+        return await runDashboard(written.project, name, executor);
+      } finally {
+        await executor.close();
+      }
+    };
+    await build("forge");
+    const total = await build("total");
+    expect(kpi(total.data?.blocks)).toContain('"value":11');
+    expect((await readFile(file)).equals(before)).toBe(true);
   });
 });
 
