@@ -837,9 +837,11 @@ async function oracle(built: Awaited<ReturnType<typeof build>>): Promise<string[
     fail("HARNESS period start", data.period.current, ds(period.s));
   }
   const windowEnd = cur
-    ? cur.endAt === undefined
-      ? dn(cur.end) * DAY_MS
-      : wallMs(cur.endAt)
+    ? g.rangeKind === "explicit"
+      ? Math.min(horizon, dn((g.range as { end: string }).end) * DAY_MS)
+      : cur.endAt === undefined
+        ? dn(cur.end) * DAY_MS
+        : wallMs(cur.endAt)
     : undefined;
   const pending: (() => void)[] = [];
   const proratedB = new Set<string>();
