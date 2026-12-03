@@ -1,6 +1,7 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { reportBandPlan } from "@hatchmark/render/report-layout.js";
-import { blockMetricSets, blockSources, type Project } from "../spec/index.js";
+import type { RestrictedBlock } from "@hatchmark/render/restricted.js";
+import { blockMetricSets, blockShownMetrics, blockSources, type Project } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { PageData } from "./page-state.js";
 import type {
@@ -32,6 +33,8 @@ export interface SplitPage {
   shell: PageShell;
   /** Each block's part, in page order, each followed by its pick parts. */
   parts: SplitPart[];
+  /** What the page draws in place of each block, in page order, when the reader can't open it. */
+  stubs: RestrictedBlock[];
 }
 
 export interface SplitPart {
@@ -50,6 +53,8 @@ export interface SplitPart {
 export interface BlockReach {
   metrics: ReadonlyMap<string, readonly string[]>;
   sources: ReadonlyMap<string, readonly string[]>;
+  /** The metrics each block shows or names (blockShownMetrics), which a restricted tile lists. */
+  shown: ReadonlyMap<string, readonly string[]>;
   /** The crossfilter columns whose picks change the block's data, each with the blocks drawing it. */
   picks: ReadonlyMap<string, readonly BlockPick[]>;
 }
@@ -65,6 +70,7 @@ export function blockReach(project: Project, dashboard: string): BlockReach {
   return {
     metrics: blockMetricSets(project, dashboard),
     sources: blockSources(project, dashboard),
+    shown: blockShownMetrics(project, dashboard),
     picks: plan ? blockPicks(plan) : new Map(),
   };
 }
@@ -607,7 +613,25 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
     });
     return [main, ...pickParts];
   });
-  return { shell: { page: shell, order: { blocks, queries } }, parts };
+  const label = (metric: string) => page.data.metrics[metric]?.label ?? metric;
+  const stubs = page.data.blocks.map((b): RestrictedBlock => {
+    const title =
+      b.title !== undefined && !b.title.includes("{{")
+        ? b.title
+        : b.type === "kpi"
+          ? label(b.metric)
+          : undefined;
+    return {
+      id: b.id,
+      type: b.type,
+      restricted: true,
+      ...(title === undefined ? {} : { title }),
+      span: b.span,
+      ...(b.height === undefined ? {} : { height: b.height }),
+      metrics: (reach.shown.get(b.id) ?? []).map(label),
+    };
+  });
+  return { shell: { page: shell, order: { blocks, queries } }, parts, stubs };
 }
 
 function shownKeys(page: PageData, block: string): Set<string> {

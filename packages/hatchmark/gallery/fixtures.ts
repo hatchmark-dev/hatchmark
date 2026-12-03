@@ -9,6 +9,7 @@ import type {
   TableData,
   Value,
 } from "@hatchmark/render/compiler/dashboard-data.js";
+import { isRestricted } from "@hatchmark/render/restricted.js";
 import { textReferences } from "@hatchmark/render/spec/text.js";
 
 function random(seed: number): () => number {
@@ -329,10 +330,15 @@ function amountMetrics(block: BlockData): string[] {
 export function withCurrencies(data: DashboardData): DashboardData {
   const { currencies: _, ...rest } = data;
   const currencies = new Set(
-    data.blocks.flatMap(amountMetrics).flatMap((name) => {
-      const format = data.metrics[name]?.format;
-      return format?.type === "currency" && format.currency !== undefined ? [format.currency] : [];
-    }),
+    data.blocks
+      .filter((block) => !isRestricted(block))
+      .flatMap(amountMetrics)
+      .flatMap((name) => {
+        const format = data.metrics[name]?.format;
+        return format?.type === "currency" && format.currency !== undefined
+          ? [format.currency]
+          : [];
+      }),
   );
   return currencies.size === 0 ? rest : { ...rest, currencies: [...currencies] };
 }

@@ -166,10 +166,15 @@ async function open(site: string, layout: string, query: string) {
 async function look(page: Page) {
   return page.evaluate(() => {
     const cards: Record<string, string> = {};
+    const restricted: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>(
-      "main .hm-kpi, main section[aria-labelledby]",
+      "main .hm-kpi, main section[aria-labelledby], main [data-hm-restricted]",
     )) {
       if (el.closest("[hidden]")) continue;
+      if (el.dataset.hmRestricted !== undefined) {
+        if (!restricted.includes(el.dataset.hmRestricted)) restricted.push(el.dataset.hmRestricted);
+        continue;
+      }
       const text = el.innerText.trim();
       const key = el.classList.contains("hm-kpi") ? text.split("\n")[0]?.toLowerCase() : "stores";
       if (key) cards[key] = text;
@@ -194,6 +199,7 @@ async function look(page: Page) {
     }
     return {
       cards,
+      restricted: restricted.sort(),
       bands,
       controls,
       where,
@@ -239,6 +245,10 @@ for (const layout of Object.keys(LAYOUTS)) {
         const problems: string[] = [];
         if (JSON.stringify(s.cards) !== JSON.stringify(kept))
           problems.push("cards " + JSON.stringify(s.cards) + " vs " + JSON.stringify(kept));
+        if (JSON.stringify(s.restricted) !== JSON.stringify([...refused].sort()))
+          problems.push(
+            "restricted " + JSON.stringify(s.restricted) + " vs " + JSON.stringify(refused),
+          );
         if (JSON.stringify(s.bands) !== JSON.stringify(w.bands))
           problems.push("bands " + JSON.stringify(s.bands) + " vs " + JSON.stringify(w.bands));
         if (JSON.stringify(s.controls) !== JSON.stringify(controls))
@@ -296,12 +306,17 @@ it("controls of a surviving block work after siblings are refused, and a pick fo
       const kept = Object.fromEntries(
         Object.entries(w.cards).filter(([k]) => !refused.includes(k)),
       );
-      if (JSON.stringify(s.cards) !== JSON.stringify(kept) || s.picks !== w.picks)
+      if (
+        JSON.stringify(s.cards) !== JSON.stringify(kept) ||
+        JSON.stringify(s.restricted) !== JSON.stringify([...refused].sort()) ||
+        s.picks !== w.picks
+      )
         failures.push({
           layout,
           refused,
           url: s.url,
           split: s.cards,
+          restricted: s.restricted,
           whole: kept,
           picks: [s.picks, w.picks],
         });

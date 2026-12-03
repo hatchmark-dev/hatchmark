@@ -62,6 +62,7 @@ import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText }
 import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { inPage, type PageSelect, pageSections, reportBands } from "./report-layout.js";
+import { isRestricted, restrictedCard, restrictedKpi, restrictedStyles } from "./restricted.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, type SelectChoices, selectControl, selectStyles } from "./select.js";
@@ -778,9 +779,22 @@ function strip(
   stacks: readonly number[] = [],
 ): GridItem {
   const lone = ctx.alone === true && kpis.length === 1;
-  const period = lone ? undefined : stripPeriod(kpis, ctx.data);
-  const parts = kpis.map((k) => renderKpi(k, ctx, period !== undefined));
-  const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
+  const open = kpis.filter((k) => !isRestricted(k));
+  const period = lone ? undefined : stripPeriod(open, ctx.data);
+  const parts = kpis.map((k) =>
+    isRestricted(k) ? restrictedKpi(k) : renderKpi(k, ctx, period !== undefined),
+  );
+  const fit = deltaFit(
+    open,
+    kpis.length,
+    ctx,
+    height,
+    span,
+    direction,
+    grouped,
+    outerWidths,
+    stacks,
+  );
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -817,6 +831,7 @@ interface DeltaFit {
 
 function deltaFit(
   kpis: readonly KpiData[],
+  tiles: number,
   ctx: RenderContext,
   height: HeightPreset,
   span: number,
@@ -842,7 +857,7 @@ function deltaFit(
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
-      : layout.mobile || ((grouped || ctx.alone === true) && kpis.length === 1);
+      : layout.mobile || ((grouped || ctx.alone === true) && tiles === 1);
     const sizes = figures.map(({ kpi, value, delta }) => {
       const preset = layout.grid ? height : (kpi.height ?? "default");
       const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
@@ -968,8 +983,9 @@ function gridItem(
   const block = shown[0] as Exclude<BlockData, KpiData>;
   return {
     blocks: [block.id],
-    html:
-      block.type === "map"
+    html: isRestricted(block)
+      ? restrictedCard(block, ctx, slot.span)
+      : block.type === "map"
         ? mapCard(block, ctx, slot)
         : block.type === "text"
           ? renderText(block, ctx)
@@ -1156,6 +1172,8 @@ export function usesGroups(data: DashboardData): boolean {
 
 export interface PageFeatures {
   groups?: boolean;
+  /** Blocks the reader can't open may be drawn in place (restrictedCard, restrictedKpi). */
+  restricted?: boolean;
   layoutGroups?: boolean;
   segments?: boolean;
   selects?: boolean;
@@ -1213,6 +1231,7 @@ export function pageStyles(
     cohorts = false,
     funnels = false,
     heatmaps = false,
+    restricted = false,
     report = false,
     freshness = false,
     pages = false,
@@ -1341,6 +1360,7 @@ export function pageStyles(
     ...(cohorts ? [cohortStyles(theme, root)] : []),
     ...(funnels ? [funnelStyles(theme)] : []),
     ...(heatmaps ? [heatmapStyles(theme, root)] : []),
+    ...(restricted ? [restrictedStyles(theme, edges)] : []),
     ...(facets ? [facetStyles(ladder, edges)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
@@ -1450,7 +1470,7 @@ function sectionItems(data: DashboardData, ctx: RenderContext) {
 function placedBands(data: DashboardData, items: readonly GridItem[]) {
   const plan = data.report?.bands;
   if (plan === undefined) return reportBands(data, items).map((band) => ({ ...band, idle: [] }));
-  const shown = new Set(data.blocks.map((b) => b.id));
+  const shown = new Set(data.blocks.flatMap((b) => (isRestricted(b) ? [] : [b.id])));
   const byId = new Map((data.selectFilters ?? []).map((f) => [f.id, f]));
   return plan.map((band) => {
     const own = new Set(band.blocks);
@@ -1732,6 +1752,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     `${data.title} \u00B7 ${data.project}`,
     `${pageHead(options.assets, theme, {
       ...blockFeatures(options.whole?.data ?? data),
+      restricted: options.whole !== undefined,
       layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
       selects: (data.selectFilters?.length ?? 0) > 0,
