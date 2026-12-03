@@ -53,6 +53,12 @@ limit: 10
 \`\`\`
 `;
 
+const OUTER_KEYS = [
+  "regional_market_segment_used_for_quarterly_planning_and_territory_assignment_reviews",
+  "country_revenue_classification_used_for_quarterly_planning_and_territory_reviews",
+  "acquisition_channel_name_used_for_quarterly_planning_and_territory_assignment",
+];
+
 const PAPER_PX = { letter: { width: 816, height: 1056 }, a4: { width: 793.701, height: 1122.52 } };
 
 beforeAll(async () => {
@@ -144,6 +150,19 @@ beforeAll(async () => {
           },
         ],
       },
+      outer: {
+        title: "Grouped table wider than the page",
+        period,
+        blocks: [
+          {
+            type: "table",
+            id: "outer_table",
+            by: OUTER_KEYS,
+            metrics: ["revenue", "orders"],
+            limit: 5,
+          },
+        ],
+      },
       titled: {
         title:
           "International operating results for executive and finance teams, with consolidated revenue, refunds, order volumes and year-over-year performance for every business region",
@@ -169,6 +188,19 @@ beforeAll(async () => {
         ],
       },
     },
+  );
+  const orders = path.join(root, "data", "orders.csv");
+  const lines = (await readFile(orders, "utf8")).trimEnd().split("\n");
+  const header = lines[0]?.split(",") ?? [];
+  const copied = ["region", "country", "channel"].map((column) => header.indexOf(column));
+  await writeFile(
+    orders,
+    `${lines
+      .map((line, i) => {
+        const cells = line.split(",");
+        return [...cells, ...(i === 0 ? OUTER_KEYS : copied.map((at) => cells[at]))].join(",");
+      })
+      .join("\n")}\n`,
   );
   await mkdir(path.join(root, "reports"));
   await writeFile(path.join(root, "reports", "october.md"), REPORT);
@@ -425,6 +457,30 @@ describe("hatchmark render to PDF", () => {
     expect(shrunk?.scale).toBeGreaterThan(0.8);
     expect(shrunk?.scale).toBeLessThan(1);
     expect((await pdfText(path.join(root, "pdf", "snug.pdf"))).body).not.toContain("Left out");
+  });
+
+  it("names each omitted grouping column once in the warning and the printed note", async () => {
+    const { code, json } = await cli([
+      "outer",
+      "--out",
+      path.join(root, "pdf", "outer.pdf"),
+      "--paper",
+      "a4",
+    ]);
+    expect(code).toBe(0);
+    const [warning] = json.diagnostics as { code: string; message: string }[];
+    expect(warning?.code).toBe("HM5060");
+    const left = [...(warning?.message ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "");
+    const keys = OUTER_KEYS.map((column) => {
+      const text = column.replaceAll("_", " ");
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    });
+    expect(left).toContain(keys[1]);
+    for (const label of left) expect([...keys, "Revenue", "Orders"]).toContain(label);
+    const squash = (text: string) => text.replace(/\s+/g, "");
+    const body = squash((await pdfText(path.join(root, "pdf", "outer.pdf"))).body);
+    const note = body.slice(body.indexOf("Leftouttofit"));
+    for (const label of left) expect(note.split(squash(label)).length - 1, label).toBe(1);
   });
 
   it("breaks a long table between rows, with its headings on every page and one total", async () => {

@@ -161,7 +161,11 @@ export function renderTable(
         keyClass(i),
         false,
         b.label,
-        i === width - 1 && grouped && !block.subtotals ? mobile(outerLabels, true, true) : "",
+        i < width - 1
+          ? `<span class="hm-ohead">${esc(b.label)}</span>`
+          : grouped && !block.subtotals
+            ? mobile(outerLabels, true, true)
+            : "",
       ),
     ),
     ...metrics.flatMap((m, index) => [

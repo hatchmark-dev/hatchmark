@@ -60,6 +60,23 @@ describe("dashboard page", () => {
     expect(page.match(/role="img" aria-label=/g)?.length).toBeGreaterThan(2);
   });
 
+  it("starts each table's CSV button name with its visible label and labels every outer key header", () => {
+    let outer = 0;
+    for (const entry of GALLERY.filter((g) => g.data.blocks.some((b) => b.type === "table"))) {
+      const html = renderFragment(entry.data);
+      for (const [, label, text] of html.matchAll(
+        /class="hm-csv"[^>]*aria-label="([^"]*)"[^>]*>([^<]*)</g,
+      )) {
+        expect(label?.startsWith(`${text} `), `${entry.variant}: ${label}`).toBe(true);
+      }
+      for (const [th] of html.matchAll(/<th scope="col" class="[^"]*\bhm-outer\b.*?<\/th>/g)) {
+        expect(th, entry.variant).toMatch(/<span class="hm-ohead">[^<]+<\/span><\/th>$/);
+        outer++;
+      }
+    }
+    expect(outer).toBeGreaterThan(0);
+  });
+
   it("names the currency in the caption only when the page shows money", () => {
     const caption = (data: typeof SALES) =>
       renderDashboardPage(data, { assets: ASSETS }).match(/data-hm-caption>([^<]*)</)?.[1];
