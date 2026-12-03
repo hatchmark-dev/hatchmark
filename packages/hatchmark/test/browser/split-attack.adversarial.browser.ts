@@ -467,7 +467,7 @@ describe("a reader without one metric", () => {
     it(`sees every block that doesn't use it (${query || "default"})`, async () => {
       const manifest = JSON.parse(
         await readFile(
-          path.join(stateDir(path.dirname(roots.split ?? ""), process.env), "split.json"),
+          path.join(stateDir(path.dirname(roots.split ?? ""), {}), "split.json"),
           "utf8",
         ),
       ) as { pages: { page: string; parts: { file: string; metrics: string[] }[] }[] };
