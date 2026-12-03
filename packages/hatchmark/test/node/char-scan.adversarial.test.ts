@@ -35,6 +35,21 @@ const BIND_TIME = [
   "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('memory_limit') LIKE '128%' THEN 'cust' ELSE 'k' END) = ' ')",
   "max((SELECT count(*) FROM query(CASE WHEN current_setting('lock_configuration') THEN 'SELECT '' '' AS k WHERE false' ELSE 'SELECT k FROM \"__hm_source_sales\"' END) WHERE k = ' '))",
   "max((SELECT count(*) FROM query_table(CASE WHEN current_setting('lock_configuration') THEN '__hm_scan_0' ELSE '__hm_source_sales' END) WHERE COLUMNS(CASE WHEN current_setting('lock_configuration') THEN 'cust' ELSE 'k' END) = ' '))",
+  "count(DISTINCT struct_pack(*COLUMNS(CASE WHEN current_setting('lock_configuration') THEN '^cust$' ELSE '^(k|cust)$' END)))",
+  "count(DISTINCT concat_ws('|', *COLUMNS(lambda c: c IN ('cust', CASE WHEN current_setting('lock_configuration') THEN 'cust' ELSE 'k' END))))",
+];
+
+const POSITIONAL = [
+  "sum(#4)",
+  "sum(#4) FILTER (WHERE #3 = 'c1')",
+  "sum((SELECT max(#4) FROM (SELECT hm_rows.*)))",
+  "sum((SELECT count(*) FROM (SELECT hm_rows.* ORDER BY 4) AS x WHERE x.amount > 0))",
+  "sum((SELECT count(*) FROM (SELECT #3, count(*) FROM (SELECT hm_rows.*) GROUP BY 1) AS x))",
+  "count(DISTINCT concat_ws('|', *COLUMNS(*)))",
+  "count(DISTINCT struct_pack(*COLUMNS(*)))",
+  "sum((SELECT sum(#4) FROM (SELECT hm_rows.* UNION ALL SELECT hm_rows.*)))",
+  "sum((SELECT sum(amount) FROM (SELECT hm_rows.* UNION ALL BY NAME SELECT hm_rows.*)))",
+  "sum((SELECT count(*) FROM (SELECT hm_rows.* UNION SELECT hm_rows.*)))",
 ];
 
 const SHAPES = [
@@ -213,6 +228,14 @@ describe.skipIf(URL === undefined)('a sql metric never runs on a misread "char" 
     it("never misreads: " + sql, async () => {
       for (const read of ["window", "aggregate"]) {
         expect(await outcome("hm_cs_t", sql, read), read).toMatch(/^(stopped|correct|refused)/);
+      }
+    });
+  }
+
+  for (const sql of POSITIONAL) {
+    it("matches PostgreSQL or stops by position: " + sql, async () => {
+      for (const read of ["window", "aggregate"]) {
+        expect(await outcome("hm_cs_t", sql, read), read).toMatch(/^(stopped|correct)$/);
       }
     });
   }

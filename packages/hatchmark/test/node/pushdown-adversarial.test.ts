@@ -1101,20 +1101,13 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
       console.log("[A26 oracle] " + sql + " -> " + String(decides));
       expect(decides, "oracle " + sql).toBe(sql.includes("CÓDIGO") ? undefined : true);
       for (const read of ["window", "aggregate"]) {
-        expect(
-          errors(await dashboard(await project(sqlSpec(table, sql), read), "d", url)),
-          read + " " + sql,
-        ).toEqual([charError(column)]);
+        const got = errors(await dashboard(await project(sqlSpec(table, sql), read), "d", url));
+        if (decides === undefined) {
+          expect(got, read + " " + sql).toEqual([expect.stringMatching(/^HM2015 .*Binder Error/)]);
+        } else {
+          expect(got, read + " " + sql).toEqual([charError(column)]);
+        }
       }
-    }
-    expect(await spaceDecides("k\nx", "sum(amount)")).toBe(false);
-    for (const read of ["window", "aggregate"]) {
-      expect(
-        errors(
-          await dashboard(await project(sqlSpec("hm_sqlchar_nl", "sum(amount)"), read), "d", url),
-        ),
-        read + " a newline in a column name",
-      ).toEqual([charError("k\nx")]);
     }
   });
 
@@ -1122,6 +1115,9 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     const t = await sqlChar();
     const cases: [string, string, string][] = [
       [t, "sum(amount)", "sum(amount)"],
+      [t, "sum(#4)", "sum(amount)"],
+      [t, "sum(#4) FILTER (WHERE #3 = 'c1')", "sum(amount) FILTER (WHERE cust = 'c1')"],
+      ["hm_sqlchar_nl", "sum(amount)", "sum(amount)"],
       ["hm_sqlchar_long", "sum(amount)", "sum(amount)"],
       ["hm_sqlchar_quote", "sum(amount)", "sum(amount)"],
       [
@@ -1162,19 +1158,16 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
-  const plannerCreates = () => {
+  const isolatedCreates = () => {
     const create = DuckDBInstance.create.bind(DuckDBInstance);
     const calls: string[] = [];
     let refuse = false;
     const spy = vi
       .spyOn(DuckDBInstance, "create")
       .mockImplementation(async (file?: string, options?: Record<string, string>) => {
-        if (
-          options?.enable_external_access === "false" &&
-          options.autoload_known_extensions === "false"
-        ) {
+        if (new Error().stack?.includes("openIsolated")) {
           calls.push(String(file));
-          if (refuse) throw new Error("planner refused");
+          if (refuse) throw new Error("isolated instance refused");
         }
         return create(file, options);
       });
@@ -1212,9 +1205,9 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     },
   });
 
-  it("A28 review planner: a planner that does not open leaves the conservative check", async () => {
+  it('A28 a sql metric on a "char" source stops when its isolated instance does not open', async () => {
     const t = await sqlChar();
-    const planner = plannerCreates();
+    const planner = isolatedCreates();
     planner.refuse();
     try {
       for (const sql of ["count(DISTINCT k)", "sum(amount)"]) {
@@ -1231,14 +1224,14 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
-  it('A29 review planner: no planner opens without a "char" column, and one serves every query', async () => {
+  it('A29 no isolated instance opens without a "char" column, and one serves every query', async () => {
     const plain = await make(
       "hm_sqlplain",
       base("text", "text"),
       rows("'k' || (i % 3)", "'c' || (i % 7)"),
     );
     const sqls = Array.from({ length: 12 }, (_, i) => "sum(qty) + " + i);
-    const planner = plannerCreates();
+    const planner = isolatedCreates();
     try {
       const root = await project(sqlMetrics(plain, sqls), "window");
       const checked = await cliRun(root, ["check", "--sql"], url);
@@ -1252,6 +1245,31 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
       expect(planner.calls).toHaveLength(1);
     } finally {
       planner.restore();
+    }
+  });
+
+  it('A30 check --sql stops a sql metric on a "char" source with no rows', async () => {
+    const empty = await make("hm_sqlchar_empty", base('"char"', "text"), "");
+    for (const read of ["window", "aggregate"]) {
+      const root = await project(sqlSpec(empty, "sum(amount)"), read);
+      const checked = await cliRun(root, ["check", "--sql"], url);
+      expect(checked.out, read).toContain("HM2043");
+      expect(errors(await dashboard(root, "d", url)), read).toEqual([]);
+    }
+    const t = await sqlChar();
+    for (const read of ["window", "aggregate"]) {
+      const ok = await cliRun(
+        await project(sqlSpec(t, "sum(amount)"), read),
+        ["check", "--sql"],
+        url,
+      );
+      expect(ok.code, read + " " + ok.out).toBe(0);
+      const stop = await cliRun(
+        await project(sqlSpec(t, "count(DISTINCT k)"), read),
+        ["check", "--sql"],
+        url,
+      );
+      expect(stop.out, read).toContain("HM2043");
     }
   });
 
