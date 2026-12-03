@@ -92,7 +92,7 @@ const DEBOUNCE_MS = 20;
 const RECHECK_MS = 100;
 // Many editors save by truncating the file and then writing it, so the watcher can report a file
 // that is still empty. Rebuilds keep reading its last content until it is written or the wait ends.
-const EMPTY_WAIT_MS = 1000;
+const EMPTY_SAVE_WAIT_MS = 1000;
 const EMPTY_POLL_MS = 10;
 const INDEX = "/";
 const WATCH_READY_MS = 15_000;
@@ -157,6 +157,8 @@ export interface DevOptions {
   onEvent?(event: DevEvent): void;
   /** Where database sources' connection strings come from; process.env when absent. */
   env?: Readonly<Record<string, string | undefined>>;
+  /** How long a project file that a save left empty keeps its last content; 1000 ms when absent. */
+  emptySaveWaitMs?: number;
 }
 
 export interface DevServer {
@@ -339,7 +341,7 @@ export async function startDevServer(
     for (const file of changed === "all" ? [] : changed) {
       const now = await stat(file).catch(() => undefined);
       stamps.set(file, now ? stampOf(now) : "missing");
-      if (now?.size === 0 && texts.has(file) && !expired.delete(file)) hold(file);
+      if (now?.size === 0 && texts.has(file)) hold(file);
     }
     const loaded = await loadProject(host);
     const next = loaded.project;
@@ -560,11 +562,10 @@ export async function startDevServer(
   const stampOf = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
   const stamp = (file: string) => stat(file).then(stampOf, () => "missing");
   const rechecks = new Set<ReturnType<typeof setTimeout>>();
-  const expired = new Set<string>();
   const hold = (file: string) => {
     if (held.has(file)) return;
     held.add(file);
-    const deadline = performance.now() + EMPTY_WAIT_MS;
+    const deadline = performance.now() + (options.emptySaveWaitMs ?? EMPTY_SAVE_WAIT_MS);
     const poll = () => {
       const timeout = setTimeout(async () => {
         rechecks.delete(timeout);
@@ -572,7 +573,7 @@ export async function startDevServer(
         if (closed) return;
         if (now?.size === 0 && performance.now() < deadline) return poll();
         held.delete(file);
-        if (now?.size === 0) expired.add(file);
+        if (now?.size === 0) texts.delete(file);
         onFile(file);
       }, EMPTY_POLL_MS);
       rechecks.add(timeout);
