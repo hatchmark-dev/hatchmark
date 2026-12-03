@@ -29,6 +29,8 @@ export interface McpSession {
 export interface McpHost {
   /** Waits its turn, then runs `use`; a call whose signal aborts while waiting is dropped unrun. */
   session<T>(use: (session: McpSession) => Promise<T>, signal?: AbortSignal): Promise<T>;
+  /** Releases what the host keeps between calls. */
+  close?(): Promise<void>;
 }
 
 export const MCP_MAX_RESULT = 60_000;

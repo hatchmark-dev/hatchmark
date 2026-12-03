@@ -30,7 +30,11 @@ async function linksWork(): Promise<boolean> {
   }
 }
 
-async function readLedger(ledger: string, target: (root: string) => Promise<string>) {
+async function readLedger(
+  ledger: string,
+  target: (root: string) => Promise<string>,
+  read?: { table: string; sql: string },
+) {
   const fixture = await writeProject({
     "hatchmark.yaml": {
       ...PROJECT_DEFAULTS,
@@ -55,8 +59,10 @@ async function readLedger(ledger: string, target: (root: string) => Promise<stri
     toYaml(
       metric({
         type: "sql",
-        table: "orders",
-        sql: `count(*) * 0 + (SELECT max(v) FROM read_csv('${file.replaceAll("'", "''")}'))`,
+        table: read?.table ?? "orders",
+        sql:
+          read?.sql ??
+          `count(*) * 0 + (SELECT max(v) FROM read_csv('${file.replaceAll("'", "''")}'))`,
         additive: false,
       }),
     ),
@@ -98,12 +104,16 @@ describe.skipIf(!(await linksWork()))("the executor's read allow-list", () => {
     expect(String(refused)).not.toMatch(MARK);
   });
 
-  it("grants a source whose link stays inside the project", async () => {
-    const result = await readLedger("data/ledger.csv", async (root) => {
-      await mkdir(path.join(root, "vault"));
-      await writeFile(path.join(root, "vault", "ledger.csv"), LEDGER);
-      return path.join(root, "vault", "ledger.csv");
-    });
+  it("reads a source whose link stays inside the project", async () => {
+    const result = await readLedger(
+      "data/ledger.csv",
+      async (root) => {
+        await mkdir(path.join(root, "vault"));
+        await writeFile(path.join(root, "vault", "ledger.csv"), LEDGER);
+        return path.join(root, "vault", "ledger.csv");
+      },
+      { table: "ledger", sql: "max(v)" },
+    );
     expect(result.rows).toEqual([[314159]]);
   });
 });

@@ -53,7 +53,9 @@ import {
   createDatabaseStore,
   createDuckDbExecutor,
   nodeProjectHost,
+  openStagedSources,
   projectPath,
+  type StagedSources,
 } from "../node/index.js";
 import {
   CONFIG_FILE,
@@ -243,6 +245,7 @@ export async function startDevServer(
   let project: Project | undefined;
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;
+  let staged: StagedSources | undefined;
   const pages = new Map<string, Rendered>();
   let settled = true;
   let links: PageLink[] | undefined;
@@ -384,11 +387,13 @@ export async function startDevServer(
       if (configChanged || dataChanged.size > 0 || executor === undefined || pushes) {
         await executor?.close();
         executor = undefined;
+        staged ??= await openStagedSources({ config: spec, state: databases.state });
         executor = await deps.createExecutor({
           root,
           config: spec,
           databases,
           state: databases.state,
+          staged,
         });
       }
       const nextIcons = faviconAssets(next);
@@ -716,6 +721,7 @@ export async function startDevServer(
   } catch (error) {
     await vite.close();
     await executor?.close();
+    await staged?.close();
     if (error instanceof Error && /^Port \d+ is already in use/.test(error.message)) {
       throw Object.assign(error, { code: "EADDRINUSE" });
     }
@@ -745,6 +751,7 @@ export async function startDevServer(
         await chain;
         await server.close();
         await executor?.close();
+        await staged?.close();
       },
     },
   };
