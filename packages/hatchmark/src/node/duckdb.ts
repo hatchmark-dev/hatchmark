@@ -214,9 +214,16 @@ export async function createDuckDbExecutor(options: {
     paths: [],
     directories: [...new Set(owned.flatMap((dir) => [dir, literalGlob(dir)]))],
   };
+  const refused: { paths: string[]; error: unknown }[] = [];
   for (const source of Object.values(options.config.sources)) {
     if (!isFileSource(source) || isRemoteSource(source)) continue;
-    access.paths.push(...(await sourcePaths(connection, source, sourceFile(source))));
+    const paths = await sourcePaths(connection, source, sourceFile(source));
+    const error = await openableSource(options.root, source, sourceFile(source)).then(
+      () => undefined,
+      (refusal: unknown) => refusal,
+    );
+    if (error === undefined) access.paths.push(...paths);
+    else refused.push({ paths, error });
   }
   let staged = 0;
   const stage = async (file: string) => {
@@ -416,6 +423,12 @@ export async function createDuckDbExecutor(options: {
     } catch (error) {
       const text = String((error as Error).message);
       if (OUTSIDE_SOURCES.test(text)) {
+        const file = /Cannot access file "([^"]*)"/.exec(text)?.[1];
+        const denied =
+          file === undefined
+            ? undefined
+            : refused.find(({ paths }) => paths.includes(path.resolve(file)));
+        if (denied !== undefined) throw denied.error;
         throw new DatabaseError(
           "HM2015",
           `a query on source "${plan.source.name}" reads a file, URL or database that is not one of the project's sources: ${text}`,
