@@ -54,6 +54,7 @@ import {
   type FileSource,
   type Filter,
   isDatabaseSource,
+  isFileSource,
   isRemoteSource,
   normalizePath,
   type ProjectConfig,
@@ -62,6 +63,7 @@ import {
 } from "../spec/index.js";
 import {
   createDatabaseStore,
+  DATABASE_DIR,
   DatabaseError,
   type DatabaseSession,
   type DatabaseStore,
@@ -177,13 +179,32 @@ export async function createDuckDbExecutor(options: {
     options.state ??
     (databases?.root === options.root ? databases.state : undefined) ??
     path.join(options.root, ".hatchmark");
-  const instance = await DuckDBInstance.create(":memory:");
+  const instance = await DuckDBInstance.create(":memory:", CONFINED);
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
   await connection.run("SET preserve_insertion_order = true");
   if (options.threads !== undefined) {
     await connection.run(`SET threads = ${Math.max(1, Math.floor(options.threads))}`);
   }
+  const sourceFile = (source: FileSource) =>
+    path.join(options.root, ...normalizePath(source.path).split("/"));
+  const kinds = Object.values(options.config.sources);
+  const copies = kinds.some((s) => s.type === "duckdb" || s.type === "sqlite")
+    ? await mkdtemp(path.join(tmpdir(), "hatchmark-copies-"))
+    : undefined;
+  const access: Access = {
+    paths: kinds.flatMap((s) => (isFileSource(s) && !isRemoteSource(s) ? [sourceFile(s)] : [])),
+    directories: [
+      ...(kinds.some((s) => isDatabaseSource(s) || isRemoteSource(s))
+        ? [
+            copyPath(options.root, state, DATABASE_DIR),
+            copyPath(options.root, state, ".hatchmark/tmp"),
+          ]
+        : []),
+      ...(copies !== undefined ? [copies] : []),
+    ],
+  };
+  await confine(connection, access);
   const sources = new Map<string, Promise<LoadedSource>>();
   const copied = new Map<string, string[]>();
   const covered = (query: PlannedQuery) => {
@@ -222,12 +243,7 @@ export async function createDuckDbExecutor(options: {
             copyPath(options.root, state, copy.file),
           );
         })
-      : loadSource(
-          into,
-          name,
-          source,
-          path.join(options.root, ...normalizePath(source.path).split("/")),
-        );
+      : loadSource(into, name, source, sourceFile(source), copies === undefined ? {} : { copies });
   };
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);
@@ -243,7 +259,7 @@ export async function createDuckDbExecutor(options: {
     const existing = isolated.get(key);
     if (existing) return existing;
     const opening = (async function openIsolated() {
-      const own = await DuckDBInstance.create(":memory:");
+      const own = await DuckDBInstance.create(":memory:", CONFINED);
       let into: DuckDBConnection | undefined;
       try {
         into = await own.connect();
@@ -252,12 +268,7 @@ export async function createDuckDbExecutor(options: {
         if (options.threads !== undefined) {
           await into.run(`SET threads = ${Math.max(1, Math.floor(options.threads))}`);
         }
-        const extensions = await connection.runAndReadAll(
-          "SELECT extension_name FROM duckdb_extensions() WHERE loaded",
-        );
-        for (const [extension] of extensions.getRows()) {
-          await into.run(`LOAD ${quote(String(extension))}`).catch(() => undefined);
-        }
+        await confine(into, access);
         const loaded: Record<string, LoadedSource> = {};
         for (const name of names) {
           const source = await loadInto(into, name);
@@ -373,6 +384,14 @@ export async function createDuckDbExecutor(options: {
     try {
       return await work(plan.on, plan.source);
     } catch (error) {
+      const text = String((error as Error).message);
+      if (OUTSIDE_SOURCES.test(text)) {
+        throw new DatabaseError(
+          "HM2015",
+          `a query on source "${plan.source.name}" reads a file, URL or database that is not one of the project's sources: ${text}`,
+          "a sql metric reads only the project's sources; add the file or database to sources in hatchmark.yaml and read it there",
+        );
+      }
       const hit = /__hm_char_(\d+)/.exec(String((error as Error).message));
       const poison = plan.poisoned && hit !== null ? poisons[Number(hit[1])] : undefined;
       const configured = poison === undefined ? undefined : options.config.sources[poison.source];
@@ -531,6 +550,7 @@ export async function createDuckDbExecutor(options: {
       }
       connection.closeSync();
       instance.closeSync();
+      if (copies !== undefined) await rm(copies, { recursive: true, force: true });
       await ownStore?.close();
     },
   };
@@ -1175,12 +1195,16 @@ function fileDatabaseError(name: string, source: FileSource, error: unknown): un
 
 // DuckDB's CREATE TABLE AS keeps each file's rows in order only with preserve_insertion_order,
 // and a source column named rowid hides the table's rowid, so it is renamed for the load.
+/**
+ * Loads a file source into a temporary table. A DuckDB or SQLite source is first copied into a new
+ * directory under copies, which the connection must be allowed to read.
+ */
 export async function loadSource(
   connection: DuckDBConnection,
   name: string,
   source: FileSource,
   file: string,
-  fileIndex?: string,
+  options: { fileIndex?: string; copies?: string } = {},
 ): Promise<LoadedSource> {
   const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
     hm_path: file,
@@ -1192,17 +1216,31 @@ export async function loadSource(
   const catalog = `__hm_duckdb_${name}`;
   const copied =
     source.type === "duckdb" || source.type === "sqlite"
-      ? await isolatedCopy(name, source, file)
+      ? await isolatedCopy(name, source, file, options.copies ?? tmpdir())
       : undefined;
   try {
-    return await loadRows(connection, name, source, file, files, catalog, copied, fileIndex);
+    return await loadRows(
+      connection,
+      name,
+      source,
+      file,
+      files,
+      catalog,
+      copied,
+      options.fileIndex,
+    );
   } finally {
     if (copied !== undefined) await rm(copied, { recursive: true, force: true });
   }
 }
 
-async function isolatedCopy(name: string, source: FileSource, file: string): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-duckdb-"));
+async function isolatedCopy(
+  name: string,
+  source: FileSource,
+  file: string,
+  parent: string,
+): Promise<string> {
+  const dir = await mkdtemp(path.join(parent, "hatchmark-duckdb-"));
   try {
     const reader = await openReader(source, file, dir);
     try {
@@ -1394,6 +1432,39 @@ async function executeTagged(
     empty: byTag.flatMap((rows, at) => (rows.length === 0 ? [at] : [])),
   };
 }
+
+/**
+ * DuckDB loads persistent secrets and autoloads extensions as an instance starts, so these are set
+ * at creation; a sql metric then cannot read the network with the user's credentials or load a
+ * scanner such as sqlite_scanner.
+ */
+const CONFINED = {
+  allow_persistent_secrets: "false",
+  autoload_known_extensions: "false",
+  autoinstall_known_extensions: "false",
+};
+
+/** The files and directories a confined connection may still read. */
+interface Access {
+  paths: string[];
+  directories: string[];
+}
+
+/**
+ * Turns off DuckDB's external access, so the connection reads only access's paths and
+ * directories, loads and installs no extension, and attaches no other database. DuckDB refuses
+ * to turn external access back on, or to change the allowed paths, while the instance runs.
+ */
+async function confine(connection: DuckDBConnection, access: Access): Promise<void> {
+  await connection.run(`SET allowed_paths = [${access.paths.map(sqlText).join(", ")}]`);
+  await connection.run(
+    `SET allowed_directories = [${access.directories.map((d) => sqlText(`${d}${path.sep}`)).join(", ")}]`,
+  );
+  await connection.run("SET enable_external_access = false");
+}
+
+const OUTSIDE_SOURCES =
+  /^(Permission Error|Extension Autoloading Error)|Loading external extensions is disabled|but it exists in the \S+ extension/;
 
 interface Isolated {
   instance: DuckDBInstance;

@@ -1,0 +1,299 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer, type Server } from "node:http";
+import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runDashboard } from "../../src/compiler/index.js";
+import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
+import { PROJECT_DEFAULTS, type Project } from "../../src/spec/index.js";
+import { toYaml } from "../yaml.js";
+import { loadAt, metric, removeProjects, run, writeProject } from "./fixture.js";
+
+const POSTGRES = process.env.HM_TEST_POSTGRES_URL;
+
+const MARKER = 7_406_115_903;
+const AT = "2026-06-02T10:00:00Z";
+
+let outside: string;
+let root: string;
+let project: Project;
+let http: Server;
+let httpHits = 0;
+let tcp: TcpServer;
+let tcpHits = 0;
+let httpUrl: string;
+let tcpPort: number;
+
+function seedSqlite(file: string, value: number): void {
+  const db = new DatabaseSync(file);
+  try {
+    db.exec("CREATE TABLE t (id INTEGER, ts DATETIME, x INTEGER)");
+    db.exec(`INSERT INTO t VALUES (1, '${AT}', ${value}), (2, '${AT}', ${value})`);
+  } finally {
+    db.close();
+  }
+}
+
+async function seedDuckdb(file: string, value: number): Promise<void> {
+  const instance = await DuckDBInstance.create(file);
+  const connection = await instance.connect();
+  try {
+    await connection.run(
+      `CREATE TABLE t AS SELECT * FROM (VALUES (1, TIMESTAMP '2026-06-02 10:00:00', ${value}), (2, TIMESTAMP '2026-06-02 10:00:00', ${value}), (3, TIMESTAMP '2026-06-02 10:00:00', ${value})) v(id, ts, x)`,
+    );
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+const sqlText = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+interface Target {
+  outside: string;
+  root: string;
+  httpUrl: string;
+  tcpPort: number;
+}
+
+const attacks = ({ outside, root, httpUrl, tcpPort }: Target): Record<string, string> => {
+  const secret = (name: string) => sqlText(path.join(outside, name));
+  const unlisted = sqlText(path.join(root, "data", "unlisted.csv"));
+  return {
+    read_csv: `(SELECT max(x) FROM read_csv(${secret("secret.csv")}))`,
+    read_csv_auto: `(SELECT max(x) FROM read_csv_auto(${secret("secret.csv")}))`,
+    read_csv_unlisted: `(SELECT max(x) FROM read_csv(${unlisted}))`,
+    read_csv_list: `(SELECT max(x) FROM read_csv([${sqlText(path.join(root, "data", "orders.csv"))}, ${secret("secret.csv")}], union_by_name = true))`,
+    read_csv_traversal: `(SELECT max(x) FROM read_csv(${sqlText(path.join(outside, "..", path.basename(outside), "secret.csv"))}))`,
+    read_text: `(SELECT max(length(content)) FROM read_text(${secret("secret.csv")}))`,
+    read_blob: `(SELECT max(size) FROM read_blob(${secret("secret.csv")}))`,
+    read_parquet: `(SELECT max(x) FROM read_parquet(${secret("secret.parquet")}))`,
+    read_json: `(SELECT max(x) FROM read_json(${secret("secret.json")}))`,
+    glob: `(SELECT count(*) FROM glob(${sqlText(path.join(root, "data", "*"))}))`,
+    glob_outside: `(SELECT count(*) FROM glob(${secret("*")}))`,
+    parquet_metadata: `(SELECT count(*) FROM parquet_metadata(${secret("secret.parquet")}))`,
+    http_csv: `(SELECT count(*) FROM read_csv(${sqlText(`${httpUrl}/secret.csv`)}))`,
+    http_parquet: `(SELECT count(*) FROM read_parquet(${sqlText(`${httpUrl}/secret.parquet`)}))`,
+    s3: "(SELECT count(*) FROM read_csv('s3://hatchmark-test/secret.csv'))",
+    postgres_scan: `(SELECT count(*) FROM postgres_scan('host=127.0.0.1 port=${tcpPort} user=x dbname=x connect_timeout=2', 'public', 't'))`,
+    postgres_query: `(SELECT count(*) FROM postgres_query('host=127.0.0.1 port=${tcpPort} user=x dbname=x connect_timeout=2', 'SELECT 1'))`,
+    mysql_scan: `(SELECT count(*) FROM mysql_scan('host=127.0.0.1 port=${tcpPort} user=x database=x', 'x', 't'))`,
+    mysql_query: `(SELECT count(*) FROM mysql_query('host=127.0.0.1 port=${tcpPort} user=x database=x', 'SELECT 1'))`,
+    sqlite_scan: `(SELECT max(x) FROM sqlite_scan(${secret("secret.db")}, 't'))`,
+    sqlite_query: `(SELECT max(x) FROM sqlite_query(${secret("secret.db")}, 'SELECT x FROM t'))`,
+    read_xlsx: `(SELECT count(*) FROM read_xlsx(${secret("secret.xlsx")}))`,
+    iceberg_scan: `(SELECT count(*) FROM iceberg_scan(${secret("iceberg")}))`,
+    delta_scan: `(SELECT count(*) FROM delta_scan(${secret("delta")}))`,
+    attach: `count(*)); ATTACH ${secret("evil.duckdb")} AS evil; SELECT (count(*)`,
+    copy: `count(*)); COPY (SELECT 1) TO ${secret("written.csv")}; SELECT (count(*)`,
+    load: "count(*)); LOAD httpfs; SELECT (count(*)",
+  };
+};
+
+beforeAll(async () => {
+  outside = await mkdtemp(path.join(tmpdir(), "hatchmark-outside-"));
+  await writeFile(path.join(outside, "secret.csv"), `x\n${MARKER}\n`);
+  await writeFile(path.join(outside, "secret.json"), JSON.stringify([{ x: MARKER }]));
+  seedSqlite(path.join(outside, "secret.db"), MARKER);
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  await connection.run(
+    `COPY (SELECT ${MARKER}::BIGINT AS x) TO ${sqlText(path.join(outside, "secret.parquet"))} (FORMAT parquet)`,
+  );
+  connection.closeSync();
+  instance.closeSync();
+
+  http = createHttpServer((_, res) => {
+    httpHits++;
+    res.writeHead(200, { "content-type": "text/csv" });
+    res.end(`x\n${MARKER}\n`);
+  });
+  await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+  httpUrl = `http://127.0.0.1:${(http.address() as { port: number }).port}`;
+  tcp = createTcpServer((socket) => {
+    tcpHits++;
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
+  tcpPort = (tcp.address() as { port: number }).port;
+
+  const files: Record<string, unknown> = {
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Sources only",
+      timezone: "UTC",
+      sources: {
+        orders: { type: "csv", path: "data/orders.csv" },
+        lite: { type: "sqlite", path: "data/lite.db", table: "t" },
+        duck: { type: "duckdb", path: "data/duck.duckdb", table: "t" },
+      },
+    },
+    "data/orders.csv": `id,ts,x\n1,${AT},5\n2,${AT},6\n3,${AT},7\n`,
+    "data/unlisted.csv": `x\n${MARKER}\n`,
+  };
+  ({ root } = await writeProject(files));
+  seedSqlite(path.join(root, "data", "lite.db"), 4);
+  await seedDuckdb(path.join(root, "data", "duck.duckdb"), 9);
+  await mkdir(path.join(root, "metrics"));
+  await mkdir(path.join(root, "dashboards"));
+  const add = async (name: string, table: string, sql: string) => {
+    await writeFile(
+      path.join(root, "metrics", `${name}.yaml`),
+      toYaml(metric({ type: "sql", table, sql, additive: false, time: "ts" })),
+    );
+    await writeFile(
+      path.join(root, "dashboards", `${name}.yaml`),
+      toYaml({ title: name, blocks: [{ type: "kpi", id: "kpi", metric: name, compare: "none" }] }),
+    );
+  };
+  await add("orders_rows", "orders", "count(*)");
+  await add("lite_sum", "lite", "sum(x)");
+  await add("duck_sum", "duck", "sum(x)");
+  for (const [name, sql] of Object.entries(attacks({ outside, root, httpUrl, tcpPort }))) {
+    await add(name, "orders", sql);
+  }
+  ({ project } = await loadAt(root));
+});
+
+afterAll(async () => {
+  await removeProjects();
+  await rm(outside, { recursive: true, force: true });
+  await new Promise((resolve) => http?.close(resolve));
+  await new Promise((resolve) => tcp?.close(resolve));
+});
+
+const kpi = (data: unknown) =>
+  JSON.stringify(data, (_, v) => (typeof v === "bigint" ? String(v) : v));
+
+describe("a sql metric reads only the project's sources", () => {
+  it("still reads every configured file source", async () => {
+    const values: Record<string, string> = {};
+    for (const name of ["orders_rows", "lite_sum", "duck_sum"]) {
+      const out = await run(root, project, name);
+      expect(out.diagnostics ?? []).toEqual([]);
+      values[name] = kpi(out.data?.blocks);
+    }
+    expect(values.orders_rows).toContain('"value":3');
+    expect(values.lite_sum).toContain('"value":8');
+    expect(values.duck_sum).toContain('"value":27');
+  });
+
+  for (const name of Object.keys(attacks({ outside: "", root: "", httpUrl: "", tcpPort: 0 }))) {
+    it(`stops ${name}`, async () => {
+      httpHits = 0;
+      tcpHits = 0;
+      const out = await run(root, project, name);
+      const text = kpi(out);
+      expect(out.data).toBeUndefined();
+      expect(out.diagnostics?.map((d) => d.code)).toContain("HM2015");
+      expect(text).not.toContain(String(MARKER));
+      expect(httpHits).toBe(0);
+      expect(tcpHits).toBe(0);
+      expect(existsSync(path.join(outside, "evil.duckdb"))).toBe(false);
+      expect(existsSync(path.join(outside, "written.csv"))).toBe(false);
+    });
+  }
+});
+
+describe.skipIf(POSTGRES === undefined)("a sql metric on a PostgreSQL source", () => {
+  const url = POSTGRES as string;
+
+  async function postgres(statements: string[]): Promise<void> {
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    try {
+      await connection.run("INSTALL postgres");
+      await connection.run("LOAD postgres");
+      await connection.run(`ATTACH ${sqlText(url)} AS remote (TYPE postgres)`);
+      for (const sql of statements) {
+        await connection.run(`CALL postgres_execute('remote', ${sqlText(sql)})`);
+      }
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  }
+
+  it("reads its source and reaches no other table", { timeout: 120_000 }, async () => {
+    await postgres([
+      "DROP TABLE IF EXISTS hm_reach_char, hm_reach_plain, hm_reach_secret",
+      `CREATE TABLE hm_reach_char (id int, ts timestamp, x int, c "char")`,
+      "INSERT INTO hm_reach_char VALUES (1, '2026-06-02 10:00', 5, 'a'), (2, '2026-06-02 10:00', 6, 'b')",
+      "CREATE TABLE hm_reach_plain (id int, ts timestamp, x int)",
+      "INSERT INTO hm_reach_plain VALUES (1, '2026-06-02 10:00', 7)",
+      "CREATE TABLE hm_reach_secret (x bigint)",
+      `INSERT INTO hm_reach_secret VALUES (${MARKER})`,
+    ]);
+    const reads: Record<string, string> = {
+      postgres_scan: `(SELECT max(x) FROM postgres_scan(${sqlText(url)}, 'public', 'hm_reach_secret'))`,
+      postgres_query: `(SELECT max(x) FROM postgres_query(${sqlText(url)}, 'SELECT x FROM hm_reach_secret'))`,
+      attach: `count(*)); ATTACH ${sqlText(url)} AS stolen (TYPE postgres); SELECT (count(*)`,
+    };
+    const files: Record<string, unknown> = {
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "PostgreSQL reach",
+        timezone: "UTC",
+        sources: {
+          with_char: { type: "postgres", env: "DB", table: "hm_reach_char" },
+          plain: { type: "postgres", env: "DB", table: "hm_reach_plain" },
+        },
+      },
+    };
+    const add = (name: string, table: string, sql: string) => {
+      files[`metrics/${name}.yaml`] = metric({
+        type: "sql",
+        table,
+        sql,
+        additive: false,
+        time: "ts",
+      });
+      files[`dashboards/${name}.yaml`] = {
+        title: name,
+        blocks: [{ type: "kpi", id: "kpi", metric: name, compare: "none" }],
+      };
+    };
+    add("char_sum", "with_char", "sum(x)");
+    add("plain_sum", "plain", "sum(x)");
+    for (const table of ["with_char", "plain"]) {
+      for (const [name, sql] of Object.entries(reads)) add(`${table}_${name}`, table, sql);
+    }
+    const written = await writeProject(files);
+    const databases = createDatabaseStore({ root: written.root, env: { DB: url } });
+    const config = written.project.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    try {
+      const dashboard = async (name: string) => {
+        const executor = await createDuckDbExecutor({ root: written.root, config, databases });
+        try {
+          return await runDashboard(written.project, name, executor);
+        } finally {
+          await executor.close();
+        }
+      };
+      for (const [name, value] of [
+        ["char_sum", 11],
+        ["plain_sum", 7],
+      ] as const) {
+        const out = await dashboard(name);
+        expect(out.diagnostics ?? [], name).toEqual([]);
+        expect(kpi(out.data?.blocks), name).toContain(`"value":${value}`);
+      }
+      for (const table of ["with_char", "plain"]) {
+        for (const name of Object.keys(reads)) {
+          const out = await dashboard(`${table}_${name}`);
+          expect(out.data, `${table}_${name}`).toBeUndefined();
+          expect(out.diagnostics?.map((d) => d.code)).toContain("HM2015");
+          expect(kpi(out)).not.toContain(String(MARKER));
+        }
+      }
+    } finally {
+      await databases.close();
+      await postgres(["DROP TABLE IF EXISTS hm_reach_char, hm_reach_plain, hm_reach_secret"]);
+    }
+  });
+});

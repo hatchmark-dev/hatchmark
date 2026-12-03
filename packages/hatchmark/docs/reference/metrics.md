@@ -108,6 +108,9 @@ better: up
   `coalesce(sum(amount), 99)`. An additive metric whose SQL gives null there shows 0.
 - Build warns when a table's rows don't add up to its total (HM4003).
 - `$hm_p` is reserved for Hatchmark's parameters, anywhere in `sql` (HM3005).
+- `sql` reads only the project's sources. A function that opens another file, URL or database,
+  such as `read_csv`, `postgres_scan` or `sqlite_scan`, stops the build (HM2015); add that data
+  to `sources` instead.
 
 ## formula
 

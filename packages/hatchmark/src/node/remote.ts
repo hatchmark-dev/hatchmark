@@ -635,7 +635,7 @@ export function createRemoteStore(options: {
         name,
         { ...local, path: `${dir}/*` },
         path.join(dir, "*"),
-        HIVE_FILE,
+        { fileIndex: HIVE_FILE },
       );
       const hive = await hiveColumns(connection, loaded.relation, listing);
       await connection.run(
