@@ -183,6 +183,41 @@ describe("by columns the planner does not check against the raw header", () => {
     }
   });
 
+  it.each([
+    [
+      "a padded header name the reader trims",
+      { type: "csv", path: "data/a.csv" },
+      "date, Region ,amount\n",
+      { time: "date", column: "amount" },
+      " Region ",
+    ],
+    [
+      "a CSV without a header",
+      { type: "csv", path: "data/a.csv", header: false },
+      "",
+      { time: "column0", column: "column2" },
+      "device",
+    ],
+  ])("reports a split column missing from %s", async (_, source, header, fields, split) => {
+    const { root } = await single(
+      {
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "axes",
+          timezone: "UTC",
+          sources: { a: source, b: { type: "csv", path: "data/b.csv" } },
+        },
+        "data/a.csv": `${header}2026-05-12,East,40\n2026-05-13,West,10\n`,
+        "metrics/a.yaml": metric({ type: "aggregate", table: "a", aggregate: "sum", ...fields }),
+      },
+      [{ type: "line", id: "b", metrics: ["a"], grain: "day", split }],
+    );
+    for (const result of [await checkProject(root), await buildProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(missing(result.report).map(([pointer]) => pointer)).toEqual(["/blocks/0/split"]);
+    }
+  });
+
   it("leaves out a formula bar with a warning and builds the rest of the page", async () => {
     const { root } = await single(
       {

@@ -22,7 +22,9 @@ export function nodeMcpHost(
   const run = async <T>(use: (session: McpSession) => Promise<T>): Promise<T> => {
     const databases = createDatabaseStore({ root, env, readOnly: true });
     try {
-      const { project, diagnostics } = await loadProject(nodeProjectHost(root, env, databases));
+      const { project, diagnostics } = await loadProject(nodeProjectHost(root, env, databases), {
+        axisSchemas: false,
+      });
       const config = project?.config.spec;
       return await use({
         ...(project !== undefined ? { project } : {}),
