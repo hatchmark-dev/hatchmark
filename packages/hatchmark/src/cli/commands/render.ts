@@ -683,7 +683,7 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
     const cells = [...table.rows].flatMap((row) => [...row.cells]);
     const cut = cells.filter((cell) => cell.getBoundingClientRect().right > right);
     const heads = table.tHead?.rows[table.tHead.rows.length - 1]?.cells ?? [];
-    const omitted = [...heads].filter((cell) => cut.includes(cell)).map((cell) => cell.textContent.trim());
+    const omitted = [...heads].filter((cell) => cut.includes(cell)).map((cell) => (cell.querySelector(".hm-sort") ?? cell).textContent.trim());
     for (const cell of cut) cell.style.display = "none";
     if (omitted.length > 0) {
       const p = document.createElement("p");
