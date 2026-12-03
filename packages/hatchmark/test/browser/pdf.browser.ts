@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,6 +9,7 @@ import { printGeometry } from "../../src/cli/commands/render.js";
 import { run } from "../../src/cli/main.js";
 import { buildProject, EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
 import { fromYaml } from "../yaml.js";
+import { pdfDifference } from "./pdf-difference.js";
 
 let browser: Browser;
 let root: string;
@@ -398,7 +400,16 @@ describe("hatchmark render to PDF", () => {
     expect((await cli(["sales", "--out", first])).code).toBe(0);
     expect((await cli(["sales", "--out", second])).code).toBe(0);
     const bytes = await readFile(first);
-    expect(bytes.equals(await readFile(second))).toBe(true);
+    const other = await readFile(second);
+    if (!bytes.equals(other)) {
+      const kept = fileURLToPath(
+        new URL("../../../../test-results/visual-qa/pdf-same-bytes/", import.meta.url),
+      );
+      await mkdir(kept, { recursive: true });
+      await copyFile(first, path.join(kept, "first.pdf"));
+      await copyFile(second, path.join(kept, "second.pdf"));
+      expect.fail(`the two PDFs differ; both are in ${kept}\n${pdfDifference(bytes, other)}`);
+    }
     expect(bytes.toString("latin1")).toContain("/CreationDate (D:20261031000000+00'00')");
   });
 
