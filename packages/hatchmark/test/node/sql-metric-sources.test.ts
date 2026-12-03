@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -277,7 +277,7 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
     }
   });
 
-  it("cannot write through a loaded database copy to the cached one", async () => {
+  it("stages a database copy beside the cache, where writes cannot reach the cached copy", async () => {
     const cached = ".hatchmark/cache/v1/s/orders_pg.0123456789abcdef0123456789abcdef.parquet";
     const forge =
       "count(*)); COPY (SELECT * FROM (VALUES (1, TIMESTAMP '2026-06-02 10:00:00', 999999::BIGINT)) v(id, ts, x)) TO (replace(current_setting('temp_directory'), 'spill', 'copy-0.parquet')) (FORMAT parquet, USE_TMP_FILE false); SELECT (count(*)";
@@ -337,6 +337,15 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
     const total = await build("total");
     expect(kpi(total.data?.blocks)).toContain('"value":11');
     expect((await readFile(file)).equals(before)).toBe(true);
+    const systemTmp = process.env.TMPDIR;
+    process.env.TMPDIR = path.join(written.root, "no-such-dir");
+    try {
+      expect(kpi((await build("total")).data?.blocks)).toContain('"value":11');
+    } finally {
+      if (systemTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = systemTmp;
+    }
+    expect(await readdir(path.join(written.root, ".hatchmark", "tmp"))).toEqual([]);
   });
 });
 

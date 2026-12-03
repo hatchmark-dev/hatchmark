@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -179,7 +179,14 @@ export async function createDuckDbExecutor(options: {
     options.state ??
     (databases?.root === options.root ? databases.state : undefined) ??
     path.join(options.root, ".hatchmark");
-  const scratch = await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
+  const stateTmp = path.join(state, "tmp");
+  const scratch = Object.values(options.config.sources).some(
+    (s) => isDatabaseSource(s) || isRemoteSource(s),
+  )
+    ? await mkdir(stateTmp, { recursive: true })
+        .then(() => mkdtemp(path.join(stateTmp, "executor-")))
+        .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
+    : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
   const instance = await DuckDBInstance.create(":memory:", {
     ...CONFINED,
     temp_directory: path.join(scratch, "spill"),
