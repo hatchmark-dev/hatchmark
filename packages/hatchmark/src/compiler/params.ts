@@ -220,14 +220,23 @@ export type { SelectValue };
 
 /**
  * HM3007 for each listed option of a select filter that names the same map region as an earlier
- * one under another spelling, since both would fall under one choice. Pure: it reads only the spec.
+ * one under another spelling, since both would fall under one choice. Only filters the page shows
+ * (bound to a source the dashboard reads) are checked, and none whose id another filter repeats.
+ * Pure: it reads only the spec.
  */
 export function repeatedRegionOptions(project: Project, dashboard: string): Diagnostic[] {
   const file = project.dashboards.get(dashboard);
+  const ids = (file?.spec?.filters ?? []).map((f) => f.id);
   return resolveParams(project, dashboard).flatMap((param) => {
-    if (param.kind !== "select" || param.options === undefined || param.geos === undefined)
+    if (
+      param.kind !== "select" ||
+      param.options === undefined ||
+      param.geos === undefined ||
+      param.sources.length === 0 ||
+      ids.indexOf(param.id) !== ids.lastIndexOf(param.id)
+    )
       return [];
-    const at = file?.spec?.filters?.findIndex((f) => f.id === param.id) ?? -1;
+    const at = ids.indexOf(param.id);
     const firsts = new Map<string, SelectValue>();
     return param.options.flatMap((value, j): Diagnostic[] => {
       const key = optionKey(value, param.geos);

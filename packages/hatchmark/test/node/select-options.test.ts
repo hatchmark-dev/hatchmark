@@ -244,6 +244,76 @@ describe("two spellings of one map region as two options", () => {
     }
   });
 
+  it("skips a filter the page does not show, as build does", async () => {
+    const constant = metric({ type: "formula", expr: "1" });
+    const map = { type: "map", id: "m", geo: "us-states", region: "state", value: "constant" };
+    const unread = await regionProject(
+      { options: ["CA", "California", "TX"] },
+      {
+        "metrics/constant.yaml": constant,
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+          ],
+          blocks: [{ type: "kpi", id: "k", metric: "constant" }, map],
+        },
+      },
+    );
+    const renamed = await regionProject(
+      {},
+      {
+        "data/orders.csv":
+          "ordered_at,channel,amount\n2026-05-02T12:00:00Z,Email,1\n2026-05-03T12:00:00Z,Paid,2\n",
+        "metrics/constant.yaml": constant,
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+            { type: "select", id: "channel", column: "channel" },
+          ],
+          blocks: [{ type: "kpi", id: "k", metric: "revenue" }, map],
+        },
+      },
+    );
+    for (const { root } of [unread, renamed]) {
+      for (const result of [await buildProject(root), await checkProject(root)]) {
+        expect(repeated(result.report)).toEqual([]);
+        expect(result.code).toBe(0);
+      }
+    }
+  });
+
+  it("reports only the duplicate id when two filters share it, as build does", async () => {
+    const { root } = await regionProject(
+      {},
+      {
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["TX", "NY"] },
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+          ],
+          blocks: [
+            { type: "kpi", id: "k", metric: "revenue" },
+            { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+          ],
+        },
+      },
+    );
+    for (const result of [await buildProject(root), await checkProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(
+        (result.report as { diagnostics: Diagnostic[] }).diagnostics
+          .filter((d) => d.severity === "error")
+          .map((d) => [d.code, d.pointer]),
+      ).toEqual([["HM2008", "/filters/1/id"]]);
+    }
+  });
+
   it("refuses them at build when the filter would also make too many combinations", async () => {
     const { root } = await regionProject({
       multiple: true,
