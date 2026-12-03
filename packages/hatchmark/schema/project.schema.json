@@ -12,9 +12,9 @@
       "description": "Spec format version."
     },
     "name": {
+      "description": "Project name, shown above each page title and in the browser tab. Without it, pages lead with their own title.",
       "type": "string",
-      "minLength": 1,
-      "description": "Project name, shown in page titles."
+      "minLength": 1
     },
     "dataDir": {
       "type": "string",
@@ -234,7 +234,6 @@
   },
   "required": [
     "version",
-    "name",
     "dataDir",
     "metricsDir",
     "dashboardsDir",

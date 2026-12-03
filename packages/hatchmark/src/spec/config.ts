@@ -783,7 +783,10 @@ export const projectConfigSchema = z
   .strictObject({
     $schema: schemaRef.optional(),
     version: z.literal(1).meta({ description: "Spec format version." }),
-    name: z.string().min(1).meta({ description: "Project name, shown in page titles." }),
+    name: z.string().min(1).optional().meta({
+      description:
+        "Project name, shown above each page title and in the browser tab. Without it, pages lead with their own title.",
+    }),
     dataDir: relativePath.meta({ description: "Directory holding data files." }),
     metricsDir: relativePath.meta({ description: "Directory holding metrics/<name>.yaml files." }),
     dashboardsDir: relativePath.meta({

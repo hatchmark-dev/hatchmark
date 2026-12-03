@@ -3709,7 +3709,7 @@ export function assembleWith(
     name: plan.dashboard,
     title: spec.title,
     ...(spec.description === undefined ? {} : { description: spec.description }),
-    project: config.name,
+    project: config.name ?? "",
     ...(dated ? { asOf: context.asOf } : {}),
     ...(through === undefined ? {} : { asOfTime: through }),
     horizons: context.horizons ?? [],

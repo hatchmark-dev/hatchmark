@@ -40,6 +40,42 @@ async function cli(
 }
 
 describe("hatchmark init and check", () => {
+  it("leads pages with their own title unless --name names the project", {
+    timeout: 60_000,
+  }, async () => {
+    const page = async (args: string[]) => {
+      const cwd = await tempDir();
+      expect((await cli(["init", "setup-1", ...args], { cwd })).code).toBe(0);
+      const root = path.join(cwd, "setup-1");
+      const sales = await readFile(path.join(root, "dashboards/sales.yaml"), "utf8");
+      await writeFile(
+        path.join(root, "dashboards/trends.yaml"),
+        sales.replace(/^title: .*$/m, "title: Trends"),
+      );
+      expect((await cli(["build", "--out", "out"], { cwd: root })).code).toBe(0);
+      return {
+        sales: await readFile(path.join(root, "out/sales/index.html"), "utf8"),
+        root: await readFile(path.join(root, "out/index.html"), "utf8"),
+      };
+    };
+    const unnamed = await page([]);
+    expect(unnamed.sales).not.toContain("setup-1");
+    expect(unnamed.sales).not.toContain('class="hm-brand"');
+    expect(unnamed.sales).not.toContain('class="hm-nav-project"');
+    expect(unnamed.sales).not.toContain("og:site_name");
+    expect(unnamed.sales).toContain("<title>Sales overview</title>");
+    expect(unnamed.root).toContain("<title>Sales overview</title>");
+
+    const named = await page(["--name", "Acme sales"]);
+    expect(named.sales).toContain(
+      '<div class="hm-brand"><span class="hm-logo" aria-hidden="true"></span>Acme sales</div>',
+    );
+    expect(named.sales).toContain('<span class="hm-nav-name">Acme sales</span>');
+    expect(named.sales).toContain('<meta property="og:site_name" content="Acme sales">');
+    expect(named.sales).toContain("<title>Sales overview \u00B7 Acme sales</title>");
+    expect(named.root).toContain("<title>Acme sales</title>");
+  });
+
   it("creates a sample project that checks clean", async () => {
     const cwd = await tempDir();
     const init = await cli(["init", "shop"], { cwd });
@@ -65,8 +101,11 @@ describe("hatchmark init and check", () => {
       ".gitignore",
     ]);
     const config = fromYaml(await readFile(path.join(cwd, "shop/hatchmark.yaml"), "utf8"));
+    expect(config).not.toHaveProperty("name");
+    expect(init.json().notes).toContain(
+      "hatchmark.yaml has no project name, so pages lead with their own title: set name in hatchmark.yaml to what the user calls the project to show it above each title",
+    );
     expect(config).toMatchObject({
-      name: "shop",
       locale: "en-US",
       currency: "USD",
       timezone: "UTC",
@@ -234,6 +273,7 @@ describe("hatchmark init and check", () => {
     expect(first.json().notes).toEqual([
       "compose.yaml already exists; init never overwrites compose.yaml, so it left it as it is",
       "hatchmark.env.example already exists; init never overwrites hatchmark.env.example, so it left it as it is",
+      "hatchmark.yaml has no project name, so pages lead with their own title: set name in hatchmark.yaml to what the user calls the project to show it above each title",
     ]);
     expect(await readFile(path.join(cwd, "compose.yaml"), "utf8")).toBe("services: {}\n");
     expect(await readFile(path.join(cwd, "hatchmark.env.example"), "utf8")).toBe("OURS=1\n");
@@ -504,7 +544,7 @@ describe("CLI regressions", () => {
     expect(macStyle.code).toBe(0);
     expect(macStyle.json().root).toBe(path.join(await realpath(cwd), "private/tmp/x"));
     expect(await readFile(path.join(cwd, "private/tmp/x/hatchmark.yaml"), "utf8")).toContain(
-      "name: x\n",
+      "version: 1\n",
     );
     expect(
       (await cli(["init", "--template", "minimal", "--force"], { cwd: path.join(cwd, "tmp/x") }))

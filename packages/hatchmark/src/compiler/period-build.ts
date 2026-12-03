@@ -814,7 +814,7 @@ export async function runCubeData(
     span: { start: dayText(first), end: nextDay(context.asOf) },
     dashboard: spec,
     metrics,
-    project: { name: config.name, locale: config.locale, currency: config.currency },
+    project: { name: config.name ?? "", locale: config.locale, currency: config.currency },
     plan: portablePlan(plan, (query) => cubeOf(query)?.empty),
     context,
     queries,

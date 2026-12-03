@@ -28,7 +28,7 @@ sources:
 | Field           | Meaning                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------ |
 | `version`       | Spec format version. Always `1`.                                                           |
-| `name`          | Project name, shown at the top of every page.                                              |
+| `name`          | Optional. Shown above each page title; without it, pages lead with their own title.        |
 | `dataDir`       | Where data files live by convention (`data`). Source paths still name the full path.       |
 | `metricsDir`    | Directory of `<name>.yaml` metric files. See [metrics.md](metrics.md).                     |
 | `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).            |

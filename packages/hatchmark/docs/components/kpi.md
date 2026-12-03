@@ -31,6 +31,35 @@ metric: revenue
 compare: previous_year
 ```
 
+### Match the question
+
+A KPI computes its metric over the page's whole range: under the default `last_12_months` a sum
+is a 12-month total, and an average or a ratio is its value across those 12 months. When readers
+ask how the latest week went, give the page that range, so the card reads the last complete week
+against the week before:
+
+```yaml
+period:
+  asOf: latest_data
+  range: { last_complete: week }
+  compare: previous_period
+blocks:
+  - type: kpi
+    metric: revenue
+```
+
+Every time-aware block reads the page's range, so keep a long trend on its own page. A chart's
+buckets can move its edges: a weekly chart starts on the first day of the week that holds the
+range's first day, unless the block sets `edges: clip` (see
+[how Hatchmark computes numbers](../reference/numbers.md#time)). When a page keeps a long range,
+name it in the title, so the number reads right without the subtitle:
+
+```yaml
+type: kpi
+metric: revenue
+title: Revenue, last 12 months
+```
+
 ### A strip of KPIs
 
 Consecutive KPIs share one card and line up their figures.

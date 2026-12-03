@@ -443,7 +443,8 @@ async function buildOnce(
     const heavy = pageWeight(project, data.name, html, periods, segments);
     if (heavy) diagnostics.push(heavy);
   }
-  if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
+  if (nav.first !== undefined)
+    files.set("index.html", renderRootPage(config.name ?? "", nav.first));
   if (flags.freshness && !flags.split)
     for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
 

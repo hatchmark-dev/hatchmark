@@ -40,7 +40,11 @@ export const initHelp: CommandHelp = {
       description:
         "sample (default): orders data, four metrics and a dashboard. minimal: config only.",
     },
-    { flag: "--name <name>", description: "Project name. Default: the directory name." },
+    {
+      flag: "--name <name>",
+      description:
+        "Project name, shown above each page title. Default: none; pages lead with their own title.",
+    },
     { flag: "--force", description: "Overwrite files init writes if they already exist." },
   ],
   example: {
@@ -153,7 +157,7 @@ export async function init(
   }
   const requested = path.resolve(ctx.root, dir ?? ".");
   const target = await resolveRoot(requested);
-  const name = flags.name ?? path.basename(requested);
+  const name = flags.name;
   const withData = template === "sample";
 
   const config = sampleConfig(name, withData);
@@ -334,6 +338,11 @@ export async function init(
     );
   }
   notes.push(...committed.warnings);
+  if (name === undefined && !unchanged.includes(CONFIG_FILE)) {
+    notes.push(
+      "hatchmark.yaml has no project name, so pages lead with their own title: set name in hatchmark.yaml to what the user calls the project to show it above each title",
+    );
+  }
   const unwritten = await writeMcpConfigs(mcpPlans);
   if (unwritten !== undefined) return partial("could not write the MCP client config", unwritten);
   const mcp = mcpPlans.map(({ agent, path, status }) => ({ agent, path, status }));
