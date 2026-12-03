@@ -1,13 +1,17 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type BlockData,
   type KpiData,
+  ORDINAL,
   planDashboard,
   planHash,
   type TableData,
 } from "../../src/compiler/index.js";
+import type { DatabaseStore } from "../../src/node/database.js";
+import { loadSource } from "../../src/node/duckdb.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import {
   checkReferences,
@@ -356,30 +360,29 @@ describe("queries against hostile source columns", () => {
   ] as const)(
     "sums the floats of several $type files in UTF-8 byte order of their paths, at 1, 4 and 8 threads",
     async ({ type, copy }) => {
-      const fixture = await writeProject({
-        "hatchmark.yaml": {
-          ...PROJECT_DEFAULTS,
-          name: "Probe",
-          sources: {
-            orders: {
-              type,
-              path: `parts/*.${type}`,
-              ...(type === "json" ? { format: "ndjson" as const } : {}),
-            },
+      const format = type === "json" ? { format: "ndjson" as const } : {};
+      const local = { type, path: `parts/*.${type}`, ...format };
+      const remote = {
+        ...local,
+        path: `s3://hatchmark-test/parts/*.${type}`,
+        storage: { key_id_env: "HM_REVIEW_UNSET_KEY", secret_env: "HM_REVIEW_UNSET_SECRET" },
+      };
+      const write = (orders: unknown) =>
+        writeProject({
+          "hatchmark.yaml": { ...PROJECT_DEFAULTS, name: "Probe", sources: { orders } },
+          "metrics/total.yaml": metric({
+            type: "aggregate",
+            table: "orders",
+            aggregate: "sum",
+            column: "amount",
+          }),
+          "dashboards/probe.yaml": {
+            title: "Probe",
+            period: ALL,
+            blocks: [{ type: "kpi", metric: "total" }],
           },
-        },
-        "metrics/total.yaml": metric({
-          type: "aggregate",
-          table: "orders",
-          aggregate: "sum",
-          column: "amount",
-        }),
-        "dashboards/probe.yaml": {
-          title: "Probe",
-          period: ALL,
-          blocks: [{ type: "kpi", metric: "total" }],
-        },
-      });
+        });
+      const fixture = await write(local);
       const dir = path.join(fixture.root, "parts");
       await mkdir(dir);
       const files = {
@@ -409,20 +412,63 @@ describe("queries against hostile source columns", () => {
       const refused = await run(fixture.root, fixture.project, "probe");
       expect(refused.data).toBeUndefined();
       expect(refused.diagnostics.map((d) => d.code)).toEqual(["HM2016"]);
-      const { plan } = planDashboard(fixture.project, "probe");
-      const config = fixture.project.config.spec;
-      const query = plan?.queries[0];
-      if (config === undefined || query === undefined) throw new Error("no plan");
       const context = {
         asOf: "2026-02-28",
         timezone: "UTC",
         anchors: { ...DEFAULT_ANCHORS, week: "monday" } as const,
         bindings: {},
       };
+      const planned = (project: typeof fixture.project) => {
+        const config = project.config.spec;
+        const query = planDashboard(project, "probe").plan?.queries[0];
+        if (config === undefined || query === undefined) throw new Error("no plan");
+        return { config, query };
+      };
+      const direct = planned(fixture.project);
+      const executor = await createDuckDbExecutor({ root: fixture.root, config: direct.config });
+      try {
+        await expect(executor.execute(direct.query, context)).rejects.toMatchObject({
+          code: "HM2016",
+        });
+      } finally {
+        await executor.close();
+      }
+      const cloud = await write(remote);
+      const { config, query } = planned(cloud.project);
       const outputs = new Set<string>();
       for (const threads of [1, 4, 8]) {
         for (let i = 0; i < 4; i++) {
-          const executor = await createDuckDbExecutor({ root: fixture.root, config, threads });
+          const copied = `copy-${threads}-${i}.parquet`;
+          const databases = {
+            copy: async () => {
+              const instance = await DuckDBInstance.create(":memory:");
+              const connection = await instance.connect();
+              try {
+                await connection.run("SET preserve_insertion_order = true");
+                await connection.run(`SET threads = ${threads}`);
+                const loaded = await loadSource(
+                  connection,
+                  "orders",
+                  local,
+                  path.join(dir, `*.${type}`),
+                );
+                await connection.run(
+                  `COPY (SELECT amount FROM ${loaded.relation} ORDER BY ${ORDINAL}) TO '${path.join(cloud.root, copied)}' (FORMAT parquet)`,
+                );
+              } finally {
+                connection.closeSync();
+                instance.closeSync();
+              }
+              return { file: copied };
+            },
+            verify: async () => {},
+          } as unknown as DatabaseStore;
+          const executor = await createDuckDbExecutor({
+            root: cloud.root,
+            config,
+            databases,
+            threads,
+          });
           try {
             outputs.add(JSON.stringify((await executor.execute(query, context)).rows));
           } finally {
