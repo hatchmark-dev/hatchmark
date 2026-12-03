@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import path from "node:path";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, type BrowserType, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
@@ -12,7 +12,6 @@ const BLOCKS = [
 ];
 const WIDTHS = [1440, 1280, 1024, 900, 768, 600, 390];
 
-let browser: Browser;
 let root: string;
 
 beforeAll(async () => {
@@ -38,11 +37,9 @@ beforeAll(async () => {
     },
   );
   expect((await buildProject(root)).code).toBe(0);
-  browser = await chromium.launch();
 });
 
 afterAll(async () => {
-  await browser?.close();
   await removeProjects();
 });
 
@@ -59,42 +56,73 @@ const layout = (page: Page) =>
     ),
   );
 
-describe("the pick chip in the page header", () => {
-  for (const name of ["plain", "filtered"]) {
-    it(`never moves the page when a pick is made or cleared: ${name}`, async () => {
-      for (const width of WIDTHS) {
-        for (const touch of [false, true]) {
-          const context = await browser.newContext({
-            viewport: { width, height: 900 },
-            hasTouch: touch,
-          });
-          const page = await context.newPage();
+describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as const))(
+  "the pick chip in the page header in %s",
+  (_, engine: BrowserType) => {
+    let browser: Browser;
+    beforeAll(async () => {
+      browser = await engine.launch();
+    });
+    afterAll(async () => {
+      await browser?.close();
+    });
+
+    for (const name of ["plain", "filtered"]) {
+      it(`never moves the page when a pick is made or cleared: ${name}`, async () => {
+        for (const width of WIDTHS) {
+          for (const touch of [false, true]) {
+            const context = await browser.newContext({
+              viewport: { width, height: 900 },
+              hasTouch: touch,
+            });
+            const page = await context.newPage();
+            await page.goto(`file://${path.join(root, "dist", name, "index.html")}`);
+            await settled(page);
+            const at = `${width} px${touch ? ", touch" : ""}`;
+            const before = await layout(page);
+            await page.locator(".hm-bar-list li").nth(1).locator(".hm-pick-b").click();
+            await settled(page);
+            const chip = page.locator("[data-hm-picks]");
+            await expect.poll(() => chip.isVisible(), { message: at }).toBe(true);
+            expect(await layout(page), `picked at ${at}`).toEqual(before);
+            await chip.locator(".hm-picks-clear").click();
+            await settled(page);
+            await expect.poll(() => chip.isVisible(), { message: at }).toBe(false);
+            expect(await layout(page), `cleared at ${at}`).toEqual(before);
+            await context.close();
+          }
+        }
+      });
+    }
+
+    for (const name of ["plain", "filtered"]) {
+      it(`keeps the header inside the page: ${name}`, async () => {
+        for (const width of WIDTHS) {
+          const page = await browser.newPage({ viewport: { width, height: 900 } });
           await page.goto(`file://${path.join(root, "dist", name, "index.html")}`);
           await settled(page);
-          const at = `${width} px${touch ? ", touch" : ""}`;
-          const before = await layout(page);
-          await page.locator(".hm-bar-list li").nth(1).locator(".hm-pick-b").click();
-          await settled(page);
-          const chip = page.locator("[data-hm-picks]");
-          await expect.poll(() => chip.isVisible(), { message: at }).toBe(true);
-          expect(await layout(page), `picked at ${at}`).toEqual(before);
-          await chip.locator(".hm-picks-clear").click();
-          await settled(page);
-          await expect.poll(() => chip.isVisible(), { message: at }).toBe(false);
-          expect(await layout(page), `cleared at ${at}`).toEqual(before);
-          await context.close();
+          const overflow = await page.evaluate(() => {
+            const side = document.querySelector(".hm-header-side")?.getBoundingClientRect();
+            const header = document.querySelector(".hm-header")?.getBoundingClientRect();
+            return {
+              page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              side: side && header ? Math.max(0, side.right - header.right) : 0,
+            };
+          });
+          expect(overflow, `${width} px`).toEqual({ page: 0, side: 0 });
+          await page.close();
         }
-      }
-    });
-  }
+      });
+    }
 
-  it("keeps the empty slot out of reach until a pick", async () => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.goto(`file://${path.join(root, "dist", "filtered", "index.html")}`);
-    await settled(page);
-    const slot = page.locator("[data-hm-picks]");
-    expect(await slot.evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
-    expect(await slot.locator("button").count()).toBe(0);
-    await page.close();
-  });
-});
+    it("keeps the empty slot out of reach until a pick", async () => {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      await page.goto(`file://${path.join(root, "dist", "filtered", "index.html")}`);
+      await settled(page);
+      const slot = page.locator("[data-hm-picks]");
+      expect(await slot.evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
+      expect(await slot.locator("button").count()).toBe(0);
+      await page.close();
+    });
+  },
+);
