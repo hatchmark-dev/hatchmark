@@ -36,6 +36,7 @@ import {
   type DashboardData,
   type DashboardExecutor,
   planDashboard,
+  reusingResults,
   runDashboard,
   unusedPeriods,
 } from "../compiler/index.js";
@@ -429,14 +430,15 @@ export async function startDevServer(
         if (!affected) continue;
         const now = new Date();
         const crossed: Project = { ...next, crossfilter: true };
-        const result = await deps.runDashboard(crossed, name, executor, now);
+        const reusing = reusingResults(executor);
+        const result = await deps.runDashboard(crossed, name, reusing, now);
         if (result.data === undefined) {
           runDiagnostics.set(name, result.diagnostics);
           continue;
         }
         const file = next.dashboards.get(name);
         const unused = result.data.asOf === undefined && file ? unusedPeriods(file) : [];
-        const period = await periodPage(crossed, name, executor, result.data, now);
+        const period = await periodPage(crossed, name, reusing, result.data, now);
         runDiagnostics.set(name, [...result.diagnostics, ...unused, ...period.diagnostics]);
         const rendered = render(period.page);
         pages.set(name, rendered);

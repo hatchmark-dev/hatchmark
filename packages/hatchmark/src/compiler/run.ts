@@ -73,6 +73,58 @@ export interface DashboardExecutor extends QueryExecutor {
   horizon(column: TimeColumn): Promise<{ latest?: string; date: boolean; naive: boolean }>;
 }
 
+/**
+ * The executor, keeping each result it returns and returning it again when the same query runs in
+ * a context that differs only in the bindings of filters the query does not have. Queries that run
+ * raw SQL always run. Only for executions over one snapshot of the sources, such as one page build.
+ */
+export function reusingResults(executor: DashboardExecutor): DashboardExecutor {
+  const kept = new Map<string, Promise<QueryResult>>();
+  const keyOf = (query: PlannedQuery, context: ExecutionContext) => {
+    const ids = new Set(query.params.map((p) => p.id));
+    const bindings = Object.fromEntries(
+      Object.entries(context.bindings).filter(([id]) => ids.has(id)),
+    );
+    return canonicalJson([query.id, { ...context, bindings }]);
+  };
+  const keep = (key: string, result: Promise<QueryResult>) => {
+    kept.set(key, result);
+    result.catch(() => kept.delete(key));
+    return result;
+  };
+  const many = executor.executeMany?.bind(executor);
+  return {
+    horizon: (column) => executor.horizon(column),
+    execute(query, context) {
+      if (readsRawSql(query)) return executor.execute(query, context);
+      const key = keyOf(query, context);
+      return kept.get(key) ?? keep(key, executor.execute(query, context));
+    },
+    ...(many === undefined
+      ? {}
+      : {
+          executeMany(query, contexts) {
+            if (readsRawSql(query)) return many(query, contexts);
+            const keys = contexts.map((context) => keyOf(query, context));
+            const missing = [...new Set(keys.filter((key) => !kept.has(key)))];
+            if (missing.length > 0) {
+              const ran = many(
+                query,
+                missing.map((key) => contexts[keys.indexOf(key)] as ExecutionContext),
+              );
+              for (const [i, key] of missing.entries()) {
+                keep(
+                  key,
+                  ran.then((results) => results[i] as QueryResult),
+                );
+              }
+            }
+            return Promise.all(keys.map((key) => kept.get(key) as Promise<QueryResult>));
+          },
+        }),
+  };
+}
+
 function failure(message: string): Diagnostic {
   return {
     code: "HM2015",

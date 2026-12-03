@@ -406,6 +406,55 @@ export function fanQuerySql(
   query: PlannedQuery,
   contexts: readonly ExecutionContext[],
 ): BuiltQuery | undefined {
+  return fanGroupsQuerySql(source, query, [contexts]);
+}
+
+/**
+ * One statement for several groups of contexts that fanQuerySql could each run on its own: each
+ * group's SELECT as fanQuerySql builds it, with its contexts' indexes counted on across the groups
+ * in order, the rows ordered as fanQuerySql orders them. Undefined when a group cannot fan.
+ */
+export function fanGroupsQuerySql(
+  source: SqlSource,
+  query: PlannedQuery,
+  groups: readonly (readonly ExecutionContext[])[],
+): BuiltQuery | undefined {
+  const sql = new Sql();
+  const parts: BuiltQuery[] = [];
+  let offset = 0;
+  for (const contexts of groups) {
+    const param = fanParam(query, contexts);
+    const [first] = contexts;
+    if (param === undefined || first === undefined) return undefined;
+    parts.push(
+      builtQuery(source, query, first, sql, undefined, { param: param.id, contexts, offset }),
+    );
+    offset += contexts.length;
+  }
+  const [built] = parts;
+  if (built === undefined) return undefined;
+  const order =
+    query.dimensions.length > 0
+      ? [`${built.groupingAt + 2}`, ...query.dimensions.map((_, i) => `${i + 2} ASC NULLS LAST`)]
+      : [];
+  const body =
+    parts.length === 1 ? built.text : parts.map((part) => `(${part.text})`).join("\nUNION ALL\n");
+  return {
+    ...built,
+    text: `SELECT * FROM (${body})\nORDER BY ${["1", ...order].join(", ")}`,
+    params: sql.values(),
+  };
+}
+
+/** Whether fanQuerySql runs the contexts in one pass. */
+export function fans(query: PlannedQuery, contexts: readonly ExecutionContext[]): boolean {
+  return fanParam(query, contexts) !== undefined;
+}
+
+function fanParam(
+  query: PlannedQuery,
+  contexts: readonly ExecutionContext[],
+): SelectParam | undefined {
   const [first] = contexts;
   if (
     first === undefined ||
@@ -428,18 +477,7 @@ export function fanQuerySql(
   if (param === undefined || varying.length > 1) return undefined;
   const rest = (c: ExecutionContext) =>
     canonicalJson({ ...c, bindings: { ...c.bindings, [param.id]: null } });
-  if (contexts.some((c) => rest(c) !== rest(first))) return undefined;
-  const sql = new Sql();
-  const built = builtQuery(source, query, first, sql, undefined, { param: param.id, contexts });
-  const order =
-    query.dimensions.length > 0
-      ? [`${built.groupingAt + 2}`, ...query.dimensions.map((_, i) => `${i + 2} ASC NULLS LAST`)]
-      : [];
-  return {
-    ...built,
-    text: `SELECT * FROM (${built.text})\nORDER BY ${["1", ...order].join(", ")}`,
-    params: sql.values(),
-  };
+  return contexts.some((c) => rest(c) !== rest(first)) ? undefined : param;
 }
 
 type SelectParam = Extract<PlannedQuery["params"][number], { kind: "select" }>;
@@ -526,7 +564,7 @@ function builtQuery(
   context: ExecutionContext,
   sql: Sql,
   tag?: number,
-  fan?: { param: string; contexts: readonly ExecutionContext[] },
+  fan?: { param: string; contexts: readonly ExecutionContext[]; offset: number },
 ): BuiltQuery {
   if (query.orderBy !== undefined || query.limit !== undefined) {
     throw new Error(
@@ -655,7 +693,8 @@ function builtQuery(
   if (fan !== undefined && fanParam !== undefined && fanRef !== undefined && cased) {
     const param = fanParam;
     const cases = fan.contexts.map(
-      (at, i) => `WHEN ${anyEqual(source, param.column, fanValues[i] ?? [], at, sql)} THEN ${i}`,
+      (at, i) =>
+        `WHEN ${anyEqual(source, param.column, fanValues[i] ?? [], at, sql)} THEN ${fan.offset + i}`,
     );
     dims.push(`, CASE ${cases.join(" ")} END AS ${fanRef}`);
     where.push(`${fanRef} IS NOT NULL`);
@@ -673,9 +712,9 @@ function builtQuery(
           : param.geos === undefined
             ? anyEqual(source, param.column, values, at, sql)
             : sameRegion(source, param.column, param.geos, values, at, sql, keyOf);
-      return `(${fanRef} = ${i} AND ${on})`;
+      return `(${fanRef} = ${fan.offset + i} AND ${on})`;
     });
-    const tags = fan.contexts.map((_, i) => `(${i})`).join(", ");
+    const tags = fan.contexts.map((_, i) => `(${fan.offset + i})`).join(", ");
     const values = '"__hm_values"';
     const keys = '"__hm_keys"';
     const lookup = `WITH ${values} AS MATERIALIZED (SELECT ${named}${geos.map((geo, g) => `, ${regionKeySql(geo, named)} AS ${geoRefs[g]}`).join("")} FROM (SELECT DISTINCT ${named} FROM ${unkeyed.relation})), ${keys} AS MATERIALIZED (SELECT ${named} AS "hm_v", ${fanRef} FROM ${values} CROSS JOIN (VALUES ${tags}) AS "hm_t"(${fanRef}) WHERE ${keeps.join(" OR ")}) SELECT * FROM ${keys}`;

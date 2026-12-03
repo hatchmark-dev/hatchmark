@@ -40,6 +40,7 @@ import {
   type PeriodData,
   pageWeight,
   projectColumns,
+  reusingResults,
   runCrossfilterStates,
   runCubeData,
   runDashboard,
@@ -1104,14 +1105,15 @@ export async function runAll(
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();
-      const result = await deps.runDashboard(crossed, name, executor, now);
+      const reusing = reusingResults(executor);
+      const result = await deps.runDashboard(crossed, name, reusing, now);
       for (const d of result.diagnostics) add(d);
       if (result.data === undefined) continue;
       const file = project.dashboards.get(name);
       if (result.data.asOf === undefined && file !== undefined) {
         for (const d of unusedPeriods(file)) add(d);
       }
-      const page = await periodPage(crossed, name, executor, result.data, now);
+      const page = await periodPage(crossed, name, reusing, result.data, now);
       for (const d of page.diagnostics) add(d);
       distinct.push(...page.distinct);
       pages.push(page.page);
