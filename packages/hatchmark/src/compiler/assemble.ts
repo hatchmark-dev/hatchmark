@@ -3499,7 +3499,7 @@ function selectFilters(
  * block's queries reads the filter's column (BlockCommon.unfiltered). Empty for a block with no
  * queries.
  */
-function unboundSelects(
+export function unboundSelects(
   filters: DashboardFilter[] | undefined,
   plan: QueryPlan,
 ): (block: BlockPlan) => string[] {
