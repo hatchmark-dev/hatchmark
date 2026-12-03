@@ -29,7 +29,7 @@ jobs:
       - name: Playwright image matches the locked version
         run: |
           locked=$(sed -n 's/^  playwright@\([0-9.]*\):$/\1/p' pnpm-lock.yaml | sort -u)
-          image=$(sed -n 's|.*mcr.microsoft.com/playwright:v\([0-9.]*\)-noble.*|\1|p' .github/workflows/ci.yml)
+          image=$(sed -n 's|.*mcr.microsoft.com/playwright:v\([0-9.]*\)-noble.*|\1|p' .github/workflows/ci.yml .github/workflows/adversarial.yml | sort -u)
           test -n "$locked" && test "$locked" = "$image" || { echo "locked playwright '$locked' != browser image '$image'"; exit 1; }
       - name: Block payload schema stays compatible within block/1
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
