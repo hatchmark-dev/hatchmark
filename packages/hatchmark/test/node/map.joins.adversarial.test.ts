@@ -960,9 +960,17 @@ describe("map numbers against an independent DuckDB oracle", () => {
       { start: "2026-10-15", end: "2026-10-16" },
       { start: "2026-10-28", end: "2026-11-10" },
     ];
+    const { start: first, end: last } = span as { start: string; end: string };
+    const daysTo = (d: string) =>
+      (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / DAY;
+    const starts = daysTo(localDate(Math.min(...Object.values(HORIZON))));
     for (let i = 0; i < (SWEEP ? 20 : 0); i++) {
-      const a = addDays("2026-09-21", Math.floor(rand() * 60));
-      windows.push({ start: a, end: addDays(a, 1 + Math.floor(rand() * 20)) });
+      const offset = Math.floor(rand() * starts);
+      const start = addDays(first, offset);
+      windows.push({
+        start,
+        end: addDays(start, 1 + Math.floor(rand() * Math.min(20, daysTo(last) - offset))),
+      });
     }
     for (const w of windows) {
       const data = customRangeDashboard(p.custom as NonNullable<PeriodData["custom"]>, p.filter, w);
