@@ -11,6 +11,7 @@ import {
   type SqlSource,
 } from "../../src/compiler/index.js";
 import { type GeoId, matchRegion, notDrawnIds } from "../../src/geo/aliases.js";
+import "../../src/geo/counties.js";
 
 const SWEEP = process.env.HM_SWEEP === "full";
 const N = SWEEP ? 20000 : 3000;
