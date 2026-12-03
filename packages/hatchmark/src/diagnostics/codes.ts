@@ -464,6 +464,11 @@ export const CODES = {
     explanation:
       "nav in hatchmark.yaml does not list a dashboard or report. It still appears, so nothing disappears: under a last group called Other when nav has groups, or at the end when it does not. Add it to nav where it belongs.",
   },
+  HM2074: {
+    title: "source path leads outside the project",
+    explanation:
+      "A source path in hatchmark.yaml names a file inside the project, but a link on the way, the file itself or a folder it is in, leads outside the project folder. Hatchmark reads data only from inside the project, so a project from someone else can't read other files on your computer. The source is not read. Copy the data file into the project, or point the source at a file inside it. Links that stay inside the project keep working.",
+  },
   HM3001: {
     title: "missing required property",
     explanation:

@@ -52,6 +52,14 @@ export function nodeProjectHost(
         await handle.close();
       }
     },
+    async leavesProject(file) {
+      const [base, target] = await Promise.all([
+        realpath(root).catch(() => undefined),
+        realpath(resolve(file)).catch(() => undefined),
+      ]);
+      if (base === undefined || target === undefined) return false;
+      return target !== base && !target.startsWith(base + path.sep);
+    },
     async readAsset(file, bytes) {
       const [base, target] = await Promise.all([
         realpath(root).catch(() => undefined),

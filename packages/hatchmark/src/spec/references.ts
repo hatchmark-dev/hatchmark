@@ -2931,6 +2931,20 @@ export function checkSourcePaths(project: Project, out: Diagnostic[]): void {
       docs: docsCommand("HM2016"),
     });
   }
+  for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
+    if (!project.outsideData?.has(name) || !isFileSource(source)) continue;
+    const pointer = `/sources/${name}/path`;
+    out.push({
+      code: "HM2074",
+      severity: "error",
+      message: `the path "${source.path}" of source "${name}" leads outside the project through a link`,
+      file: config.file,
+      pointer,
+      ...config.document.locationOf(pointer),
+      help: "copy the data file into the project, or point the source at a file inside it",
+      docs: docsCommand("HM2074"),
+    });
+  }
 }
 
 function checkReservedColumns(project: Project, out: Diagnostic[]): void {
