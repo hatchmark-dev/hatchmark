@@ -1,8 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { planDashboard } from "../../src/compiler/index.js";
+import { run as cli } from "../../src/cli/main.js";
+import { planDashboard, runDashboard } from "../../src/compiler/index.js";
+import type { DatabaseStore } from "../../src/node/database.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { DEFAULT_ANCHORS, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
@@ -92,6 +95,61 @@ describe("a project folder whose path holds glob characters", () => {
     expect(stolen.diagnostics?.map((d) => d.code)).toContain("HM2015");
   });
 
+  it.each([
+    ["a database", "db[x]", { type: "postgres", env: "HM_GLOB_ROOT_UNSET_DB", table: "t" }],
+    [
+      "object storage",
+      "objects[x]",
+      {
+        type: "parquet",
+        path: "s3://hatchmark-test/s.parquet",
+        storage: { key_id_env: "HM_GLOB_ROOT_UNSET_KEY", secret_env: "HM_GLOB_ROOT_UNSET_SECRET" },
+      },
+    ],
+  ] as const)(
+    "reads %s copy kept in a state directory whose path holds glob characters",
+    async (_, dir, source) => {
+      const cached = ".hatchmark/cache/v1/s/s.0123456789abcdef0123456789abcdef.parquet";
+      const root = await project(dir, source, 0, "count(*)");
+      const file = path.join(root, ...cached.split("/"));
+      await mkdir(path.dirname(file), { recursive: true });
+      const instance = await DuckDBInstance.create(":memory:");
+      const connection = await instance.connect();
+      await connection.run(
+        `COPY (SELECT * FROM (VALUES (1, TIMESTAMP '2026-06-02 10:00:00', 5::BIGINT), (2, TIMESTAMP '2026-06-02 10:00:00', 6::BIGINT)) v(id, ts, x)) TO ${sqlText(file)} (FORMAT parquet)`,
+      );
+      connection.closeSync();
+      instance.closeSync();
+      const store = {
+        state: path.join(root, ".hatchmark"),
+        root,
+        copy: async () => ({
+          file: cached,
+          stored_at: AT,
+          columns: [],
+          decimals: {},
+          origin: "cached",
+        }),
+        verify: async () => {},
+        checkChars: () => {},
+        chars: async () => [],
+        project: () => {},
+        close: async () => {},
+      } as unknown as DatabaseStore;
+      const { project: loaded } = await loadAt(root);
+      const config = loaded.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const executor = await createDuckDbExecutor({ root, config, databases: store });
+      try {
+        const out = await runDashboard(loaded, "total", executor);
+        expect(out.diagnostics?.filter((d) => d.severity === "error") ?? []).toEqual([]);
+        expect(kpi(out.data?.blocks)).toContain('"value":11');
+      } finally {
+        await executor.close();
+      }
+    },
+  );
+
   it("expands only the source's own pattern, and allows no file of the sibling", async () => {
     const parts = { type: "csv", path: "parts/*.csv" };
     const sibling = sqlText(path.join(base, "globx", "parts", "a.csv"));
@@ -124,3 +182,66 @@ describe("a project folder whose path holds glob characters", () => {
 });
 
 const sqlText = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+const DATABASES = {
+  postgres: process.env.HM_TEST_POSTGRES_URL,
+  mysql: process.env.HM_TEST_MYSQL_URL,
+};
+
+async function remote(type: string, url: string, statements: string[]): Promise<void> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  try {
+    await connection.run(`INSTALL ${type}`);
+    await connection.run(`LOAD ${type}`);
+    await connection.run(`ATTACH ${sqlText(url)} AS remote (TYPE ${type})`);
+    for (const statement of statements) await connection.run(statement);
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+for (const [type, url] of Object.entries(DATABASES)) {
+  describe.skipIf(url === undefined)(`a ${type} source with glob characters in its paths`, () => {
+    it("builds with [ in the project folder and in HATCHMARK_STATE_DIR", {
+      timeout: 120_000,
+    }, async () => {
+      const table = `hm_glob_root_${process.pid}`;
+      await remote(type, url as string, [
+        `DROP TABLE IF EXISTS remote.${table}`,
+        `CREATE TABLE remote.${table} AS SELECT * FROM (VALUES (1, TIMESTAMP '2026-06-02 10:00:00', 5), (2, TIMESTAMP '2026-06-02 10:00:00', 6)) v(id, ts, x)`,
+      ]);
+      try {
+        for (const [dir, state] of [
+          [`${type}[x]`, undefined],
+          [`${type}-plain`, path.join(base, `${type}-state[y]`, "state")],
+        ] as const) {
+          const root = await project(dir, { type, env: "HM_GLOB_ROOT_DB", table }, 0, "count(*)");
+          let stdout = "";
+          const code = await cli(
+            ["build", "--json", "--out", path.join(base, `${dir}-out`), "--cwd", root],
+            {
+              stdout: (text) => {
+                stdout += text;
+              },
+              stderr: () => {},
+              cwd: root,
+              env: {
+                HM_GLOB_ROOT_DB: url,
+                ...(state === undefined ? {} : { HATCHMARK_STATE_DIR: state }),
+              },
+              stdoutIsTTY: false,
+              isAgent: async () => false,
+            },
+          );
+          const report = JSON.parse(stdout) as { diagnostics?: { severity: string }[] };
+          expect(report.diagnostics?.filter((d) => d.severity === "error") ?? [], dir).toEqual([]);
+          expect(code, dir).toBe(0);
+        }
+      } finally {
+        await remote(type, url as string, [`DROP TABLE IF EXISTS remote.${table}`]);
+      }
+    });
+  });
+}

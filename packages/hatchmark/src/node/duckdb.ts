@@ -226,7 +226,7 @@ export async function createDuckDbExecutor(options: {
   }
   const sourceFile = (source: FileSource) =>
     path.join(options.root, ...normalizePath(source.path).split("/"));
-  const access: Access = { paths: [], directories: [scratch] };
+  const access: Access = { paths: [], directories: [...new Set([scratch, literalGlob(scratch)])] };
   for (const source of Object.values(options.config.sources)) {
     if (!isFileSource(source) || isRemoteSource(source)) continue;
     const file = sourceFile(source);
