@@ -49,7 +49,7 @@ To try a change, run the CLI from the clone with `node packages/hatchmark/dist/c
 
 On every pull request CI runs lint, typecheck with build, the docs build, the workerd check, the component preview and a quick test suite on Node 22 and the current LTS: every test file that takes under ten seconds in CI (`pnpm test:quick`). The merge queue runs the full suite on both Node versions, the browser, database, object-storage and Docker jobs, so nothing reaches main without them. To get the full results on a pull request before it is queued, run the CI workflow on its branch from the Actions tab or with `gh workflow run ci.yml --ref <branch>`.
 
-Adversarial test files (`*adversarial*`) keep their long sweeps behind `HM_SWEEP=full`. The Adversarial sweeps workflow runs every one of them in that mode each night at 18:00 UTC, and on any pull request that changes the workflow; a failing file turns the run red. Run it on a branch with `gh workflow run adversarial.yml --ref <branch>`.
+Adversarial test files (`*adversarial*`) keep their long sweeps behind `HM_SWEEP=full`. The Adversarial sweeps workflow runs every one of them in that mode each night at 18:00 UTC; a failing file turns the run red. Run it on a branch with `gh workflow run adversarial.yml --ref <branch>`.
 
 #### Test shards
 
