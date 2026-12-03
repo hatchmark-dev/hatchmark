@@ -195,37 +195,86 @@ export async function createDuckDbExecutor(options: {
     }
   };
 
-  const load = (name: string): Promise<LoadedSource> => {
-    const existing = sources.get(name);
-    if (existing) return existing;
+  const loadInto = (into: DuckDBConnection, name: string): Promise<LoadedSource> => {
     const source = options.config.sources[name];
     if (source === undefined) return Promise.reject(new Error(`unknown source "${name}"`));
     if (source.type === "lookup") {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
-    const loading =
-      isDatabaseSource(source) || isRemoteSource(source)
-        ? (databases as DatabaseStore).copy(name, source).then((copy) => {
-            if (copy.copied !== undefined) copied.set(name, copy.copied);
-            return loadSource(
-              connection,
-              name,
-              {
-                type: "parquet",
-                path: copy.file,
-                ...(source.timezone ? { timezone: source.timezone } : {}),
-              },
-              copyPath(options.root, state, copy.file),
-            );
-          })
-        : loadSource(
-            connection,
+    return isDatabaseSource(source) || isRemoteSource(source)
+      ? (databases as DatabaseStore).copy(name, source).then((copy) => {
+          if (copy.copied !== undefined) copied.set(name, copy.copied);
+          return loadSource(
+            into,
             name,
-            source,
-            path.join(options.root, ...normalizePath(source.path).split("/")),
+            {
+              type: "parquet",
+              path: copy.file,
+              ...(source.timezone ? { timezone: source.timezone } : {}),
+            },
+            copyPath(options.root, state, copy.file),
           );
+        })
+      : loadSource(
+          into,
+          name,
+          source,
+          path.join(options.root, ...normalizePath(source.path).split("/")),
+        );
+  };
+  const load = (name: string): Promise<LoadedSource> => {
+    const existing = sources.get(name);
+    if (existing) return existing;
+    const loading = loadInto(connection, name);
     sources.set(name, loading);
     return loading;
+  };
+  const isolated = new Map<string, Promise<Isolated>>();
+  const isolate = (names: string[]): Promise<Isolated> => {
+    const key = names.join("\n");
+    const existing = isolated.get(key);
+    if (existing) return existing;
+    const opening = (async () => {
+      const own = await DuckDBInstance.create(":memory:");
+      let into: DuckDBConnection | undefined;
+      try {
+        into = await own.connect();
+        await into.run("SET TimeZone = 'UTC'");
+        await into.run("SET preserve_insertion_order = true");
+        if (options.threads !== undefined) {
+          await into.run(`SET threads = ${Math.max(1, Math.floor(options.threads))}`);
+        }
+        const extensions = await connection.runAndReadAll(
+          "SELECT extension_name FROM duckdb_extensions() WHERE loaded",
+        );
+        for (const [extension] of extensions.getRows()) {
+          await into.run(`LOAD ${quote(String(extension))}`).catch(() => undefined);
+        }
+        const loaded: Record<string, LoadedSource> = {};
+        for (const name of names) {
+          const source = await loadInto(into, name);
+          const configured = options.config.sources[name];
+          const chars = isDatabaseSource(configured)
+            ? await (databases as DatabaseStore).chars(name, configured)
+            : [];
+          for (const c of chars)
+            await into.run(`ALTER TABLE ${source.relation} DROP COLUMN ${quote(c)}`);
+          const gone = new Set(chars.map((c) => c.toLowerCase()));
+          loaded[name] = {
+            ...source,
+            columns: source.columns.filter((c) => !gone.has(c.name.toLowerCase())),
+          };
+        }
+        await into.run("SET disabled_filesystems = 'LocalFileSystem'");
+        return { instance: own, connection: into, loaded };
+      } catch (error) {
+        into?.closeSync();
+        own.closeSync();
+        throw error;
+      }
+    })();
+    isolated.set(key, opening);
+    return opening;
   };
 
   const current = (name: string, input: TableSource): Promise<LoadedSource> => {
@@ -247,19 +296,26 @@ export async function createDuckDbExecutor(options: {
     return opened;
   };
   let planning: Promise<unknown> = Promise.resolve();
-  const planned = async (query: PlannedQuery, context: ExecutionContext): Promise<LoadedSource> => {
+  const shaped = (
+    query: PlannedQuery,
+    source: LoadedSource,
+    loaded: Record<string, LoadedSource>,
+  ): LoadedSource => {
+    const typed = source.empty ? typedEmpty(source, query, loaded) : source;
+    return query.tables === undefined
+      ? typed
+      : { ...typed, tables: typedKeyTables(typed, query, loaded) };
+  };
+  const planned = async (query: PlannedQuery, context: ExecutionContext): Promise<Plan> => {
     const source = await current(query.source, query.input);
     const loaded: Record<string, LoadedSource> = {};
     for (const [name, input] of Object.entries(query.tables ?? {})) {
       loaded[name] = await current(name, input);
     }
-    const typed = source.empty ? typedEmpty(source, query, loaded) : source;
-    const read =
-      query.tables === undefined
-        ? typed
-        : { ...typed, tables: typedKeyTables(typed, query, loaded) };
+    const read = shaped(query, source, loaded);
     const use = textUse(query);
     const configured = options.config.sources[query.source];
+    let clear: (() => Promise<void>) | undefined;
     if (isDatabaseSource(configured)) {
       let scanned: Promise<string[] | undefined> | undefined;
       if (
@@ -279,6 +335,10 @@ export async function createDuckDbExecutor(options: {
         configured,
         columns === undefined ? use : { ...use, sql: columns },
       );
+      if (columns !== undefined) {
+        clear = () =>
+          (databases as DatabaseStore).verify(query.source, configured, { ...use, sql: true });
+      }
     }
     for (const f of use.filters) {
       if (f.op !== "in_table" && f.op !== "not_in_table") continue;
@@ -292,7 +352,47 @@ export async function createDuckDbExecutor(options: {
       });
     }
     covered(query);
-    return read;
+    if (clear === undefined) return { on: connection, source: read, full: read };
+    const apart = await isolate([query.source, ...Object.keys(query.tables ?? {})]).catch(
+      () => undefined,
+    );
+    if (apart === undefined) {
+      await clear();
+      throw new Error('a sql metric could not be planned apart from its source\'s "char" columns');
+    }
+    const { [query.source]: own, ...tables } = apart.loaded;
+    return {
+      on: apart.connection,
+      source: shaped(query, own as LoadedSource, tables),
+      full: read,
+      clear,
+    };
+  };
+  const guarded = async <T>(
+    plan: Plan,
+    query: PlannedQuery,
+    context: ExecutionContext,
+    work: (on: DuckDBConnection, source: LoadedSource) => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await work(plan.on, plan.source);
+    } catch (error) {
+      if (
+        plan.clear === undefined ||
+        !/^(Binder|Catalog) Error/.test(String((error as Error).message))
+      )
+        throw error;
+      const full = querySql(plan.full, query, context);
+      const bound = boundParams(full.params);
+      const binds = await connection
+        .runAndReadAll(`DESCRIBE ${full.text}`, bound.values, bound.types)
+        .then(
+          () => true,
+          () => false,
+        );
+      if (binds) await plan.clear();
+      throw error;
+    }
   };
 
   const pushable = (name: string) => {
@@ -382,7 +482,8 @@ export async function createDuckDbExecutor(options: {
       const result = await pushedResult(query, context, pushed.text).catch(() => undefined);
       if (result !== undefined) return result;
     }
-    return execute(connection, await planned(query, context), query, context);
+    const plan = await planned(query, context);
+    return guarded(plan, query, context, (on, source) => execute(on, source, query, context));
   };
 
   return {
@@ -396,19 +497,24 @@ export async function createDuckDbExecutor(options: {
         for (const context of contexts) out.push(await run(query, context));
         return out;
       }
-      return executeMany(
-        connection,
-        await planned(query, contexts[0] as ExecutionContext),
-        query,
-        contexts,
-      );
+      const first = contexts[0] as ExecutionContext;
+      const plan = await planned(query, first);
+      return guarded(plan, query, first, (on, source) => executeMany(on, source, query, contexts));
     },
     async sql(query, context): Promise<BuiltSql> {
       const pushed = await push(query, context);
       if (pushed !== undefined && "text" in pushed) {
         return { text: `-- runs in PostgreSQL\n${pushed.text}`, params: {} };
       }
-      const { text, params } = querySql(await planned(query, context), query, context);
+      const plan = await planned(query, context);
+      const { text, params } = await guarded(plan, query, context, async (on, source) => {
+        const built = querySql(source, query, context);
+        if (plan.clear !== undefined) {
+          const bound = boundParams(built.params);
+          await on.runAndReadAll(`DESCRIBE ${built.text}`, bound.values, bound.types);
+        }
+        return built;
+      });
       return pushed === undefined
         ? { text, params }
         : { text: `-- runs on the local copy: ${pushed.reason}\n${text}`, params };
@@ -430,9 +536,11 @@ export async function createDuckDbExecutor(options: {
       for (const opening of targets.values()) {
         await (await opening.catch(() => undefined))?.session.close();
       }
-      const plan = await opened?.catch(() => undefined);
-      plan?.connection.closeSync();
-      plan?.instance.closeSync();
+      for (const opening of [opened, ...isolated.values()]) {
+        const open = await opening?.catch(() => undefined);
+        open?.connection.closeSync();
+        open?.instance.closeSync();
+      }
       connection.closeSync();
       instance.closeSync();
       await ownStore?.close();
@@ -1309,6 +1417,27 @@ const TABLELESS_SCANS = new Set([
 interface Planner {
   instance: DuckDBInstance;
   connection: DuckDBConnection;
+}
+
+/**
+ * Sources loaded in a DuckDB instance of their own, without their "char" columns, and with the
+ * local file system disabled instead of external access, so current_setting() reads as it does on
+ * the executor's connection.
+ */
+interface Isolated extends Planner {
+  loaded: Record<string, LoadedSource>;
+}
+
+/**
+ * Where a query runs: the executor's connection, or for a sql metric cleared of its source's
+ * "char" columns, an isolated instance without them; clear stops with HM2043 when the SQL binds
+ * only where they exist.
+ */
+interface Plan {
+  on: DuckDBConnection;
+  source: LoadedSource;
+  full: LoadedSource;
+  clear?: () => Promise<void>;
 }
 
 /**

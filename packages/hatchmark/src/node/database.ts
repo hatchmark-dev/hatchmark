@@ -775,7 +775,7 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
   const table = stringLiteral(relation.table);
   const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
   if (source.type === "postgres") {
-    const inner = `SELECT column_name::text, data_type::text, numeric_precision::int FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "current_schema()"}`;
+    const inner = `SELECT column_name::text, CASE WHEN data_type = 'ARRAY' AND udt_name = '_char' THEN '"char"[]' ELSE data_type::text END, numeric_precision::int FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "current_schema()"}`;
     return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
   }
   if (source.type === "sqlserver") {
@@ -1288,7 +1288,8 @@ async function describeRemote(
         `read the table with query: and cast the column, such as SELECT CAST(${name} AS NUMERIC) AS ${name}, or to FLOAT64`,
       );
     }
-    if (declared === '"char"' || resultTypes.get(name) === '"char"') chars.push(name);
+    if ([declared, resultTypes.get(name)].some((t) => /^"char"(\[\])*$/.test(t ?? "")))
+      chars.push(name);
     if (
       source.type === "sqlserver" &&
       (/^n?char$/.test(declared ?? "") || /^n?char\(/.test(serverTypes.get(name) ?? ""))
