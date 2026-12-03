@@ -2904,7 +2904,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 }
 
 // DuckDB reads a source path with glob characters as several files.
-function checkSourcePaths(project: Project, out: Diagnostic[]): void {
+export function checkSourcePaths(project: Project, out: Diagnostic[]): void {
   const config = project.config;
   for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
     if (!isFileSource(source) || !GLOB_CHARACTERS.test(source.path) || isRemotePath(source.path)) {

@@ -16,6 +16,7 @@ import {
 } from "../../node/index.js";
 import {
   CONFIG_FILE,
+  checkSourcePaths,
   loadProject,
   type ProjectConfig,
   parseDiagnostics,
@@ -116,13 +117,16 @@ export async function data(
 
   const { project, diagnostics } = await loadProject(nodeProjectHost(ctx.root));
   const config = project?.config.spec;
-  if (config === undefined) {
+  if (project === undefined || config === undefined) {
     return report(
       ctx,
       [...diagnostics, ...(project === undefined ? [] : parseDiagnostics(project))],
       EXIT.usage,
     );
   }
+  const unsafe: Diagnostic[] = [];
+  checkSourcePaths(project, unsafe);
+  if (unsafe.length > 0) return report(ctx, unsafe);
   const fileSources = Object.entries(config.sources)
     .filter(([, s]) => s.type !== "lookup")
     .map(([name]) => name)
