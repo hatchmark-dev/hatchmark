@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketStart, resolveRange, timeBuckets } from "../../src/compiler/index.js";
+import { bucketStart, resolveRange, timeBuckets, windowAt } from "../../src/compiler/index.js";
 import { comparison, DEFAULT_ANCHORS, PERIOD_RANGES } from "../../src/spec/index.js";
 
 const days = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 86_400_000;
@@ -433,5 +433,52 @@ describe("resolveRange (#14)", () => {
         }
       }
     }
+  });
+});
+describe("windowAt with the horizon in a repeated midnight hour", () => {
+  const at = (iso: string, shift: string) =>
+    windowAt(
+      {
+        params: [],
+        dimensions: [],
+        window: { column: "at", shift, range: { to_date: "month" } },
+      } as unknown as Parameters<typeof windowAt>[0],
+      {
+        asOf: "2026-11-01",
+        timezone: "America/Havana",
+        anchors: DEFAULT_ANCHORS,
+        bindings: {},
+        asOfInstant: iso,
+        horizons: [],
+      },
+      BigInt(Date.parse(iso)) * 1_000_000n,
+    );
+
+  it("leaves month to date and its comparison empty before the day's later midnight", () => {
+    const first = "2026-11-01T04:53:33.000Z";
+    expect(at(first, "none")).toEqual({
+      kind: "bounded",
+      start: "2026-11-01T05:00:00.000000Z",
+      end: "2026-11-01T05:00:00.000000Z",
+    });
+    expect(at(first, "previous_year")).toEqual({
+      kind: "bounded",
+      start: "2025-11-01",
+      end: "2025-11-01",
+    });
+  });
+
+  it("compares the elapsed time after the later midnight with the same time a year before", () => {
+    const second = "2026-11-01T05:53:33.000Z";
+    expect(at(second, "none")).toEqual({
+      kind: "bounded",
+      start: "2026-11-01T05:00:00.000000Z",
+      end: "2026-11-01T05:53:33.000000Z",
+    });
+    expect(at(second, "previous_year")).toEqual({
+      kind: "bounded",
+      start: "2025-11-01",
+      end: "2025-11-01T04:53:33.000000Z",
+    });
   });
 });

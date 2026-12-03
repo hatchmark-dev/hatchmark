@@ -104,7 +104,7 @@ export function toDateWindow(
     const [ps, pe] = windows(range, asOf, anchors, shift).previous;
     return interval(dayStart(ps, tz), dayStart(pe, tz));
   }
-  if (hw <= wallDate(S)) return null;
+  if (H <= dayStart(S, tz)) return null;
   if (shift === "none") return interval(dayStart(S, tz), H);
   const prevStart = shift === "previous_year" ? addUnits(S, "year", -1) : addUnits(S, unit, -1);
   const limit =
