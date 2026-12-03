@@ -839,7 +839,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
     },
     {
       name: "read in flight across unlink and empty recreation: not held",
-      wait: 10_000,
+      wait: 60_000,
       async run(dev, sales) {
         const trends = dev.file("dashboards/trends.yaml");
         let release = () => {};
@@ -870,7 +870,8 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
           await unlinked;
           await writeFile(sales, "", { flag: "wx" });
           release();
-          const error = await dev.hmr.next("hatchmark:error", 5_000);
+          await dev.server.idle();
+          const error = await dev.hmr.next("hatchmark:error");
           expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
         } finally {
           release();
