@@ -35,10 +35,13 @@ export function exactNumberType(type: string | undefined): boolean {
  * trailing zeros are dropped, fit the column's scale (none for an integer), and its digits before
  * the point fit a DECIMAL's precision less its scale. 2.55 fits DECIMAL(4,2) but not
  * DECIMAL(4,1), 99999 fits neither, and 1e-38 fits no integer or DECIMAL. A spelling that is no
- * plain or exponent numeral, such as 0x10, is not shown to fit. An integer type's range is left
- * to DuckDB's cast.
+ * plain or exponent numeral is not shown to fit, apart from a hexadecimal or binary literal such
+ * as 0x10 or 0b10000 on an integer type, which has no fraction. An integer type's range, and
+ * which literals it reads, are left to DuckDB's cast.
  */
 export function representable(type: string, text: string): boolean {
+  const decimal = /^DECIMAL\((\d+),\s*(\d+)\)$/.exec(type);
+  if (decimal === null && /^\s*0[xb][\da-f_]+\s*$/i.test(text)) return true;
   const parts = /^\s*[+-]?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?\s*$/i.exec(text.replaceAll("_", ""));
   if (parts === null) return false;
   const [, whole = "", fraction = "", exponent = "0"] = parts;
@@ -48,7 +51,6 @@ export function representable(type: string, text: string): boolean {
   const digits = significant.replace(/0+$/, "");
   if (digits === "") return true;
   const point = whole.length + Number(exponent) - (all.length - significant.length);
-  const decimal = /^DECIMAL\((\d+),\s*(\d+)\)$/.exec(type);
   const scale = Number(decimal?.[2] ?? 0);
   if (digits.length - point > scale) return false;
   return decimal === null || point <= Number(decimal[1]) - scale;

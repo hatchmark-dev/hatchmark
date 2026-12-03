@@ -124,6 +124,8 @@ const SPELLINGS: Record<
       "-2.0",
       "2.5",
       "0x10",
+      "0b10000",
+      "0X1_0",
       "",
       "16",
       "1.6e1",
@@ -155,7 +157,7 @@ async function expected(column: string, text: string): Promise<number> {
   const [parsed] = await oracle.rows(
     `SELECT TRY_CAST(${literal(text)} AS ${type}) IS NOT NULL AS ok`,
   );
-  const value = units(text, scale);
+  const value = units(text, scale, precision === undefined);
   if (parsed?.ok !== true || value === undefined) return 0;
   if (precision !== undefined && (value < 0n ? -value : value) >= 10n ** BigInt(precision))
     return 0;

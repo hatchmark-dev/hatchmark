@@ -67,6 +67,11 @@ const COMMON = [
   "1.5_0",
   "2,5",
   "0x10",
+  "0X10",
+  "0b10000",
+  "0x1_0",
+  "-0x10",
+  "0x10e1",
   "inf",
   "",
   "1e-38",
@@ -103,7 +108,7 @@ async function expected(column: Column, text: string): Promise<number> {
   const [parsed] = await oracle.rows(
     `SELECT TRY_CAST(${literal(text)} AS ${type}) IS NOT NULL AS ok`,
   );
-  const value = units(text, scale);
+  const value = units(text, scale, precision === undefined);
   if (parsed?.ok !== true || value === undefined) return 0;
   if (precision !== undefined && (value < 0n ? -value : value) >= 10n ** BigInt(precision))
     return 0;
@@ -186,6 +191,28 @@ describe("quoted numerals select the rows of the value they spell, or none", {
     expect(diagnostics.map((d) => [d.code, d.pointer])).toEqual([["HM4099", "/filters/0/default"]]);
     expect(opened(segments, "1e-38") ?? 0).toBe(0);
     expect(opened((await build({ column: "narrow", default: "0" })).segments, "0")).toBe(1);
+  });
+
+  it("reads hexadecimal and binary literals on integer columns as DuckDB does, and on no DECIMAL", async () => {
+    for (const [column, written] of [
+      ["n", "0x10"],
+      ["b", "0b10000"],
+    ] as const) {
+      const opening = await build({ column, default: written });
+      const listing = await build({ column, options: ["2", written] });
+      expect([opening.code, listing.code], written).toEqual([0, 0]);
+      expect([opening.diagnostics, listing.diagnostics], written).toEqual([[], []]);
+      expect(
+        [opened(opening.segments, written), opened(listing.segments, written)],
+        written,
+      ).toEqual([2, 2]);
+    }
+    const decimal = await build({ column: "wide", default: "0x10" });
+    expect(decimal.code).toBe(0);
+    expect(decimal.diagnostics.map((d) => [d.code, d.pointer])).toEqual([
+      ["HM4099", "/filters/0/default"],
+    ]);
+    expect(opened(decimal.segments, "0x10") ?? 0).toBe(0);
   });
 
   it("flags a 38-digit integer with a fraction on DECIMAL(38,0), and keeps the integer's rows", async () => {
