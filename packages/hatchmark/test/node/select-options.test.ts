@@ -278,7 +278,31 @@ describe("two spellings of one map region as two options", () => {
         },
       },
     );
-    for (const { root } of [unread, renamed]) {
+    const leftOut = await regionProject(
+      { options: ["CA", "California", "TX"] },
+      {
+        "metrics/revenue.yaml": metric({
+          type: "aggregate",
+          time: "ordered_at",
+          table: "orders",
+          aggregate: "sum",
+          column: "amount",
+          trailing: { days: 30 },
+        }),
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+          ],
+          blocks: [
+            { type: "text", id: "intro", markdown: "Static introduction" },
+            { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+          ],
+        },
+      },
+    );
+    for (const { root } of [unread, renamed, leftOut]) {
       for (const result of [await buildProject(root), await checkProject(root)]) {
         expect(repeated(result.report)).toEqual([]);
         expect(result.code).toBe(0);

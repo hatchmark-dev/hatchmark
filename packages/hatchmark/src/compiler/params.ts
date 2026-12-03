@@ -1,5 +1,4 @@
 import type { SelectValue } from "@hatchmark/render/spec-types.js";
-import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion, regionName } from "../geo/aliases.js";
 import {
   blockId,
@@ -217,49 +216,6 @@ export function segmentValues(
 }
 
 export type { SelectValue };
-
-/**
- * HM3007 for each listed option of a select filter that names the same map region as an earlier
- * one under another spelling, since both would fall under one choice. Only filters the page shows
- * (bound to a source the dashboard reads) are checked, and none whose id another filter repeats.
- * Pure: it reads only the spec.
- */
-export function repeatedRegionOptions(project: Project, dashboard: string): Diagnostic[] {
-  const file = project.dashboards.get(dashboard);
-  const ids = (file?.spec?.filters ?? []).map((f) => f.id);
-  return resolveParams(project, dashboard).flatMap((param) => {
-    if (
-      param.kind !== "select" ||
-      param.options === undefined ||
-      param.geos === undefined ||
-      param.sources.length === 0 ||
-      ids.indexOf(param.id) !== ids.lastIndexOf(param.id)
-    )
-      return [];
-    const at = ids.indexOf(param.id);
-    const firsts = new Map<string, SelectValue>();
-    return param.options.flatMap((value, j): Diagnostic[] => {
-      const key = optionKey(value, param.geos);
-      const first = firsts.get(key);
-      if (first === undefined) {
-        firsts.set(key, value);
-        return [];
-      }
-      if (String(first) === String(value)) return [];
-      const pointer = `/filters/${at}/options/${j}`;
-      return [
-        {
-          code: "HM3007",
-          severity: "error",
-          message: `option ${JSON.stringify(value)} of filter "${param.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
-          ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-          help: "list each region once",
-          docs: docsCommand("HM3007"),
-        },
-      ];
-    });
-  });
-}
 
 /**
  * The option a select value falls under. Values that name the same region in each of the filter's
