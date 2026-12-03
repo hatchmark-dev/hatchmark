@@ -67,6 +67,7 @@ import {
   normalizePath,
   type Project,
   type ProjectConfig,
+  type ProjectHost,
   pageHref,
   pageRoot,
   parseDiagnostics,
@@ -90,7 +91,7 @@ const DEBOUNCE_MS = 20;
 // second save inside that window gets no event.
 const RECHECK_MS = 100;
 // Many editors save by truncating the file and then writing it, so the watcher can report a file
-// that is still empty. Wait for the write before reading it, as Vite does for modules.
+// that is still empty. Rebuilds keep reading its last content until it is written or the wait ends.
 const EMPTY_WAIT_MS = 1000;
 const EMPTY_POLL_MS = 10;
 const INDEX = "/";
@@ -235,7 +236,20 @@ export async function startDevServer(
   const deps = options.deps ?? { createExecutor: createDuckDbExecutor, runDashboard };
   const env = options.env ?? process.env;
   const databases = createDatabaseStore({ root, env });
-  const host = nodeProjectHost(root, env, databases);
+  const texts = new Map<string, string>();
+  const held = new Set<string>();
+  const nodeHost = nodeProjectHost(root, env, databases);
+  const host: ProjectHost = {
+    ...nodeHost,
+    readText: async (file) => {
+      const at = projectPath(root, file);
+      const text = await nodeHost.readText(file);
+      if (held.has(at)) return texts.get(at);
+      if (text === undefined) texts.delete(at);
+      else if (text !== "") texts.set(at, text);
+      return text;
+    },
+  };
   const first = await loadProject(host);
   if (first.project === undefined) return { report: createReport(first.diagnostics) };
 
@@ -322,7 +336,11 @@ export async function startDevServer(
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
     const started = performance.now();
-    for (const file of changed === "all" ? [] : changed) stamps.set(file, await written(file));
+    for (const file of changed === "all" ? [] : changed) {
+      const now = await stat(file).catch(() => undefined);
+      stamps.set(file, now ? stampOf(now) : "missing");
+      if (now?.size === 0 && texts.has(file) && !expired.delete(file)) hold(file);
+    }
     const loaded = await loadProject(host);
     const next = loaded.project;
     const spec = next?.config.spec;
@@ -541,18 +559,26 @@ export async function startDevServer(
   const stamps = new Map<string, string>();
   const stampOf = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
   const stamp = (file: string) => stat(file).then(stampOf, () => "missing");
-  const written = async (file: string): Promise<string> => {
-    const first = await stat(file).catch(() => undefined);
-    if (first?.size !== 0) return first ? stampOf(first) : "missing";
-    const before = stampOf(first);
-    for (let waited = 0; waited < EMPTY_WAIT_MS; waited += EMPTY_POLL_MS) {
-      await new Promise((resolve) => setTimeout(resolve, EMPTY_POLL_MS));
-      const now = await stamp(file);
-      if (now !== before) return now;
-    }
-    return before;
-  };
   const rechecks = new Set<ReturnType<typeof setTimeout>>();
+  const expired = new Set<string>();
+  const hold = (file: string) => {
+    if (held.has(file)) return;
+    held.add(file);
+    const deadline = performance.now() + EMPTY_WAIT_MS;
+    const poll = () => {
+      const timeout = setTimeout(async () => {
+        rechecks.delete(timeout);
+        const now = await stat(file).catch(() => undefined);
+        if (closed) return;
+        if (now?.size === 0 && performance.now() < deadline) return poll();
+        held.delete(file);
+        if (now?.size === 0) expired.add(file);
+        onFile(file);
+      }, EMPTY_POLL_MS);
+      rechecks.add(timeout);
+    };
+    poll();
+  };
   const recheck = (changed: ReadonlySet<string>) => {
     const timeout = setTimeout(() => {
       rechecks.delete(timeout);

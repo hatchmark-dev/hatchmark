@@ -195,6 +195,61 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     expect(custom()).toEqual(["hatchmark:update"]);
   });
 
+  const emptied = async (files: string[], during: () => Promise<void>) => {
+    const saved = await Promise.all(files.map((f) => readFile(path.join(dir, f), "utf8")));
+    try {
+      await during();
+      const error = await hmr.next("hatchmark:error");
+      expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+    } finally {
+      await Promise.all(files.map((f, i) => writeFile(path.join(dir, f), saved[i] ?? "")));
+      await hmr.next("hatchmark:ok");
+      await server.idle();
+    }
+  };
+
+  it("pushes an edit saved together with files that are still empty, then reports them", async () => {
+    const files = ["metrics/placed_orders.yaml", "metrics/refunded_orders.yaml"];
+    hmr.clear();
+    await emptied(files, async () => {
+      await Promise.all(files.map((f) => writeFile(path.join(dir, f), "")));
+      await edit("dashboards/sales.yaml", (t) =>
+        t.replace(
+          /title: (?:Channel revenue|Revenue by (?:sales )?channel)\n/,
+          "title: Sales by channel\n",
+        ),
+      );
+      const update = await hmr.next("hatchmark:update", 15_000, "sales");
+      expect(update.data?.cards?.[0]?.html).toContain("Sales by channel");
+      expect(custom()).toEqual(["hatchmark:update"]);
+    });
+  });
+
+  it("serves pages while files saved one after another are still empty", async () => {
+    const files = [
+      "metrics/placed_orders.yaml",
+      "metrics/refunded_orders.yaml",
+      "metrics/customers.yaml",
+    ];
+    hmr.clear();
+    await emptied(files, async () => {
+      for (const f of files) {
+        await writeFile(path.join(dir, f), "");
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      const response = await fetch(new URL("/sales/", server.url));
+      expect(await response.text()).toContain("Sales by channel");
+      expect(custom()).toEqual([]);
+    });
+  });
+
+  it("reports a dashboard that stays empty", async () => {
+    hmr.clear();
+    await emptied(["dashboards/sales.yaml"], () =>
+      writeFile(path.join(dir, "dashboards/sales.yaml"), ""),
+    );
+  });
+
   it("pushes the KPIs and cards that show a metric whose label changed", async () => {
     hmr.clear();
     await edit("metrics/orders.yaml", (t) => t.replace("label: Orders\n", "label: Paid orders\n"));
