@@ -1,7 +1,6 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DuckDBInstance } from "@duckdb/node-api";
 import { describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
 
@@ -43,9 +42,6 @@ async function withSource(source: string, fn: (p: string) => Promise<void>) {
   }
 }
 
-const inProject = (p: string, ...parts: string[]) =>
-  path.join(path.basename(path.dirname(p)), "p", ...parts);
-
 const describeOdd = ["data", "describe", "odd"];
 const describeOrders = ["data", "describe", "orders"];
 const queryOdd = ["data", "query", "SELECT * FROM odd LIMIT 1"];
@@ -56,6 +52,16 @@ describe("data commands stop on the source paths check refuses", () => {
     ["[ in a directory", "    type: csv\n    path: da[t]a/orders.csv\n", "HM2016"],
     ["an upper-case S3:// scheme", "    type: csv\n    path: S3://bucket/x/*.csv\n", "HM2016"],
     ["a cloud path without storage", "    type: csv\n    path: s3://bucket/x/*.csv\n", "HM3001"],
+    [
+      "a duckdb file at an s3:// path",
+      "    type: duckdb\n    path: s3://bucket/x[1].duckdb\n    table: t\n",
+      "HM3005",
+    ],
+    [
+      "a sqlite file at an S3:// path",
+      "    type: sqlite\n    path: S3://bucket/x*.sqlite\n    table: t\n",
+      "HM3005",
+    ],
   ])("%s", async (_, source, code) => {
     await withSource(source, async (p) => {
       const checked = await cli(["check", "--json"], p);
@@ -91,47 +97,5 @@ describe("data commands keep cloud storage globs", () => {
       }
       expect((await cli(describeOrders, p)).code).toBe(0);
     });
-  });
-});
-
-describe("database files at an s3:// path", () => {
-  it("reads a duckdb path literally inside the project, without expanding [", async () => {
-    await withSource(
-      "    type: duckdb\n    path: s3://bucket/x[1].duckdb\n    table: t\n",
-      async (p) => {
-        await mkdir(path.join(p, "s3:", "bucket"), { recursive: true });
-        const instance = await DuckDBInstance.create(path.join(p, "s3:", "bucket", "x1.duckdb"));
-        const connection = await instance.connect();
-        await connection.run("CREATE TABLE t AS SELECT 42 AS v");
-        connection.closeSync();
-        instance.closeSync();
-        for (const argv of [describeOdd, queryOdd]) {
-          const result = await cli(argv, p);
-          expect(result.code, argv.join(" ")).toBe(1);
-          expect(result.diagnostics, argv.join(" ")).toMatchObject([{ code: "HM2015" }]);
-          const message = result.diagnostics[0]?.message ?? "";
-          expect(message, argv.join(" ")).toContain(inProject(p, "s3:", "bucket", "x[1].duckdb"));
-          expect(message, argv.join(" ")).not.toContain("x1.duckdb");
-        }
-      },
-    );
-  });
-
-  it("reads a sqlite path literally inside the project, without expanding *", async () => {
-    await withSource(
-      "    type: sqlite\n    path: s3://bucket/x*.sqlite\n    table: t\n",
-      async (p) => {
-        await mkdir(path.join(p, "s3:", "bucket"), { recursive: true });
-        await writeFile(path.join(p, "s3:", "bucket", "xa.sqlite"), "");
-        for (const argv of [describeOdd, queryOdd]) {
-          const result = await cli(argv, p);
-          expect(result.code, argv.join(" ")).toBe(1);
-          expect(result.diagnostics, argv.join(" ")).toMatchObject([{ code: "HM2015" }]);
-          const message = result.diagnostics[0]?.message ?? "";
-          expect(message, argv.join(" ")).toContain(inProject(p, "s3:", "bucket", "x*.sqlite"));
-          expect(message, argv.join(" ")).not.toContain("xa.sqlite");
-        }
-      },
-    );
   });
 });
