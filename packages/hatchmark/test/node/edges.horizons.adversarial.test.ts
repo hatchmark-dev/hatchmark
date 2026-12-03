@@ -231,12 +231,20 @@ const PERIODS: Period[] = [
   { asOf: "latest_data", range: "last_complete_month" },
   { asOf: "2026-11-25", range: "last_30_days" },
   { asOf: "2026-11-04", range: { start: "2026-03-05", end: "2026-10-14" } },
+  { asOf: "latest_data", range: { start: "2026-10-01", end: "2026-11-30" } },
 ];
 
 const ALL_PROJECTS = [
   { name: "wed", ordersEnd: "2026-11-18T15:30:00Z", refundsEnd: "2026-11-12" },
   { name: "monday-midnight", ordersEnd: "2026-11-16T05:00:00Z", refundsEnd: "2026-11-10" },
   { name: "fall-back", ordersEnd: "2026-11-01T06:30:00Z", refundsEnd: "2026-10-28" },
+  { name: "orders-lag", ordersEnd: "2026-11-10T19:00:00Z", refundsEnd: "2026-11-15" },
+  {
+    name: "orders-lag-midnight",
+    ordersEnd: "2026-11-10T05:00:00Z",
+    refundsEnd: "2026-11-15",
+    periods: [11],
+  },
 ];
 const SWEEP = process.env.HM_SWEEP === "full";
 const PROJECTS = SWEEP ? ALL_PROJECTS : ALL_PROJECTS.slice(0, 1);
@@ -363,7 +371,15 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(removeProjects);
 
-type Ctx = { T: number; start: string; end: string; wholeDays: boolean; src: Record<string, Src> };
+type Ctx = {
+  T: number;
+  start: string;
+  end: string;
+  wholeDays: boolean;
+  page: number;
+  writtenEnd?: string;
+  src: Record<string, Src>;
+};
 
 function context(world: World, period: Period): Ctx {
   const hs = Object.values(world.src).map((s) => s.horizon);
@@ -386,6 +402,7 @@ function context(world: World, period: Period): Ctx {
   let start: string;
   let end = next;
   let wholeDays = false;
+  let writtenEnd: string | undefined;
   if (r === "last_30_days") start = addDays(tDay, -29);
   else if (typeof r === "object" && r !== null && "last" in r)
     start = addDays(tDay, -((r as { last: number }).last - 1));
@@ -399,19 +416,34 @@ function context(world: World, period: Period): Ctx {
     const e = r as { start: string; end: string };
     const lastComplete = localOf(page).slice(0, 10);
     start = e.start;
+    writtenEnd = e.end;
     wholeDays = e.end > lastComplete;
     end = [e.end, next, lastComplete].reduce((a, b) => (a < b ? a : b));
   }
   if (r !== "last_complete_month")
     end = pageNext <= start ? start : pageNext < end ? pageNext : end;
-  return { T, start, end, wholeDays, src: world.src };
+  return {
+    T,
+    start,
+    end,
+    wholeDays,
+    page,
+    ...(writtenEnd ? { writtenEnd } : {}),
+    src: world.src,
+  };
 }
 
-const horizonOf = (ctx: Ctx, metric: string) => Math.min(ctx.T, (ctx.src[metric] as Src).horizon);
-function included(ctx: Ctx, metric: string, row: Row): boolean {
+function cutOf(ctx: Ctx, metric: string): { h: number; atRow: boolean } {
   const src = ctx.src[metric] as Src;
-  const h = horizonOf(ctx, metric);
-  return h === src.horizon ? row.t <= h : row.t < h;
+  const h = Math.min(ctx.T, src.horizon);
+  if (ctx.writtenEnd === undefined || h >= ctx.page || h >= midnight(ctx.writtenEnd))
+    return { h, atRow: h === src.horizon };
+  return { h: midnight(localOf(h).slice(0, 10)), atRow: false };
+}
+const horizonOf = (ctx: Ctx, metric: string) => cutOf(ctx, metric).h;
+function included(ctx: Ctx, metric: string, row: Row): boolean {
+  const { h, atRow } = cutOf(ctx, metric);
+  return atRow ? row.t <= h : row.t < h;
 }
 
 type Want = {
@@ -458,16 +490,17 @@ function expected(ctx: Ctx, def: Def, g: Grain): Want {
   const cell = (metric: string, i: number): { value: boolean; partial?: Partial } => {
     const s = buckets[i] as string;
     const e = nextOf(s, g);
-    const h = horizonOf(ctx, metric);
+    const { h, atRow: readsRow } = cutOf(ctx, metric);
     const src = ctx.src[metric] as Src;
-    if (midnight(s) > h || (midnight(s) === h && !(src.kind === "ts" && h === src.horizon)))
+    if (midnight(s) > h || (midnight(s) === h && !(src.kind === "ts" && readsRow)))
       return { value: false };
     const from = clip && i === 0 && ctx.start > s ? ctx.start : s;
     if (from !== s && midnight(from) >= h) return { value: false };
-    const cap = ctx.wholeDays ? Math.min(h, midnight(ctx.end)) : h;
-    const to = midnight(e) > cap ? (cap < h ? `${ctx.end}T00:00:00` : localOf(h)) : e;
+    const cutByWindow = ctx.wholeDays && midnight(ctx.end) <= h;
+    const cap = cutByWindow ? midnight(ctx.end) : h;
+    const to = midnight(e) > cap ? (cutByWindow ? `${ctx.end}T00:00:00` : localOf(h)) : e;
     if (from === s && to === e) return { value: true };
-    const atRow = src.kind === "ts" && h === src.horizon && to === localOf(h);
+    const atRow = !cutByWindow && src.kind === "ts" && readsRow && to === localOf(h);
     const elapsed = Math.floor(((wall(to) - wall(from)) * 1e6) / (wall(e) - wall(s))) / 1e6;
     return {
       value: true,
@@ -647,6 +680,7 @@ for (const p of PROJECTS) {
   describe(`edges and incomplete against the oracle, orders end ${p.name}`, () => {
     PERIODS.forEach((period, pi) => {
       if (!SWEEP && !CI_PERIODS.includes(pi)) return;
+      if (p.periods !== undefined && !p.periods.includes(pi)) return;
       it(`P${pi} ${period.asOf} ${JSON.stringify(period.range)}`, async () => {
         const world = worlds[p.name] as World;
         const result = await run(world.root, world.project, `p${pi}`);

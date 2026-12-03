@@ -16,6 +16,7 @@ import {
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { dayStart } from "./todate.oracle.js";
 
 vi.setConfig({ testTimeout: 600_000, hookTimeout: 120_000 });
 
@@ -232,7 +233,11 @@ async function makeCase(seed: number) {
     kind,
     path: pick(["linear", "compound"] as const),
   };
-  const end = Date.UTC(2026, 10, 26, 14, 3) + Math.floor(random() * 200) * DAY;
+  const endOffset = Math.floor(random() * 200);
+  const end =
+    tz === "America/Havana" && endOffset % 10 === 0
+      ? Date.UTC(2026, 10, 1, 4, 30)
+      : Date.UTC(2026, 10, 26, 14, 3) + endOffset * DAY;
   const lastDay = iso(end);
   const fixed = maybe(0.3) ? iso(end - Math.floor(random() * 40) * DAY - DAY) : undefined;
   const inline = maybe(0.5);
@@ -466,7 +471,13 @@ function check(seed: number, c: Case, data: DashboardData, codes: Set<string>): 
     c.fixed === undefined ? Number.POSITIVE_INFINITY : ms(c.fixed) + DAY,
   );
   const explicit = typeof c.range === "object" && c.range !== null && "start" in c.range;
-  const lastComplete = Math.floor(measured / DAY) * DAY;
+  const startMs = (date: string) => Number(dayStart(date, c.tz) / 1000n);
+  const reached = Math.min(
+    c.lastOrder + 0.001,
+    c.fixed === undefined ? Number.POSITIVE_INFINITY : startMs(iso(ms(c.fixed) + DAY)),
+  );
+  const today = Math.floor(measured / DAY) * DAY;
+  const lastComplete = startMs(iso(today)) > reached ? today - DAY : today;
   const horizon =
     explicit && ms((c.range as { end: string }).end) > lastComplete ? lastComplete : measured;
   const hiddenFilter = c.select !== undefined && c.inline;
