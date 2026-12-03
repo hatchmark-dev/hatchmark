@@ -69,6 +69,29 @@ describe("a project folder whose path holds glob characters", () => {
     expect((await run(root, loaded, "stolen")).diagnostics?.map((d) => d.code)).toContain("HM2015");
   });
 
+  it("allows no escaped path of a source file that is missing", async () => {
+    const csv = { type: "csv", path: "data/s.csv" };
+    const missing = path.join(base, "missing[x]", "data", "later.csv").replace(/[*?[]/g, "[$&]");
+    const root = await project(
+      "missing[x]",
+      csv,
+      5,
+      `(SELECT max(x) FROM read_csv(${sqlText(missing)}))`,
+    );
+    const config = (await loadAt(root)).project.config.spec as Record<string, unknown>;
+    await writeFile(
+      path.join(root, "hatchmark.yaml"),
+      toYaml({ ...config, sources: { s: csv, later: { type: "csv", path: "data/later.csv" } } }),
+    );
+    const literal = path.join(base, "missing[[]x]", "data");
+    await mkdir(literal, { recursive: true });
+    await writeFile(path.join(literal, "later.csv"), `id,ts,x\n1,${AT},4000\n`);
+    const { project: loaded } = await loadAt(root);
+    const stolen = await run(root, loaded, "stolen");
+    expect(kpi(stolen)).not.toContain("4000");
+    expect(stolen.diagnostics?.map((d) => d.code)).toContain("HM2015");
+  });
+
   it("expands only the source's own pattern, and allows no file of the sibling", async () => {
     const parts = { type: "csv", path: "parts/*.csv" };
     const sibling = sqlText(path.join(base, "globx", "parts", "a.csv"));

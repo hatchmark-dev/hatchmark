@@ -236,7 +236,17 @@ export async function createDuckDbExecutor(options: {
           .getRows()
           .map((row) => String(row[0]))
       : [];
-    access.paths.push(file, pattern, ...matched, ...matched.map(literalGlob));
+    const exists = await stat(file).then(
+      () => true,
+      () => false,
+    );
+    access.paths.push(
+      file,
+      ...(exists ? [literalGlob(file)] : []),
+      ...(matched.length > 0 ? [pattern] : []),
+      ...matched,
+      ...matched.map(literalGlob),
+    );
   }
   let staged = 0;
   const stage = async (file: string) => {
