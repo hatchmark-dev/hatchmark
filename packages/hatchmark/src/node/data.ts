@@ -1,3 +1,5 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   type DuckDBConnection,
@@ -132,6 +134,7 @@ export async function openDataSession(options: {
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
   await connection.run("SET preserve_insertion_order = true");
+  const copies = await mkdtemp(path.join(tmpdir(), "hatchmark-session-"));
   const loaded = new Map<string, LoadedSource>();
   const resolved = new Map<string, Promise<{ file: string; source: FileSource }>>();
   const absolute = (file: string) => path.join(options.root, ...normalizePath(file).split("/"));
@@ -168,7 +171,7 @@ export async function openDataSession(options: {
     if (existing) return existing;
     const { file, source } = await resolve(name);
     try {
-      const table = await loadSource(connection, name, source, file);
+      const table = await loadSource(connection, name, source, file, { copies });
       loaded.set(name, table);
       return table;
     } catch (error) {
@@ -218,10 +221,11 @@ export async function openDataSession(options: {
     },
 
     /**
-     * Runs one SELECT over the file sources. File access is limited to the sources' files, and every
-     * readable source is registered as a view before the query binds, so a source named like a
-     * DuckDB catalog view still reads the source. A missing or unreadable source is a view over a
-     * dropped table, so a query that reads it fails to bind and gets the source's reason.
+     * Runs one SELECT over the file sources. File access is limited to the sources' files and the
+     * session's folder for copies of DuckDB and SQLite files, and every readable source is
+     * registered as a view before the query binds, so a source named like a DuckDB catalog view
+     * still reads the source. A missing or unreadable source is a view over a dropped table, so a
+     * query that reads it fails to bind and gets the source's reason.
      */
     async query(
       sql: string,
@@ -242,6 +246,9 @@ export async function openDataSession(options: {
       ).filter((file) => file !== undefined);
       await connection.run(
         `SET allowed_paths = [${files.map((f) => `'${f.replaceAll("'", "''")}'`).join(", ")}]`,
+      );
+      await connection.run(
+        `SET allowed_directories = ['${`${copies}${path.sep}`.replaceAll("'", "''")}']`,
       );
       await lock(connection);
       const parsed = JSON.parse(
@@ -307,6 +314,7 @@ export async function openDataSession(options: {
     async close(): Promise<void> {
       connection.closeSync();
       instance.closeSync();
+      await rm(copies, { recursive: true, force: true });
     },
   };
 }
