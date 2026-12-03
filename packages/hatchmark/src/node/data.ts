@@ -24,6 +24,7 @@ import {
 } from "../spec/index.js";
 import { DatabaseError, type DatabaseStore } from "./database.js";
 import { type LoadedSource, loadSource, openScratch, sourcePaths } from "./duckdb.js";
+import { insideProject } from "./inside.js";
 import { copyPath, literalGlob } from "./state.js";
 
 export type ColumnKind = "time" | "number" | "boolean" | "text" | "other";
@@ -153,10 +154,11 @@ export async function openDataSession(options: {
                 ...(source.timezone ? { timezone: source.timezone } : {}),
               },
             }))
-        : Promise.resolve({
-            file: absolute((source as FileSource).path),
-            source: source as FileSource,
-          });
+        : (async () => {
+            const file = absolute((source as FileSource).path);
+            await insideProject(options.root, file);
+            return { file, source: source as FileSource };
+          })();
     resolved.set(name, resolving);
     return resolving;
   };

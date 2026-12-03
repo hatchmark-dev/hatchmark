@@ -10,6 +10,7 @@ import {
   type DataSession,
   MissingSource,
   nodeProjectHost,
+  OutsideProject,
   openDataSession,
   QueryRejected,
   SourceReadError,
@@ -165,7 +166,7 @@ export async function data(
       },
     );
   } catch (error) {
-    if (error instanceof DatabaseError) {
+    if (error instanceof DatabaseError || error instanceof OutsideProject) {
       return report(ctx, [
         {
           code: error.code,

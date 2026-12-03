@@ -1,19 +1,28 @@
-import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
+import { nodeMcpHost } from "../../src/node/mcp.js";
+import { describeMetric } from "../../src/query/index.js";
+
+const MARK = "only-outside-the-project";
 
 const dirs: string[] = [];
 afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
-
-async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-links-"));
-  dirs.push(dir);
-  return dir;
-}
 
 async function linksWork(): Promise<boolean> {
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-links-probe-"));
@@ -40,69 +49,160 @@ async function cli(argv: string[], cwd: string) {
     stdoutIsTTY: false,
     isAgent: async () => false,
   });
-  const codes = (): string[] =>
-    (JSON.parse(stdout).diagnostics as { code: string }[]).map((d) => d.code);
-  return { code, codes };
+  const json = JSON.parse(stdout) as { diagnostics?: { code: string }[] };
+  const codes = (json.diagnostics ?? []).map((d) => d.code);
+  return { code, codes, leaked: stdout.includes(MARK) };
 }
 
-async function sample(dir: string): Promise<string> {
-  expect((await cli(["init", "shop", "--name", "Shop"], dir)).code).toBe(0);
-  return path.join(dir, "shop");
+async function holds(dir: string): Promise<boolean> {
+  for (const entry of await readdir(dir, { withFileTypes: true, recursive: true }).catch(
+    () => [],
+  )) {
+    if (!entry.isFile()) continue;
+    const text = await readFile(path.join(entry.parentPath, entry.name), "utf8").catch(() => "");
+    if (text.includes(MARK)) return true;
+  }
+  return false;
 }
 
-async function refused(root: string): Promise<void> {
-  const check = await cli(["check", "--json"], root);
-  expect(check.code).toBe(2);
-  expect(check.codes()).toEqual(["HM2074"]);
-  const build = await cli(["build", "--json", "--out", "dist"], root);
+interface Fixture {
+  dir: string;
+  root: string;
+  outside: string;
+  column: string;
+}
+
+async function fixture(): Promise<Fixture> {
+  const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-links-"));
+  dirs.push(dir);
+  expect((await cli(["init", "shop", "--name", "Shop", "--json"], dir)).code).toBe(0);
+  const root = path.join(dir, "shop");
+  const outside = path.join(dir, "outside");
+  await cp(path.join(root, "data"), outside, { recursive: true });
+  const [header = "", ...rows] = (await readFile(path.join(outside, "orders.csv"), "utf8"))
+    .trim()
+    .split("\n");
+  const first = rows[0]?.split(",") ?? [];
+  const at = first.findIndex((v) => v !== "" && Number.isNaN(Number(v)) && !/^\d{4}-/.test(v));
+  const marked = rows.map((row) => {
+    const cells = row.split(",");
+    cells[at] = MARK;
+    return cells.join(",");
+  });
+  await writeFile(path.join(outside, "orders.csv"), `${[header, ...marked].join("\n")}\n`);
+  return { dir, root, outside, column: header.split(",")[at] ?? "" };
+}
+
+async function refusesEverywhere(f: Fixture): Promise<void> {
+  const check = await cli(["check", "--json"], f.root);
+  expect([check.code, check.codes]).toEqual([2, ["HM2074"]]);
+  const dist = path.join(f.dir, "dist");
+  const build = await cli(["build", "--json", "--out", dist], f.root);
   expect(build.code).toBe(2);
-  expect(build.codes()).toContain("HM2074");
+  expect(build.codes).toContain("HM2074");
+  expect(await holds(dist)).toBe(false);
+  const host = nodeMcpHost(f.root, {});
+  await expect(host.session((s) => s.values("orders", [f.column], 5))).rejects.toMatchObject({
+    code: "HM2074",
+  });
+  const described = await host.session(async (s) =>
+    s.project === undefined ? undefined : describeMetric(s.project, "revenue", s.values),
+  );
+  expect(described?.description).toBeUndefined();
+  expect(described?.diagnostics.map((d) => d.code)).toEqual(["HM2074"]);
+  for (const argv of [
+    ["data", "describe", "orders", "--json"],
+    ["data", "query", "SELECT * FROM orders LIMIT 3", "--json"],
+    ["query", "revenue", "--json"],
+  ]) {
+    const result = await cli(argv, f.root);
+    expect(result.code, argv.join(" ")).not.toBe(0);
+    expect(result.codes, argv.join(" ")).toContain("HM2074");
+    expect(result.leaked, argv.join(" ")).toBe(false);
+  }
 }
 
-async function accepted(root: string): Promise<void> {
+async function readsInside(f: Fixture, root = f.root): Promise<void> {
   expect((await cli(["check", "--json"], root)).code).toBe(0);
-  expect((await cli(["build", "--json", "--out", "dist"], root)).code).toBe(0);
+  expect((await cli(["build", "--json", "--out", path.join(f.dir, "dist")], root)).code).toBe(0);
+  expect((await cli(["data", "describe", "orders", "--json"], root)).code).toBe(0);
 }
 
-describe.skipIf(!(await linksWork()))("source paths through links", { timeout: 60_000 }, () => {
-  it("refuses a data file that links outside the project", async () => {
-    const dir = await tempDir();
-    const root = await sample(dir);
-    await rename(path.join(root, "data/orders.csv"), path.join(dir, "orders.csv"));
-    await symlink(path.join(dir, "orders.csv"), path.join(root, "data/orders.csv"));
-    await refused(root);
+const data = (f: Fixture, file = "orders.csv") => path.join(f.root, "data", file);
+
+describe.skipIf(!(await linksWork()))("source paths through links", { timeout: 120_000 }, () => {
+  it("refuses a file link to an absolute path outside the project", async () => {
+    const f = await fixture();
+    await rm(data(f));
+    await symlink(path.join(f.outside, "orders.csv"), data(f));
+    await refusesEverywhere(f);
   });
 
-  it("refuses a relative link that climbs out of the project", async () => {
-    const dir = await tempDir();
-    const root = await sample(dir);
-    await rename(path.join(root, "data/orders.csv"), path.join(dir, "orders.csv"));
-    await symlink("../../orders.csv", path.join(root, "data/orders.csv"));
-    await refused(root);
+  it("refuses a relative file link that climbs out of the project", async () => {
+    const f = await fixture();
+    await rm(data(f));
+    await symlink("../../outside/orders.csv", data(f));
+    await refusesEverywhere(f);
   });
 
   it("refuses a data folder that links outside the project", async () => {
-    const dir = await tempDir();
-    const root = await sample(dir);
-    await rename(path.join(root, "data"), path.join(dir, "elsewhere"));
-    await symlink(path.join(dir, "elsewhere"), path.join(root, "data"));
-    await refused(root);
+    const f = await fixture();
+    await rm(path.join(f.root, "data"), { recursive: true });
+    await symlink(f.outside, path.join(f.root, "data"));
+    await refusesEverywhere(f);
   });
 
-  it("keeps reading through links that stay inside the project", async () => {
-    const dir = await tempDir();
-    const root = await sample(dir);
-    await mkdir(path.join(root, "data/real"));
-    await rename(path.join(root, "data/orders.csv"), path.join(root, "data/real/orders.csv"));
-    await symlink("real/orders.csv", path.join(root, "data/orders.csv"));
-    await accepted(root);
+  it("refuses a chain of links that ends outside the project", async () => {
+    const f = await fixture();
+    await rm(data(f));
+    await symlink(path.join(f.outside, "orders.csv"), data(f, "mid.csv"));
+    await symlink("mid.csv", data(f));
+    await refusesEverywhere(f);
   });
 
-  it("accepts a project reached through a linked folder", async () => {
-    const dir = await tempDir();
-    await mkdir(path.join(dir, "real"));
-    await sample(path.join(dir, "real"));
-    await symlink(path.join(dir, "real"), path.join(dir, "alias"));
-    await accepted(path.join(dir, "alias", "shop"));
+  it("refuses a chain through a linked folder inside the project", async () => {
+    const f = await fixture();
+    await rm(data(f));
+    await mkdir(path.join(f.root, "links"));
+    await symlink(f.outside, path.join(f.root, "links/out"));
+    await symlink("../links/out/orders.csv", data(f));
+    await refusesEverywhere(f);
+  });
+
+  it("refuses a test's data file that links outside the project", async () => {
+    const f = await fixture();
+    await mkdir(path.join(f.root, "tests"));
+    await symlink(path.join(f.outside, "orders.csv"), path.join(f.root, "tests/fixture.csv"));
+    await appendFile(
+      path.join(f.root, "metrics/revenue.yaml"),
+      "tests:\n  - window: [2020-01-01, 2030-12-31]\n    data: { orders: tests/fixture.csv }\n    expect: 1\n",
+    );
+    const result = await cli(["test", "--json"], f.root);
+    expect(result.code).not.toBe(0);
+    expect(result.codes).toEqual(["HM2074"]);
+    expect(result.leaked).toBe(false);
+  });
+
+  it("keeps reading through a file link that stays inside the project", async () => {
+    const f = await fixture();
+    await rename(data(f), data(f, "real.csv"));
+    await symlink("real.csv", data(f));
+    await readsInside(f);
+  });
+
+  it("keeps reading through a folder link that stays inside the project", async () => {
+    const f = await fixture();
+    await rename(path.join(f.root, "data"), path.join(f.root, "store"));
+    await symlink("store", path.join(f.root, "data"));
+    await readsInside(f);
+  });
+
+  it("accepts a project reached through a linked folder, with absolute links through it", async () => {
+    const f = await fixture();
+    const alias = path.join(f.dir, "alias");
+    await symlink(f.root, alias);
+    await rename(data(f), data(f, "real.csv"));
+    await symlink(path.join(alias, "data", "real.csv"), data(f));
+    await readsInside(f, alias);
   });
 });

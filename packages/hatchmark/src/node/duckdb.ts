@@ -71,6 +71,7 @@ import {
   type DatabaseStore,
   type TextUse,
 } from "./database.js";
+import { insideProject } from "./inside.js";
 import { installExtension, networkSettings } from "./network.js";
 import { copyPath, literalGlob } from "./state.js";
 
@@ -262,7 +263,9 @@ export async function createDuckDbExecutor(options: {
             await stage(copyPath(options.root, state, copy.file)),
           );
         })
-      : beat().then(() => loadSource(into, name, source, sourceFile(source), { copies: scratch }));
+      : beat()
+          .then(() => insideProject(options.root, sourceFile(source)))
+          .then(() => loadSource(into, name, source, sourceFile(source), { copies: scratch }));
   };
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);

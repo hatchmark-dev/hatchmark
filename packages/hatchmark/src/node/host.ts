@@ -3,6 +3,7 @@ import { type FileHandle, open, readdir, readFile, realpath, stat } from "node:f
 import path from "node:path";
 import type { ProjectHost } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
+import { leavesProject } from "./inside.js";
 
 const REGION_VALUES = 10_000;
 
@@ -52,14 +53,7 @@ export function nodeProjectHost(
         await handle.close();
       }
     },
-    async leavesProject(file) {
-      const [base, target] = await Promise.all([
-        realpath(root).catch(() => undefined),
-        realpath(resolve(file)).catch(() => undefined),
-      ]);
-      if (base === undefined || target === undefined) return false;
-      return target !== base && !target.startsWith(base + path.sep);
-    },
+    leavesProject: (file) => leavesProject(root, resolve(file)),
     async readAsset(file, bytes) {
       const [base, target] = await Promise.all([
         realpath(root).catch(() => undefined),

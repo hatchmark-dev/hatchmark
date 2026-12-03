@@ -33,6 +33,7 @@ import {
   planningSources,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
+import { insideProject } from "./inside.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -301,6 +302,7 @@ export async function createCachedExecutor(options: {
         if (snapshotting && copyPath(root, state, file) !== original) {
           throw new Error(`${file} would share its snapshot with a database copy`);
         }
+        if (!generated) await insideProject(root, original);
         if (!snapshotting) return { source, file, ...(await hashFile(original)) };
         await stat(original);
         const copy = path.join(snapshot, ...file.split("/"));

@@ -12,6 +12,7 @@ import {
   type Metric,
   mapCategory,
   metricSources,
+  outsideSources,
   type Project,
   parseExpr,
   timeNature,
@@ -278,6 +279,8 @@ export async function describeMetric(
     };
   }
   const sources = [...metricSources(project, name)].sort();
+  const outside = outsideSources(project, sources);
+  if (outside.length > 0) return { diagnostics: outside };
   const configured = project.config.spec?.sources ?? {};
   const nature = natureOf(name, metrics);
   const timed = nature !== undefined && nature !== "static";
