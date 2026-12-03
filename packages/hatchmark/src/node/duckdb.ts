@@ -1527,7 +1527,11 @@ export async function openScratch(options: {
   sweep: string;
   dirs?: string[];
 }): Promise<Scratch> {
-  await removeAbandonedScratch(path.join(options.sweep, "tmp"), ["executor-", "db-", "remote-"]);
+  await removeAbandonedScratch(path.join(options.sweep, "tmp"), [
+    "executor-",
+    "hatchmark-db-",
+    "hatchmark-remote-",
+  ]);
   await removeAbandonedScratch(tmpdir(), ["hatchmark-executor-", "hatchmark-hive-"]);
   const stateTmp = path.join(options.state, "tmp");
   const dir = Object.values(options.config.sources).some(

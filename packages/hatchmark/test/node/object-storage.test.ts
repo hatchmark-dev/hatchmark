@@ -279,7 +279,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     await s3Put(bucket, "kept/a.csv", csv(january));
     const root = await project({ path: `s3://${bucket}/kept/*.csv`, storage: s3Storage });
     const stateTmp = path.join(root, ".hatchmark", "tmp");
-    const killed = path.join(stateTmp, "remote-killed");
+    const killed = path.join(stateTmp, "hatchmark-remote-killed");
     await mkdir(path.join(killed, "files"), { recursive: true });
     await writeFile(path.join(killed, "files", "0.csv"), "x");
     await writeFile(path.join(killed, "heartbeat"), "");
@@ -292,7 +292,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
         path: `s3://${bucket}/kept/*.csv`,
         storage: s3Storage,
       } as never);
-      const own = (await readdir(stateTmp)).filter((n) => n !== "remote-killed");
+      const own = (await readdir(stateTmp)).filter((n) => n !== "hatchmark-remote-killed");
       expect(own).toHaveLength(1);
       expect((await readdir(path.join(stateTmp, own[0] as string))).sort()).toEqual([
         "heartbeat",
@@ -302,7 +302,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     } finally {
       await store.close();
     }
-    expect(await readdir(stateTmp)).toEqual(["remote-killed"]);
+    expect(await readdir(stateTmp)).toEqual(["hatchmark-remote-killed"]);
     let out = "";
     const code = await cli(["data", "query", "SELECT sum(amount) AS total FROM s", "--cwd", root], {
       stdout: (t) => {
@@ -507,7 +507,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     const copies = await readdirSafe(path.join(root, ".hatchmark", "cache", "v1", "s"));
     expect(copies.filter((f) => f.startsWith("s.r")).length).toBe(2);
     const tmp = await readdirSafe(path.join(root, ".hatchmark", "tmp"));
-    expect(tmp.filter((f) => f.startsWith("remote-"))).toEqual([]);
+    expect(tmp.filter((f) => f.startsWith("hatchmark-remote-"))).toEqual([]);
   });
 });
 

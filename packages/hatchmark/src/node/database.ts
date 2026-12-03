@@ -1699,7 +1699,7 @@ export function createDatabaseStore(options: {
       });
       closed.catch(reject);
     });
-  const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
+  const temporary = `.hatchmark/tmp/hatchmark-db-${randomUUID()}`;
   let temporaryScratch: Promise<Scratch> | undefined;
   const ownTemporary = () => {
     temporaryScratch ??= ownScratch(absolute(temporary));

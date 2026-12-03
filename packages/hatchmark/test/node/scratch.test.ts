@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -33,7 +33,7 @@ async function folder(at: string, heartbeat: "fresh" | "stale" | "none") {
 
 describe("ownScratch", () => {
   it("keeps a heartbeat, recreates a swept folder and its inner folders, and removes it", async () => {
-    const dir = path.join(base, "own", "db-1");
+    const dir = path.join(base, "own", "hatchmark-db-1");
     const inner = path.join(dir, "files");
     const scratch = await ownScratch(dir, [inner]);
     expect((await readdir(dir)).sort()).toEqual(["files", "heartbeat"]);
@@ -50,28 +50,38 @@ describe("ownScratch", () => {
 describe("removeAbandonedScratch", () => {
   it("removes stale folders with one of the prefixes and keeps live and other folders", async () => {
     const dir = path.join(base, "sweep");
-    await folder(path.join(dir, "db-stale"), "stale");
-    await folder(path.join(dir, "remote-stale"), "stale");
-    await folder(path.join(dir, "remote-old-without-heartbeat"), "none");
-    await folder(path.join(dir, "db-live"), "fresh");
-    await folder(path.join(dir, "remote-live"), "fresh");
+    await folder(path.join(dir, "hatchmark-db-stale"), "stale");
+    await folder(path.join(dir, "hatchmark-remote-stale"), "stale");
+    await folder(path.join(dir, "hatchmark-remote-old-without-heartbeat"), "none");
+    await folder(path.join(dir, "hatchmark-db-live"), "fresh");
+    await folder(path.join(dir, "hatchmark-remote-live"), "fresh");
     await folder(path.join(dir, "other-stale"), "stale");
-    await removeAbandonedScratch(dir, ["db-", "remote-"]);
-    expect((await readdir(dir)).sort()).toEqual(["db-live", "other-stale", "remote-live"]);
+    await removeAbandonedScratch(dir, ["hatchmark-db-", "hatchmark-remote-"]);
+    expect((await readdir(dir)).sort()).toEqual([
+      "hatchmark-db-live",
+      "hatchmark-remote-live",
+      "other-stale",
+    ]);
   });
 });
 
 describe("a data session's start", () => {
-  it("sweeps the database stores' abandoned folders in the state directory and temp folder", async () => {
+  it("sweeps the database stores' abandoned folders and keeps folders Hatchmark didn't create", async () => {
     const temp = path.join(base, "session", "tmp");
     const root = path.join(base, "session", "proj");
     const stateTmp = path.join(root, ".hatchmark", "tmp");
     await mkdir(temp, { recursive: true });
-    for (const name of ["db-killed", "remote-killed", "executor-killed"]) {
+    for (const name of ["hatchmark-db-killed", "hatchmark-remote-killed", "executor-killed"]) {
       await folder(path.join(stateTmp, name), "stale");
     }
-    for (const name of ["db-running", "remote-running"])
+    for (const name of ["hatchmark-db-running", "hatchmark-remote-running"])
       await folder(path.join(stateTmp, name), "fresh");
+    const hourAgo = new Date(Date.now() - 60 * 60_000);
+    for (const name of ["db-backup", "remote-backup"]) {
+      await mkdir(path.join(stateTmp, name, "data"), { recursive: true });
+      await writeFile(path.join(stateTmp, name, "data", "keep.txt"), "mine");
+      await utimes(path.join(stateTmp, name), hourAgo, hourAgo);
+    }
     await folder(path.join(temp, "hatchmark-hive-killed"), "stale");
     await folder(path.join(temp, "hatchmark-hive-running"), "fresh");
     await folder(path.join(temp, "unrelated"), "stale");
@@ -79,7 +89,15 @@ describe("a data session's start", () => {
     const config = { sources: {} } as unknown as ProjectConfig;
     const session = await openDataSession({ root, config });
     try {
-      expect((await readdir(stateTmp)).sort()).toEqual(["db-running", "remote-running"]);
+      expect((await readdir(stateTmp)).sort()).toEqual([
+        "db-backup",
+        "hatchmark-db-running",
+        "hatchmark-remote-running",
+        "remote-backup",
+      ]);
+      expect(await readFile(path.join(stateTmp, "db-backup", "data", "keep.txt"), "utf8")).toBe(
+        "mine",
+      );
       expect(
         (await readdir(temp)).filter((n) => !n.startsWith("hatchmark-executor-")).sort(),
       ).toEqual(["hatchmark-hive-running", "unrelated"]);

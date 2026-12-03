@@ -595,7 +595,7 @@ export function createRemoteStore(options: {
   const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const absolute = (relative: string) => copyPath(root, state, relative);
-  const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;
+  const temporary = `.hatchmark/tmp/hatchmark-remote-${randomUUID()}`;
   const fetched = new Map<string, Promise<DatabaseCopy>>();
   let temporaryScratch: Promise<Scratch> | undefined;
   const ownTemporary = () => {
@@ -673,7 +673,7 @@ export function createRemoteStore(options: {
       if (age >= 0 && age < limit) return toCopy(relative, known, "cached");
     }
     const storage = await openStorage(name, source, env, now);
-    const downloadDir = absolute(`.hatchmark/tmp/remote-${randomUUID()}`);
+    const downloadDir = absolute(`.hatchmark/tmp/hatchmark-remote-${randomUUID()}`);
     const scratch = path.join(downloadDir, "files");
     let downloads: Scratch | undefined;
     try {

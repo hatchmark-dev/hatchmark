@@ -224,7 +224,7 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
     const root = await project(true);
     const state = await temporary("hm-state-dir-");
     const stateTmp = path.join(state, "tmp");
-    const killed = path.join(stateTmp, "db-killed");
+    const killed = path.join(stateTmp, "hatchmark-db-killed");
     await mkdir(killed, { recursive: true });
     await writeFile(path.join(killed, "sales.parquet"), "x");
     await writeFile(path.join(killed, "heartbeat"), "");
@@ -234,7 +234,7 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
     const store = createDatabaseStore({ root, env, readOnly: true });
     try {
       await store.copy("sales", { type: "postgres", env: "HM_DB_URL", table } as never);
-      const own = (await readdir(stateTmp)).filter((n) => n !== "db-killed");
+      const own = (await readdir(stateTmp)).filter((n) => n !== "hatchmark-db-killed");
       expect(own).toHaveLength(1);
       expect((await readdir(path.join(stateTmp, own[0] as string))).sort()).toEqual([
         "heartbeat",
@@ -243,7 +243,7 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
     } finally {
       await store.close();
     }
-    expect(await readdir(stateTmp)).toEqual(["db-killed"]);
+    expect(await readdir(stateTmp)).toEqual(["hatchmark-db-killed"]);
     const queried = await hatchmark(
       root,
       ["data", "query", "SELECT count(*) AS n FROM sales"],
