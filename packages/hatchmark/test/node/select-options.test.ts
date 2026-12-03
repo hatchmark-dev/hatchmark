@@ -179,49 +179,81 @@ describe("select filter with options", () => {
   });
 });
 
-it("refuses two spellings of one map region as two options", async () => {
-  const { root } = await writeProject({
-    "hatchmark.yaml": {
-      ...PROJECT_DEFAULTS,
-      name: "states",
-      timezone: "UTC",
-      sources: { orders: { type: "csv", path: "data/orders.csv" } },
-    },
-    "data/orders.csv":
-      "ordered_at,state,amount\n2026-05-02T12:00:00Z,CA,1\n2026-05-03T12:00:00Z,California,2\n2026-05-04T12:00:00Z,TX,4\n",
-    "metrics/revenue.yaml": metric({
-      type: "aggregate",
-      time: "ordered_at",
-      table: "orders",
-      aggregate: "sum",
-      column: "amount",
-    }),
-    "dashboards/d.yaml": {
-      title: "D",
-      period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
-      filters: [
-        { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
-      ],
-      blocks: [
-        { type: "kpi", id: "k", metric: "revenue" },
-        { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
-      ],
-    },
-  });
-  for (const result of [await buildProject(root), await checkProject(root)]) {
-    expect(result.code).not.toBe(0);
-    expect(
-      (result.report as { diagnostics: Diagnostic[] }).diagnostics.filter(
-        (d) => d.code === "HM3007",
-      ),
-    ).toMatchObject([
-      {
-        pointer: "/filters/0/options/1",
-        message:
-          'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
+describe("two spellings of one map region as two options", () => {
+  const regionProject = (filter: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "states",
+        timezone: "UTC",
+        sources: { orders: { type: "csv", path: "data/orders.csv" } },
       },
-    ]);
-  }
+      "data/orders.csv":
+        "ordered_at,state,amount\n2026-05-02T12:00:00Z,CA,1\n2026-05-03T12:00:00Z,California,2\n2026-05-04T12:00:00Z,TX,4\n",
+      "metrics/revenue.yaml": metric({
+        type: "aggregate",
+        time: "ordered_at",
+        table: "orders",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+        filters: [{ type: "select", id: "state", column: "state", ...filter }],
+        blocks: [
+          { type: "kpi", id: "k", metric: "revenue" },
+          { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+        ],
+      },
+      ...extra,
+    });
+  const repeated = (report: unknown) =>
+    (report as { diagnostics: Diagnostic[] }).diagnostics
+      .filter((d) => d.code === "HM3007")
+      .map((d) => [d.pointer, d.message]);
+  const CALIFORNIA = [
+    "/filters/0/options/1",
+    'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
+  ];
+
+  it("refuses them at build and at check", async () => {
+    const { root } = await regionProject({ options: ["CA", "California", "TX"] });
+    for (const result of [await buildProject(root), await checkProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(repeated(result.report)).toEqual([CALIFORNIA]);
+    }
+  });
+
+  it("refuses them at check of one file while another dashboard has errors", async () => {
+    const { root } = await regionProject(
+      { options: ["CA", "California", "TX"] },
+      {
+        "dashboards/z.yaml": {
+          title: "Z",
+          blocks: [{ type: "kpi", id: "k", metric: "no_such_metric" }],
+        },
+      },
+    );
+    for (const result of [
+      await buildProject(root),
+      await checkProject(root, ["dashboards/d.yaml"]),
+    ]) {
+      expect(result.code).not.toBe(0);
+      expect(repeated(result.report)).toEqual([CALIFORNIA]);
+    }
+  });
+
+  it("refuses them at build when the filter would also make too many combinations", async () => {
+    const { root } = await regionProject({
+      multiple: true,
+      options: ["CA", "California", "TX", "NY", "WA", "OR", "NV", "AZ", "UT", "CO"],
+    });
+    for (const result of [await buildProject(root), await checkProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(repeated(result.report)).toEqual([CALIFORNIA]);
+    }
+  });
 });
 
 describe("select filter on a report", () => {

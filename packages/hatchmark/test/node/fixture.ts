@@ -76,8 +76,11 @@ export async function buildProject(
   return runCli(["build", "--json", "--cwd", root, ...args], root);
 }
 
-export async function checkProject(root: string): Promise<{ code: number; report: unknown }> {
-  return runCli(["check", "--json", "--cwd", root], root);
+export async function checkProject(
+  root: string,
+  args: string[] = [],
+): Promise<{ code: number; report: unknown }> {
+  return runCli(["check", "--json", "--cwd", root, ...args], root);
 }
 
 async function runCli(args: string[], root: string): Promise<{ code: number; report: unknown }> {

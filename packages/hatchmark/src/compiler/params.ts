@@ -11,7 +11,6 @@ import {
   type Metric,
   metricSources,
   type Project,
-  type SpecFile,
 } from "../spec/index.js";
 import { columnKind, crossfilterColumns } from "./crossfilter.js";
 import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
@@ -223,11 +222,9 @@ export type { SelectValue };
  * HM3007 for each listed option of a select filter that names the same map region as an earlier
  * one under another spelling, since both would fall under one choice. Pure: it reads only the spec.
  */
-export function repeatedRegionOptions(
-  file: SpecFile<"dashboard"> | undefined,
-  params: readonly PlanParam[],
-): Diagnostic[] {
-  return params.flatMap((param) => {
+export function repeatedRegionOptions(project: Project, dashboard: string): Diagnostic[] {
+  const file = project.dashboards.get(dashboard);
+  return resolveParams(project, dashboard).flatMap((param) => {
     if (param.kind !== "select" || param.options === undefined || param.geos === undefined)
       return [];
     const at = file?.spec?.filters?.findIndex((f) => f.id === param.id) ?? -1;

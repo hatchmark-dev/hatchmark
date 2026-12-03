@@ -152,7 +152,7 @@ async function selectChoices(
   const { plan, diagnostics } = planDashboard(project, dashboard);
   if (plan === undefined) return { selects: [], mixed: [], unmatched: [], diagnostics };
   const file = project.dashboards.get(dashboard);
-  const unmatched: Diagnostic[] = repeatedRegionOptions(file, plan.params);
+  const unmatched: Diagnostic[] = [];
   const context: ExecutionContext = {
     asOf: base.asOf,
     timezone: base.timezone,
@@ -313,6 +313,8 @@ export async function runSegmentData(
   const filter = file?.spec?.filters?.find((f) => f.type === "segment");
   const segment = filter !== undefined && base.segmentFilter !== undefined ? filter : undefined;
   if (segment === undefined && (base.selectFilters ?? []).length === 0) return { diagnostics: [] };
+  const repeated = repeatedRegionOptions(project, dashboard);
+  if (repeated.length > 0) return { diagnostics: repeated };
   const choices = await selectChoices(project, dashboard, executor, base);
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
   const { selects, mixed, unmatched } = choices;
