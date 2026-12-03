@@ -5,8 +5,10 @@ import {
   keyComparison,
   parseTemporal,
   sameColumn,
+  typeKind,
   WEEKDAYS,
 } from "../spec/index.js";
+import { exactNumberType } from "../spec/select-default.js";
 import { canonicalJson } from "./hash.js";
 import { formatInstant, parseInstant } from "./instants.js";
 import { segmentValues, selectValues } from "./params.js";
@@ -145,6 +147,12 @@ function sides(
   sql: Sql,
 ): [string, string] {
   const { name: actual, type } = column(source, name);
+  if (typeKind(type) === "text" && !type.toUpperCase().startsWith("VARCHAR")) {
+    return [`CAST(${quote(actual)} AS VARCHAR)`, sql.bind(value)];
+  }
+  if (typeof value === "string" && exactNumberType(type)) {
+    return [quote(actual), `CAST(${sql.bind(value)} AS ${type})`];
+  }
   if (type !== "DATE" && !isTimestamp(type)) return [quote(actual), sql.bind(value)];
   const parsed = typeof value === "string" ? parseTemporal(value) : undefined;
   if (parsed === undefined) {
@@ -189,7 +197,7 @@ function chosen(
   bindings: Parameters<typeof selectValues>[1],
 ): (string | number | boolean)[] {
   const values = selectValues(param, bindings);
-  return column(source, param.column).type === "VARCHAR" ? values.map(String) : values;
+  return typeKind(column(source, param.column).type) === "text" ? values.map(String) : values;
 }
 
 function sameRegion(
@@ -348,8 +356,14 @@ function dimensionSql(
   const { name, type } = column(source, dimension.column);
   const q = quote(name);
   if (dimension.kind === "region") return regionKey(dimension.geo, name);
-  if (type === "VARCHAR" || type === "BOOLEAN" || type === "DATE" || NUMERIC.test(type)) return q;
-  if (type.startsWith("DECIMAL")) return `CAST(${q} AS DOUBLE)`;
+  if (
+    type === "VARCHAR" ||
+    type === "BOOLEAN" ||
+    type === "DATE" ||
+    NUMERIC.test(type) ||
+    type.startsWith("DECIMAL")
+  )
+    return q;
   if (isTimestamp(type)) {
     return `strftime(${localTime(source, name, context.timezone, sql)}, '%Y-%m-%d %H:%M:%S')`;
   }

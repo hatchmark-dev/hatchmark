@@ -807,9 +807,14 @@ export const CODES = {
       "A funnel reads every step over the dashboard's period, so each share compares counts from the same days. A step whose metric has no time column counts every row it has ever had, while the other steps count only the period, which makes its share meaningless. Give the step's metric a time column.",
   },
   HM4098: {
-    title: "select default written as an unquoted number",
+    title: "select value written as an unquoted number",
     explanation:
-      'A select filter on a text column reads a default written as a number as text. YAML reads some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, so the page would open on another value than the one in the file. Build stops when the default would change this way. Quote it, such as default: "1.0", to keep it exactly as written.',
+      'YAML reads a default or an option written as a number as a number, and some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, and a number keeps about 16 digits, so 1.000000000000000001 is 1. A select filter on a text column compares the value as text, and one on an integer or DECIMAL column compares every digit, so the page would open on, or offer, another value than the one in the file. Build stops when a default or an option would change this way. Quote it, such as default: "1.0" or options: ["1.0", "1e3"], to keep it exactly as written.',
+  },
+  HM4099: {
+    title: "select default matches no row",
+    explanation:
+      'A select filter opens on its default, and every block whose table has the column shows only the rows that hold it. A default that no row of the column holds, such as a value spelled differently in the data ("Euro Area" for "Euro area") or a DECIMAL with more digits than the default (1.000000000000000001 for a default of 1), opens the page on empty blocks. Write the default as the column holds it, or remove it.',
   },
   HM4097: {
     title: "heatmap cell with several categories",

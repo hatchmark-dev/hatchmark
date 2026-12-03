@@ -2,9 +2,10 @@ import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashbo
 import type { SelectChoices, SelectOption } from "@hatchmark/render/select.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion } from "../geo/aliases.js";
-import type { Project } from "../spec/index.js";
-import { misreadDefault } from "../spec/select-default.js";
+import { type Project, sameColumn } from "../spec/index.js";
+import { compareNumerals, exactNumberType, misreadNumber } from "../spec/select-default.js";
 import { columnLabel, pickValues } from "./assemble.js";
+import { columnKind } from "./crossfilter.js";
 import { optionKey, type SelectValue } from "./params.js";
 import { dayCubeQuery } from "./period-build.js";
 import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js";
@@ -128,7 +129,10 @@ export function compareOptions(locale: string): (a: SelectOption, b: SelectOptio
     const ta = typeof a.value;
     const tb = typeof b.value;
     if (ta !== tb) {
-      return TYPE_ORDER[ta as keyof typeof TYPE_ORDER] - TYPE_ORDER[tb as keyof typeof TYPE_ORDER];
+      const order =
+        TYPE_ORDER[ta as keyof typeof TYPE_ORDER] - TYPE_ORDER[tb as keyof typeof TYPE_ORDER];
+      if (ta === "boolean" || tb === "boolean") return order;
+      return compareNumerals(String(a.value), String(b.value)) || order;
     }
     if (ta === "string") return text(a.key, b.key) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
     return Number(a.value) - Number(b.value);
@@ -273,9 +277,18 @@ async function selectChoices(
       }
     }
     const index = file?.spec?.filters?.findIndex((f) => f.id === filter.id) ?? -1;
+    const text =
+      types.size === 1 &&
+      types.has("string") &&
+      param.sources.every((source) => columnKind(project, source, param.column) !== "number");
+    const exact = param.sources.some((source) =>
+      exactNumberType(
+        project.columnTypes.get(source)?.find((c) => sameColumn(c.name, param.column))?.type,
+      ),
+    );
     const misread =
-      file && types.size === 1 && types.has("string")
-        ? misreadDefault(file, index, param)
+      file && (text || exact)
+        ? misreadNumber(file, index, param, text ? "text" : "exact")
         : undefined;
     if (misread !== undefined)
       return { selects: [], mixed: [], unmatched: [], diagnostics: [misread] };
@@ -285,7 +298,7 @@ async function selectChoices(
       param.options.forEach((value, j) => {
         const key = optionKey(value, param.geos);
         if (listed.has(key)) return;
-        listed.set(key, { key, value: options.get(key)?.value ?? value });
+        listed.set(key, { key, value: options.get(key)?.value ?? (text ? String(value) : value) });
         if (options.has(key)) return;
         const pointer = `/filters/${at}/options/${j}`;
         unmatched.push({
@@ -312,13 +325,30 @@ async function selectChoices(
       });
       continue;
     }
-    const text = types.size === 1 && types.has("string");
-    for (const written of param.default) {
+    const held = [...options.keys()];
+    param.default.forEach((written, j) => {
       const value = text ? String(written) : written;
       types.add(typeof value);
       const key = optionKey(value, param.geos);
-      if (!options.has(key)) options.set(key, { key, value });
-    }
+      if (options.has(key)) return;
+      options.set(key, { key, value });
+      const pointer = `/filters/${index}/default${Array.isArray(file?.spec?.filters?.[index]?.default) ? `/${j}` : ""}`;
+      unmatched.push({
+        code: "HM4099",
+        severity: "warning",
+        message: `default ${JSON.stringify(written)} of filter "${filter.id}" matches no row of column "${param.column}", so the page opens with no data`,
+        ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+        help: `write it as the column holds it${
+          held.length > 0
+            ? `, such as ${held
+                .slice(0, 3)
+                .map((k) => JSON.stringify(k))
+                .join(", ")}`
+            : ""
+        }, or remove it`,
+        docs: docsCommand("HM4099"),
+      });
+    });
     if (types.size > 1) mixed.push(filter.id);
     selects.push({
       id: filter.id,

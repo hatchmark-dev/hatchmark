@@ -22,7 +22,13 @@ INSERT INTO orders VALUES
  ('2026-06-29','a',3,16,'paid'),
  ('2026-06-29','A',3,32,'paid'),
  ('2026-06-29',NULL,NULL,64,'paid'),
- ('2026-05-29','1',1,128,'paid')`;
+ ('2026-05-29','1',1,128,'paid');
+CREATE TYPE spelling AS ENUM ('1', '01', ' 1', '1 ', 'a', 'A');
+ALTER TABLE orders ADD COLUMN e spelling;
+UPDATE orders SET e = txt;
+ALTER TABLE orders ADD COLUMN wide DECIMAL(38,18);
+UPDATE orders SET wide = CASE n WHEN 1 THEN 1.000000000000000001 WHEN 2 THEN 1.000000000000000002 WHEN 3 THEN 2.5 END;
+UPDATE orders SET wide = 1 WHERE txt = '1 '`;
   const WITHOUT_LETTERS = "UPDATE orders SET txt = NULL WHERE txt IN ('a', 'A')";
 
   const dashboard = (column: string, value: number, multiple: boolean) => ({
@@ -116,15 +122,15 @@ INSERT INTO orders VALUES
     const oracle = await Oracle.open();
     try {
       await oracle.run(ROWS);
-      for (const column of ["txt", "n"]) {
+      for (const column of ["txt", "e", "n"]) {
+        const text = column !== "n";
         const data = await page(column, true);
         expect(kpi(data, [])).toBe(
-          await sum(oracle, column === "txt" ? "txt = '1'" : "n = 1", 30, false),
+          await sum(oracle, text ? `${column} = '1'` : "n = 1", 30, false),
         );
-        const picks =
-          column === "txt"
-            ? [["01"], [" 1"], ["1 "], ["a"], ["A"], ["1", "01"], []]
-            : [["1"], ["2"], ["1", "2"], []];
+        const picks = text
+          ? [["01"], [" 1"], ["1 "], ["a"], ["A"], ["1", "01"], []]
+          : [["1"], ["2"], ["1", "2"], []];
         for (const chosen of picks) {
           for (const [days, paid] of [
             [30, false],
@@ -139,11 +145,54 @@ INSERT INTO orders VALUES
             const where =
               chosen.length === 0
                 ? "true"
-                : `${column} IN (${chosen.map((x) => (column === "txt" ? quoted(x) : x)).join(", ")})`;
+                : `${column} IN (${chosen.map((x) => (text ? quoted(x) : x)).join(", ")})`;
             expect(kpi(data, args), JSON.stringify(args)).toBe(
               await sum(oracle, where, days, paid),
             );
           }
+        }
+      }
+    } finally {
+      oracle.close();
+    }
+  });
+
+  it("keeps each exact DECIMAL value its own choice across periods, segments and sets", async () => {
+    const oracle = await Oracle.open();
+    try {
+      await oracle.run(ROWS);
+      const data = await page("wide", true);
+      const held = await oracle.rows(
+        "SELECT DISTINCT CAST(wide AS VARCHAR) AS v FROM orders WHERE wide IS NOT NULL ORDER BY wide",
+      );
+      const exact = held.map((row) => String(row.v).replace(/\.?0+$/, ""));
+      expect(exact).toEqual(["1", "1.000000000000000001", "1.000000000000000002", "2.5"]);
+      expect(data.segments?.selects?.[0]?.options.map((o) => o.key)).toEqual([
+        "1",
+        "1.000000000000000001",
+        "1.000000000000000002",
+        "2.5",
+      ]);
+      expect(kpi(data, [["pick", "1"]])).toBe(await sum(oracle, "wide = 1", 30, false));
+      for (const chosen of [
+        ["1.000000000000000001"],
+        ["1.000000000000000002"],
+        ["1", "1.000000000000000001"],
+        ["1.000000000000000001", "1.000000000000000002", "2.5"],
+        [],
+      ]) {
+        for (const [days, paid] of [
+          [30, false],
+          [7, true],
+        ] as const) {
+          const args: [string, string][] = [
+            ["period", days === 7 ? "last_7_days" : "last_30_days"],
+            ["seg", paid ? "paid" : ""],
+          ];
+          if (chosen.length === 0) args.push(["pick", ""]);
+          for (const x of chosen) args.push(["pick", x]);
+          const where = chosen.length === 0 ? "true" : `wide IN (${chosen.join(", ")})`;
+          expect(kpi(data, args), JSON.stringify(args)).toBe(await sum(oracle, where, days, paid));
         }
       }
     } finally {
@@ -193,6 +242,8 @@ describe("a select default written as a number that reads as other text", {
     ["default: 1e21", "/filters/0/default"],
     ["multiple: true, default: [1000, 1e3]", "/filters/0/default/1"],
     ["options: ['1.0', '1'], default: 1.0", "/filters/0/default"],
+    ["options: [1.0, 1e3]", "/filters/0/options/0"],
+    ["multiple: true, options: ['1e3', 1e3]", "/filters/0/options/1"],
   ] as const) {
     it(`stops check and build for ${filter}`, async () => {
       const { root } = await writeProject({

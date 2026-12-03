@@ -46,6 +46,7 @@ import {
   keyComparison,
   resolveGrain,
   sameColumn,
+  typeKind,
 } from "./common.js";
 import {
   isFileSource,
@@ -94,7 +95,7 @@ import {
   type TableMetric,
 } from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
-import { misreadDefault } from "./select-default.js";
+import { exactNumberType, misreadNumber } from "./select-default.js";
 import {
   currencyUnit,
   exprCurrency,
@@ -2548,8 +2549,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (filter.type !== "select") return;
     const typeIn = (source: string) =>
       project.columnTypes.get(source)?.find((c) => sameColumn(c.name, filter.column))?.type;
-    if (!read.some((source) => typeIn(source) === "VARCHAR")) return;
-    const misread = misreadDefault(file, i, filter);
+    const text = read.some((source) => typeKind(typeIn(source) ?? "") === "text");
+    if (!text && !read.some((source) => exactNumberType(typeIn(source)))) return;
+    const misread = misreadNumber(file, i, filter, text ? "text" : "exact");
     if (misread !== undefined) out.push(misread);
   });
 

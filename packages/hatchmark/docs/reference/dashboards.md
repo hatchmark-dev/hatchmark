@@ -250,7 +250,13 @@ Keeps the rows whose `column` equals the chosen value, in every block whose sour
   keyboard and screen readers.
 - Without `options`, the choices are "All" and every value of the column across those sources:
   numbers ascending, text in the project locale's order. Rows with a null or empty value show under
-  "All" only.
+  "All" only. A DECIMAL value that a number can't hold exactly, such as 1.000000000000000001, is
+  its own choice, written with every digit of the column's scale. Build warns about a `default`
+  that no row holds (HM4099).
+- On a text column (VARCHAR, ENUM, UUID), a `default` or an option is compared as text. Quote a
+  number that YAML reads other than written, such as `"1.0"` or `"1e3"`, and on an integer or
+  DECIMAL column one with more digits than a number keeps, such as `"1.000000000000000001"`;
+  unquoted, build stops (HM4098).
 - With `options`, the choices are exactly those values, in that order, with no "All": every view is
   filtered to one of them. Use it when adding the values together means nothing, such as a scenario
   column (Budget, Forecast, Actual), a currency, or overlapping groups. Write each option as the
@@ -396,7 +402,8 @@ values in those blocks (`limit`), drop a header filter, or move blocks to anothe
 | HM4028 | A select option that no row of the column holds.                                       |
 | HM4029 | A `period` or period filter on a page on which no block reads data.                    |
 | HM4041 | A metric can't be added up over a custom range.                                        |
-| HM4098 | A number default on a text column that YAML reads other than written.                  |
+| HM4098 | A number default or option that YAML reads other than written.                         |
+| HM4099 | A select default that no row of the column holds.                                      |
 | HM5002 | The page is over 3 MB.                                                                 |
 
 `hatchmark explain <code>` explains a check and how to fix it.

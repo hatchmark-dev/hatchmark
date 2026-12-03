@@ -16,7 +16,7 @@ import {
   INTEGER,
   VARCHAR,
 } from "@duckdb/node-api";
-import { decimalNumber, numberUnscaled } from "../compiler/decimal.js";
+import { decimalNumber, decimalText, numberUnscaled } from "../compiler/decimal.js";
 import {
   type BuiltQuery,
   type BuiltSql,
@@ -1306,7 +1306,12 @@ function toValue(value: DuckDBValue): unknown {
     return Number.isSafeInteger(n) ? n : value.toString();
   }
   if (value instanceof DuckDBDateValue) return value.toString();
-  if (value instanceof DuckDBDecimalValue) return value.toDouble();
+  if (value instanceof DuckDBDecimalValue) {
+    const number = decimalNumber(value.value, value.scale);
+    return numberUnscaled(number, value.scale) === value.value
+      ? number
+      : decimalText(value.value, value.scale);
+  }
   return String(value);
 }
 

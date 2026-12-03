@@ -12,6 +12,15 @@ export function sameColumn(a: string, b: string): boolean {
   return foldColumn(a) === foldColumn(b);
 }
 
+/** The kind of a DuckDB type a value compares by: text, boolean, time or number. */
+export function typeKind(type: string): string {
+  const upper = type.toUpperCase();
+  if (/^(VARCHAR|TEXT|STRING|CHAR|BPCHAR|UUID|ENUM)/.test(upper)) return "text";
+  if (upper === "BOOLEAN" || upper === "BOOL") return "boolean";
+  if (upper.startsWith("DATE") || upper.startsWith("TIME")) return "time";
+  return "number";
+}
+
 /** Whether known columns include a column (see sameColumn); undefined when they are unknown. */
 export function hasColumn(
   columns: readonly string[] | undefined,
