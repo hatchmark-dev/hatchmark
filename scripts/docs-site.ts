@@ -179,6 +179,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Chart PostHog events: a HogQL query that aggregates them, a personal API key with Query Read, metrics on the result, and the limits of PostHog's query API.",
   },
+  "guides/dlt.md": {
+    sidebarTitle: "Other tools with dlt",
+    description:
+      "Load data from SaaS tools such as Stripe, HubSpot or GitHub into a DuckDB file or Parquet files with dlt, read it as a source, and refresh it before every build.",
+  },
   "guides/connect-your-data.md": {
     description:
       "Add a source to hatchmark.yaml, look at its columns, and check that metrics read it, from a CSV file or a database.",
