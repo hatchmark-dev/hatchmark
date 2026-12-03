@@ -1459,17 +1459,17 @@ export function unusedPeriods(file: SpecFile<"dashboard">): Diagnostic[] {
 
 /**
  * The filters of a dashboard that its page applies: a period filter only when a block reads data,
- * and a select only when a block reads its column.
+ * and a select only when a query of the plan binds it.
  */
 export function appliedFilters(
   filters: readonly DashboardFilter[],
-  plan: Pick<QueryPlan, "queries" | "horizons" | "params">,
+  plan: Pick<QueryPlan, "queries" | "horizons">,
 ): DashboardFilter[] {
   return filters.filter((filter) => {
     if (filter.type === "period") return !readsNoData(plan);
     if (filter.type !== "select") return true;
-    return plan.params.some(
-      (p) => p.kind === "select" && p.id === filter.id && p.sources.length > 0 && !p.crossfilter,
+    return plan.queries.some((q) =>
+      q.params.some((p) => p.kind === "select" && p.id === filter.id),
     );
   });
 }

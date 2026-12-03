@@ -292,45 +292,86 @@ describe("asking about a page that reads no data", { timeout: 30_000 }, () => {
     }
   });
 
-  it("leaves its period filter and a select it can't apply out of the links from other pages", async () => {
-    const period = [
-      "  - type: period",
-      "    id: window",
-      "    options: [last_30_days, last_12_months]",
-      "    default: last_12_months",
-    ];
-    const { root } = await build(
-      [],
-      [],
-      [
-        "filters:",
-        ...period,
-        "  - type: select",
-        "    id: region",
-        "    column: region",
-        ...noteDashboard,
-      ],
-    );
-    const sales = path.join(root, "dashboards/sales.yaml");
-    const salesYaml = await readFile(sales, "utf8");
-    expect(salesYaml).toContain("filters:\n  - type: select\n");
-    await writeFile(sales, salesYaml.replace("filters:\n", `filters:\n${period.join("\n")}\n`));
-    const links = (html: string) =>
-      JSON.parse(html.match(/data-hm-pages[^>]*>(.*?)<\/script>/)?.[1] ?? "null");
-    const expected = { monthly: [], sales: ["window", "region"] };
+  it.each([
+    ["only a text block", [], []],
+    ["a text block and a KPI it leaves out", ["  - type: kpi", "    metric: revenue_30d"], []],
+    [
+      "a KPI it leaves out and one on a source without the select's column",
+      ["  - type: kpi", "    metric: visits", "  - type: kpi", "    metric: revenue_30d"],
+      ["window"],
+    ],
+  ])(
+    "links to a page with %s carry only the filters it applies",
+    async (_case, blocks, monthly) => {
+      const period = [
+        "  - type: period",
+        "    id: window",
+        "    options: [last_30_days, last_12_months]",
+        "    default: last_12_months",
+      ];
+      const { root } = await build(
+        [],
+        [],
+        [
+          "filters:",
+          ...period,
+          "  - type: select",
+          "    id: region",
+          "    column: region",
+          ...noteDashboard,
+          ...blocks,
+        ],
+      );
+      const config = path.join(root, "hatchmark.yaml");
+      const configYaml = await readFile(config, "utf8");
+      expect(configYaml).toMatch(/^sources:\n/m);
+      await writeFile(
+        config,
+        configYaml.replace(
+          /^sources:\n/m,
+          "sources:\n  visits:\n    type: csv\n    path: data/visits.csv\n",
+        ),
+      );
+      await writeFile(
+        path.join(root, "data/visits.csv"),
+        "visited_on,page\n2026-01-05,home\n2026-01-06,pricing\n",
+      );
+      await writeFile(
+        path.join(root, "metrics/visits.yaml"),
+        [
+          "label: Visits",
+          "type: aggregate",
+          "table: visits",
+          "aggregate: count",
+          "time: visited_on",
+          "format: { type: number }",
+          "better: up",
+          "",
+        ].join("\n"),
+      );
+      const sales = path.join(root, "dashboards/sales.yaml");
+      const salesYaml = await readFile(sales, "utf8");
+      expect(salesYaml).toContain("filters:\n  - type: select\n");
+      await writeFile(sales, salesYaml.replace("filters:\n", `filters:\n${period.join("\n")}\n`));
+      const links = (html: string) =>
+        JSON.parse(html.match(/data-hm-pages[^>]*>(.*?)<\/script>/)?.[1] ?? "null");
+      const expected = { monthly, sales: ["window", "region"] };
 
-    const out = path.join(root, "out");
-    expect((await cli(["build", "--json", "--out", out], root)).code).toBe(0);
-    expect(links(await readFile(path.join(out, "sales", "index.html"), "utf8"))).toEqual(expected);
+      const out = path.join(root, "out");
+      expect((await cli(["build", "--json", "--out", out], root)).code).toBe(0);
+      expect(links(await readFile(path.join(out, "sales", "index.html"), "utf8"))).toEqual(
+        expected,
+      );
 
-    const started = await startDevServer({ root, port: 0, host: "127.0.0.1", log: () => {} });
-    if ("report" in started) throw new Error(JSON.stringify(started.report));
-    try {
-      await started.server.idle();
-      const html = await (await fetch(new URL("/sales/", started.server.url))).text();
-      expect(links(html)).toEqual(expected);
-    } finally {
-      await started.server.close();
-    }
-  });
+      const started = await startDevServer({ root, port: 0, host: "127.0.0.1", log: () => {} });
+      if ("report" in started) throw new Error(JSON.stringify(started.report));
+      try {
+        await started.server.idle();
+        const html = await (await fetch(new URL("/sales/", started.server.url))).text();
+        expect(links(html)).toEqual(expected);
+      } finally {
+        await started.server.close();
+      }
+    },
+  );
 });
