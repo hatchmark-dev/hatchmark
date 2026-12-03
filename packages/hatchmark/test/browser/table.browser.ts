@@ -64,6 +64,8 @@ beforeAll(async () => {
   const pages: Record<string, DashboardData> = {
     top: variant("table-top-other"),
     subtotals: variant("table-subtotals-other"),
+    countries: variant("table-countries"),
+    regions: variant("table-subtotals"),
     two: variant("table-two-columns"),
     tall: variant("table-tall"),
     tallScroll: variant("table-tall-scroll"),
@@ -1063,4 +1065,42 @@ describe("columns that read another window", () => {
     );
     await page.close();
   });
+});
+
+describe("accessible names", () => {
+  const named = (snapshot: string) => /^- \w+ "[^"]+"/.test(snapshot);
+  for (const width of [390, 1280]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      const each = async (check: (page: Page, name: string) => Promise<void>) => {
+        for (const name of ["top", "countries", "regions", "subtotals"]) {
+          const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme });
+          await page.goto(urls[name] ?? "");
+          await page.locator(".hm-csv").waitFor();
+          await check(page, name);
+          await page.close();
+        }
+      };
+
+      it(`starts the CSV button's name with its visible label at ${width} px, ${colorScheme}`, () =>
+        each(async (page, name) => {
+          const csv = page.locator(".hm-csv");
+          const visible = (await csv.textContent())?.trim();
+          expect(visible).toBe("Download CSV");
+          expect(await csv.ariaSnapshot(), name).toMatch(new RegExp(`^- button "${visible}\\b`));
+        }));
+
+      it(`gives every column header a name at ${width} px, ${colorScheme}`, () =>
+        each(async (page, name) => {
+          for (const th of await page.locator(".hm-table thead th").all()) {
+            const snapshot = await th.ariaSnapshot();
+            expect(named(snapshot), `${name}: ${snapshot}`).toBe(true);
+          }
+          const outer = page.locator(".hm-table thead th.hm-outer");
+          for (const th of await outer.all()) {
+            const hidden = width === 390 ? ".hm-sort" : ".hm-ohead";
+            expect(await th.locator(hidden).isHidden(), `${name}: ${hidden}`).toBe(true);
+          }
+        }));
+    }
+  }
 });
