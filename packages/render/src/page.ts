@@ -83,6 +83,7 @@ import {
 import { type NavGroup, pageHref, pageRoot } from "./spec/nav.js";
 import type { FaviconFile, GeographyId } from "./spec-types.js";
 import { esc, scriptJson } from "./svg.js";
+import { unfilteredNote } from "./unfiltered.js";
 import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 
 export { scriptJson };
@@ -529,7 +530,7 @@ function grainCard(
     };
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
-  const head = `<header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${grainControl(
+  const head = `<header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}${unfilteredNote(block)}</div>${grainControl(
     options,
     selected,
     `Grain: ${
@@ -561,25 +562,25 @@ function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): strin
 function barListCard(block: BarListData, ctx: RenderContext): string {
   const { title, subtitle } = barListHeading(block, ctx, humanize);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
+  return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderBarList(block, ctx)}</section>`;
 }
 
 function funnelCard(block: FunnelData, ctx: RenderContext): string {
   const { title, subtitle } = funnelHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-funnel-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderFunnel(block, ctx)}</section>`;
+  return `<section class="hm-card hm-funnel-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderFunnel(block, ctx)}</section>`;
 }
 
 function heatmapCard(block: HeatmapData, ctx: RenderContext): string {
   const { title, subtitle } = heatmapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-heatmap-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderHeatmap(block, ctx)}</section>`;
+  return `<section class="hm-card hm-heatmap-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderHeatmap(block, ctx)}</section>`;
 }
 
 function cohortCard(block: CohortData, ctx: RenderContext): string {
   const { title, subtitle } = cohortHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderCohort(block, ctx)}</section>`;
+  return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderCohort(block, ctx)}</section>`;
 }
 
 function partsWithoutRows(view: MapData): Record<string, string> {
@@ -649,7 +650,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
           : world;
   if (block.values === undefined) {
     const body = mapBody(block, ctx, title, widths, geography(block));
-    return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+    return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${body}</section>`;
   }
   const options = metricViews(block, ctx);
   const selected = options[0]?.key ?? "";
@@ -672,7 +673,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
   const control = grainControl(options, selected, `Metric: ${block.title ?? title}`);
-  return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains data-hm-values="${esc(block.id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains data-hm-values="${esc(block.id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}${unfilteredNote(block)}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function card(
@@ -703,9 +704,9 @@ function card(
         : chartBody(block, ctx, title, rowHeight, slot);
   if (block.type === "table") {
     const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download CSV of ${esc(title)}" hidden>Download CSV</button>`;
-    return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
+    return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</div>${download}</header>${body}</section>`;
   }
-  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${body}</section>`;
 }
 
 /** What a time chart's card needs to draw itself again over a zoom range in the browser. */
@@ -1200,6 +1201,8 @@ export interface PageFeatures {
   nav?: boolean;
   facets?: boolean;
   notes?: boolean;
+  /** A block says which select filters leave it as it is (BlockCommon.unfiltered). */
+  unfiltered?: boolean;
   /** A reader can pick a category in a block to filter the others. */
   picks?: boolean;
 }
@@ -1239,6 +1242,7 @@ export function pageStyles(
     nav = false,
     facets = false,
     notes = false,
+    unfiltered = false,
   }: PageFeatures = {},
   frame?: StyleFrame,
 ): string {
@@ -1384,6 +1388,9 @@ export function pageStyles(
       : []),
     ...(targets ? [targetStyles(theme), goalFitStyles()] : []),
     ...(notes ? [noteStyles(theme)] : []),
+    ...(unfiltered
+      ? [`.hm-kpi .hm-unfiltered{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`]
+      : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
     ...(pages ? [PAGE_STYLES] : []),
@@ -1795,6 +1802,7 @@ export function blockFeatures(data: DashboardData): PageFeatures {
       (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
     ),
     notes: usesNotes(data),
+    unfiltered: data.blocks.some((b) => (b.unfiltered?.length ?? 0) > 0),
   };
 }
 

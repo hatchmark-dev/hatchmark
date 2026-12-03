@@ -3495,6 +3495,39 @@ function selectFilters(
 }
 
 /**
+ * The labels of the select filters a page shows that leave a block as it is, because none of the
+ * block's queries reads the filter's column (BlockCommon.unfiltered). Empty for a block with no
+ * queries.
+ */
+function unboundSelects(
+  filters: DashboardFilter[] | undefined,
+  plan: QueryPlan,
+): (block: BlockPlan) => string[] {
+  const queries = new Map(plan.queries.map((q) => [q.id, q]));
+  const shown = plan.params.flatMap((param) =>
+    param.kind === "select" && param.sources.length > 0 && !param.crossfilter
+      ? [
+          {
+            id: param.id,
+            label:
+              filters?.find((f) => f.type === "select" && f.id === param.id)?.label ??
+              columnLabel(param.column),
+          },
+        ]
+      : [],
+  );
+  return (block) =>
+    block.queryIds.length === 0
+      ? []
+      : shown
+          .filter(
+            ({ id }) =>
+              !block.queryIds.some((q) => queries.get(q)?.params.some((p) => p.id === id)),
+          )
+          .map(({ label }) => label);
+}
+
+/**
  * The values of the categories a block draws, in drawing order (BlockCommon.pick), null where a
  * category holds none or is an Other or subtotal row. Undefined for a block without categories.
  */
@@ -3581,15 +3614,18 @@ export function assembleWith(
   const shown = new Set<string>();
   const changesOnly = new Set<string>();
   const leaves = leafBlocks(spec.blocks);
+  const unbound = file?.report === undefined ? unboundSelects(spec.filters, plan) : () => [];
   for (const blockPlan of plan.blocks) {
     const block = leaves.find((p) => blockId(p.block, p.index) === blockPlan.blockId)?.block;
     if (block === undefined) continue;
+    const unfiltered = block.type === "text" ? [] : unbound(blockPlan);
     const common: Common = {
       id: blockPlan.blockId,
       ...(block.title === undefined ? {} : { title: block.title }),
       ...(blockPlan.title ? { titleValues: assembler.referenceValues(blockPlan.title) } : {}),
       span: block.span ?? (block.type === "kpi" ? 3 : 12),
       ...("height" in block && block.height !== undefined ? { height: block.height } : {}),
+      ...(unfiltered.length > 0 ? { unfiltered } : {}),
     };
     for (const { name, field } of titleReferences(block.title)) {
       if (name !== undefined) (field === "change_pct" ? changesOnly : shown).add(name);

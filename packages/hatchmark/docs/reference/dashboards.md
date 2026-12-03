@@ -234,6 +234,9 @@ the same view, and links between a project's pages carry it to pages with the sa
 ### Select filter
 
 Keeps the rows whose `column` equals the chosen value, in every block whose sources have the column.
+A block whose sources don't have the column stays as it is, and says so under its title: "Not
+filtered by Region", with the filter's label. On a report, the filter's control sits only above the
+blocks it reaches, so blocks carry no such note.
 
 | Field      | Type                             | Default                       | Description                            |
 | ---------- | -------------------------------- | ----------------------------- | -------------------------------------- |
@@ -343,7 +346,8 @@ none.
 
 - Every other block whose sources have the column shows only the rows that hold the picked value,
   as a `select` filter on the column would. Blocks that group by the column keep every category
-  and mark the picked one.
+  and mark the picked one. Blocks whose sources don't have the column stay as they are, with no
+  note.
 - A column that a `select` filter of the dashboard already filters is picked with that filter.
   On a map, a pick keeps every spelling of the region, as a `select` filter does.
 - One category is picked at a time. Picking another replaces it; picking it again, or the clear
