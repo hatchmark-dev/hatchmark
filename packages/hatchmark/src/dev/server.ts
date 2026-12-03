@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
+import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -88,6 +89,10 @@ const DEBOUNCE_MS = 20;
 // Vite's bundled chokidar drops a repeat change event for the same path within 50 ms, so a
 // second save inside that window gets no event.
 const RECHECK_MS = 100;
+// Many editors save by truncating the file and then writing it, so the watcher can report a file
+// that is still empty. Wait for the write before reading it, as Vite does for modules.
+const EMPTY_WAIT_MS = 1000;
+const EMPTY_POLL_MS = 10;
 const INDEX = "/";
 const WATCH_READY_MS = 15_000;
 
@@ -317,7 +322,7 @@ export async function startDevServer(
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
     const started = performance.now();
-    for (const file of changed === "all" ? [] : changed) stamps.set(file, await stamp(file));
+    for (const file of changed === "all" ? [] : changed) stamps.set(file, await written(file));
     const loaded = await loadProject(host);
     const next = loaded.project;
     const spec = next?.config.spec;
@@ -534,11 +539,19 @@ export async function startDevServer(
   };
 
   const stamps = new Map<string, string>();
-  const stamp = (file: string) =>
-    stat(file).then(
-      (s) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`,
-      () => "missing",
-    );
+  const stampOf = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+  const stamp = (file: string) => stat(file).then(stampOf, () => "missing");
+  const written = async (file: string): Promise<string> => {
+    const first = await stat(file).catch(() => undefined);
+    if (first?.size !== 0) return first ? stampOf(first) : "missing";
+    const before = stampOf(first);
+    for (let waited = 0; waited < EMPTY_WAIT_MS; waited += EMPTY_POLL_MS) {
+      await new Promise((resolve) => setTimeout(resolve, EMPTY_POLL_MS));
+      const now = await stamp(file);
+      if (now !== before) return now;
+    }
+    return before;
+  };
   const rechecks = new Set<ReturnType<typeof setTimeout>>();
   const recheck = (changed: ReadonlySet<string>) => {
     const timeout = setTimeout(() => {

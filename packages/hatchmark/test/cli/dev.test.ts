@@ -179,6 +179,22 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     }
   });
 
+  it("waits for a save that empties the file before writing it", async () => {
+    const file = path.join(dir, "dashboards/sales.yaml");
+    const text = (await readFile(file, "utf8")).replace(
+      /title: Revenue by (?:sales )?channel.*\n/,
+      "title: Channel revenue\n",
+    );
+    hmr.clear();
+    await writeFile(file, "");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await writeFile(file, text);
+    const update = await hmr.next("hatchmark:update");
+    expect(update.data?.cards?.[0]?.html).toContain("Channel revenue");
+    await server.idle();
+    expect(custom()).toEqual(["hatchmark:update"]);
+  });
+
   it("pushes the KPIs and cards that show a metric whose label changed", async () => {
     hmr.clear();
     await edit("metrics/orders.yaml", (t) => t.replace("label: Orders\n", "label: Paid orders\n"));
