@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -470,6 +470,75 @@ describe("scratch directories a stopped build left behind", () => {
       expect(left.filter((n) => n.startsWith("executor-"))).toEqual(["executor-fresh"]);
     });
   }
+
+  async function inTemp<T>(body: (temp: string) => Promise<T>): Promise<T> {
+    const systemTmp = process.env.TMPDIR;
+    const temp = await mkdtemp(path.join(tmpdir(), "hatchmark-swept-"));
+    process.env.TMPDIR = temp;
+    try {
+      return await body(temp);
+    } finally {
+      if (systemTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = systemTmp;
+      await rm(temp, { recursive: true, force: true });
+    }
+  }
+
+  it("keeps working when its own folder was removed while it was stopped", async () => {
+    const { project: sources } = await loadAt(root);
+    const config = sources.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    await inTemp(async (temp) => {
+      const owner = await createDuckDbExecutor({ root, config });
+      try {
+        const [folder] = await readdir(temp);
+        const scratch = path.join(temp, folder as string);
+        const old = new Date(Date.now() - 11 * 60_000);
+        await utimes(path.join(scratch, "heartbeat"), old, old);
+        await utimes(scratch, old, old);
+        await (await createDuckDbExecutor({ root, config })).close();
+        expect(existsSync(scratch)).toBe(false);
+        for (const [name, value] of [
+          ["lite_sum", 8],
+          ["duck_sum", 27],
+        ] as const) {
+          const out = await runDashboard(sources, name, owner);
+          expect(out.diagnostics ?? []).toEqual([]);
+          expect(kpi(out.data?.blocks)).toContain(`"value":${value}`);
+        }
+        expect(existsSync(path.join(scratch, "heartbeat"))).toBe(true);
+      } finally {
+        await owner.close();
+      }
+      expect(await readdir(temp)).toEqual([]);
+    });
+  });
+
+  it("starts when a stale one cannot be removed", async () => {
+    const { project: sources } = await loadAt(root);
+    const config = sources.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    await inTemp(async (temp) => {
+      const stuck = path.join(temp, "hatchmark-executor-stuck");
+      await mkdir(path.join(stuck, "sub"), { recursive: true });
+      await writeFile(path.join(stuck, "sub", "f"), "");
+      await writeFile(path.join(stuck, "heartbeat"), "");
+      const old = new Date(Date.now() - 11 * 60_000);
+      await utimes(path.join(stuck, "heartbeat"), old, old);
+      await chmod(path.join(stuck, "sub"), 0o555);
+      try {
+        const executor = await createDuckDbExecutor({ root, config });
+        try {
+          const out = await runDashboard(sources, "lite_sum", executor);
+          expect(kpi(out.data?.blocks)).toContain('"value":8');
+        } finally {
+          await executor.close();
+        }
+      } finally {
+        await chmod(path.join(stuck, "sub"), 0o755).catch(() => undefined);
+      }
+    });
+  });
 });
 
 describe.skipIf(POSTGRES === undefined)("a sql metric on a PostgreSQL source", () => {

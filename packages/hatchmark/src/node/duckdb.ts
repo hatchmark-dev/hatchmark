@@ -1,5 +1,5 @@
 import { constants, rmSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -191,16 +191,31 @@ export async function createDuckDbExecutor(options: {
     : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
   const removeScratch = () => rmSync(scratch, { recursive: true, force: true });
   process.on("exit", removeScratch);
-  const heartbeat = path.join(scratch, HEARTBEAT);
-  await writeFile(heartbeat, "");
+  const spill = path.join(scratch, "spill");
+  const spills = [spill];
+  let closed = false;
+  const beats = new Set<Promise<void>>();
+  const beat = async () => {
+    if (closed) return;
+    const refreshing = (async () => {
+      for (const dir of spills) await mkdir(dir, { recursive: true });
+      await writeFile(path.join(scratch, HEARTBEAT), "");
+    })();
+    beats.add(refreshing);
+    try {
+      await refreshing;
+    } finally {
+      beats.delete(refreshing);
+    }
+  };
+  await beat();
   const beating = setInterval(() => {
-    const now = new Date();
-    utimes(heartbeat, now, now).catch(() => undefined);
+    beat().catch(() => undefined);
   }, HEARTBEAT_MS);
   beating.unref();
   const instance = await DuckDBInstance.create(":memory:", {
     ...CONFINED,
-    temp_directory: path.join(scratch, "spill"),
+    temp_directory: spill,
   });
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
@@ -218,6 +233,7 @@ export async function createDuckDbExecutor(options: {
   };
   let staged = 0;
   const stage = async (file: string) => {
+    await beat();
     const target = path.join(scratch, `copy-${staged++}.parquet`);
     await copyFile(file, target, constants.COPYFILE_FICLONE);
     return target;
@@ -261,7 +277,7 @@ export async function createDuckDbExecutor(options: {
             await stage(copyPath(options.root, state, copy.file)),
           );
         })
-      : loadSource(into, name, source, sourceFile(source), { copies: scratch });
+      : beat().then(() => loadSource(into, name, source, sourceFile(source), { copies: scratch }));
   };
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);
@@ -276,10 +292,13 @@ export async function createDuckDbExecutor(options: {
     const key = names.join("\n");
     const existing = isolated.get(key);
     if (existing) return existing;
+    const spillApart = path.join(scratch, `spill-${isolated.size}`);
+    spills.push(spillApart);
     const opening = (async function openIsolated() {
+      await beat();
       const own = await DuckDBInstance.create(":memory:", {
         ...CONFINED,
-        temp_directory: path.join(scratch, `spill-${isolated.size}`),
+        temp_directory: spillApart,
       });
       let into: DuckDBConnection | undefined;
       try {
@@ -356,6 +375,7 @@ export async function createDuckDbExecutor(options: {
       : { ...typed, tables: typedKeyTables(typed, query, loaded) };
   };
   const planned = async (query: PlannedQuery): Promise<Plan> => {
+    await beat();
     const source = await current(query.source, query.input);
     const loaded: Record<string, LoadedSource> = {};
     for (const [name, input] of Object.entries(query.tables ?? {})) {
@@ -555,12 +575,16 @@ export async function createDuckDbExecutor(options: {
         );
         if (latest !== undefined) return latest;
       }
-      const { text, params, date, naive } = horizonSql(await load(source), column);
+      const loaded = await load(source);
+      await beat();
+      const { text, params, date, naive } = horizonSql(loaded, column);
       const { values, types } = boundParams(params);
       const value = (await connection.runAndReadAll(text, values, types)).getRows()[0]?.[0];
       return { ...(typeof value === "string" ? { latest: value } : {}), date, naive };
     },
     async close() {
+      closed = true;
+      clearInterval(beating);
       for (const opening of targets.values()) {
         await (await opening.catch(() => undefined))?.session.close();
       }
@@ -571,7 +595,7 @@ export async function createDuckDbExecutor(options: {
       }
       connection.closeSync();
       instance.closeSync();
-      clearInterval(beating);
+      await Promise.allSettled(beats);
       process.off("exit", removeScratch);
       await rm(scratch, { recursive: true, force: true });
       await ownStore?.close();
@@ -1484,7 +1508,7 @@ async function removeAbandonedScratch(dir: string, prefix: string): Promise<void
       .catch(() => stat(at))
       .catch(() => undefined);
     if (beat === undefined || Date.now() - beat.mtimeMs <= ABANDONED_MS) continue;
-    await rm(at, { recursive: true, force: true });
+    await rm(at, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
