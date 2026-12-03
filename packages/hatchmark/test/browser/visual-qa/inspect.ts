@@ -105,8 +105,8 @@ function hidden(element: Element): boolean {
   return false;
 }
 
-function metrics(style: CSSStyleDeclaration, text: string) {
-  canvas.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+function metrics(style: CSSStyleDeclaration, text: string, size = style.fontSize) {
+  canvas.font = [style.fontStyle, style.fontWeight, size, style.fontFamily].join(" ");
   canvas.textAlign = "left";
   return canvas.measureText(text);
 }
@@ -136,7 +136,9 @@ function svgItems(): TextItem[] {
       const r = node.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const style = getComputedStyle(node);
-      const m = metrics(style, content);
+      const { a = 1, b = 0, c = 0, d = 1 } = node.getScreenCTM() ?? {};
+      const size = (Number.parseFloat(style.fontSize) * Math.abs(a * d - b * c)) / Math.hypot(a, b);
+      const m = metrics(style, content, `${size}px`);
       const cell = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
       const scale = r.height / cell;
       const box = page(r);
@@ -149,7 +151,7 @@ function svgItems(): TextItem[] {
         box,
         ink: inkOf(box, m, scale),
         visible: null,
-        size: Number.parseFloat(style.fontSize) * scale,
+        size,
         bold: Number(style.fontWeight) >= 700,
         disabled: false,
         scope: scopeOf(text),
