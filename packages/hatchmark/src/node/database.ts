@@ -130,6 +130,8 @@ export interface DatabaseStore {
   verify(name: string, source: DatabaseSource, use: TextUse): Promise<void>;
   /** Stops with HM2043 when the query reads a PostgreSQL "char" column that describe found. */
   checkChars(name: string, source: DatabaseSource, use: TextUse): void;
+  /** The PostgreSQL "char" columns of the source's copy. */
+  chars(name: string, source: DatabaseSource): Promise<readonly string[]>;
   /**
    * A new read-only PostgreSQL session for queries pushed to the database: every query of one
    * session sees one snapshot. Closed by its owner, or with the store.
@@ -1960,6 +1962,10 @@ export function createDatabaseStore(options: {
     },
     checkChars(name, source, use) {
       checkChars(name, source, chars.get(name) ?? [], use);
+    },
+    async chars(name, source) {
+      const copy = await store.copy(name, source);
+      return headers.get(copy.file)?.chars ?? [];
     },
     async verify(name, source, use) {
       const copy = await store.copy(name, source);

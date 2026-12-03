@@ -241,6 +241,12 @@ export async function createDuckDbExecutor(options: {
   };
 
   const scans = new Map<string, Promise<string[] | undefined>>();
+  let opened: Promise<Planner> | undefined;
+  const planner = () => {
+    opened ??= openPlanner();
+    return opened;
+  };
+  let planning: Promise<unknown> = Promise.resolve();
   const planned = async (query: PlannedQuery, context: ExecutionContext): Promise<LoadedSource> => {
     const source = await current(query.source, query.input);
     const loaded: Record<string, LoadedSource> = {};
@@ -256,8 +262,15 @@ export async function createDuckDbExecutor(options: {
     const configured = options.config.sources[query.source];
     if (isDatabaseSource(configured)) {
       let scanned: Promise<string[] | undefined> | undefined;
-      if (use.sql && configured.type === "postgres") {
-        scanned = scans.get(query.id) ?? scannedColumns(connection, read, query, context);
+      if (
+        use.sql &&
+        configured.type === "postgres" &&
+        (await (databases as DatabaseStore).chars(query.source, configured)).length > 0
+      ) {
+        scanned =
+          scans.get(query.id) ??
+          planning.then(() => scannedColumns(planner(), connection, read, query, context));
+        planning = scanned;
         scans.set(query.id, scanned);
       }
       const columns = await scanned;
@@ -417,6 +430,9 @@ export async function createDuckDbExecutor(options: {
       for (const opening of targets.values()) {
         await (await opening.catch(() => undefined))?.session.close();
       }
+      const plan = await opened?.catch(() => undefined);
+      plan?.connection.closeSync();
+      plan?.instance.closeSync();
       connection.closeSync();
       instance.closeSync();
       await ownStore?.close();
@@ -1290,36 +1306,61 @@ const TABLELESS_SCANS = new Set([
   "EXPRESSION_SCAN",
 ]);
 
+interface Planner {
+  instance: DuckDBInstance;
+  connection: DuckDBConnection;
+}
+
 /**
- * The columns of the source's relation that DuckDB scans for the query, read from its physical
- * plan over empty tables of the same columns in a DuckDB instance of its own, where unused_columns
- * is the only optimizer: statistics propagation and filter pushdown can drop a column whose values
- * decide the result from a scan's projections. DuckDB's plan JSON splits a projected name at a
- * newline, so a projection must name a column exactly and no column name may hold a newline.
- * Undefined when the plan cannot be read.
+ * A DuckDB instance that only plans: one thread, a small memory limit, no external access, and
+ * unused_columns as its only optimizer, because statistics propagation and filter pushdown can
+ * drop a column whose values decide the result from a scan's projections.
+ */
+async function openPlanner(): Promise<Planner> {
+  const instance = await DuckDBInstance.create(":memory:", {
+    enable_external_access: "false",
+    autoinstall_known_extensions: "false",
+    autoload_known_extensions: "false",
+    threads: "1",
+    memory_limit: "128MB",
+  });
+  let connection: DuckDBConnection | undefined;
+  try {
+    connection = await instance.connect();
+    const optimizers = (
+      await connection.runAndReadAll(
+        "SELECT name FROM duckdb_optimizers() WHERE name <> 'unused_columns'",
+      )
+    ).getRows();
+    await connection.run(
+      `SET disabled_optimizers = ${sqlText(optimizers.map((row) => String(row[0])).join(","))}`,
+    );
+    await connection.run("SET lock_configuration = true");
+    return { instance, connection };
+  } catch (error) {
+    connection?.closeSync();
+    instance.closeSync();
+    throw error;
+  }
+}
+
+/**
+ * The columns of the source's relation that DuckDB scans for the query, read from the planner's
+ * physical plan over empty tables of the same columns. DuckDB's plan JSON splits a projected name
+ * at a newline, so a projection must name a column exactly and no column name may hold a newline.
+ * Undefined when the planner does not open or the plan cannot be read.
  */
 async function scannedColumns(
+  planner: Promise<Planner>,
   connection: DuckDBConnection,
   source: SqlSource,
   query: PlannedQuery,
   context: ExecutionContext,
 ): Promise<string[] | undefined> {
-  const instance = await DuckDBInstance.create(":memory:", {
-    enable_external_access: "false",
-    autoinstall_known_extensions: "false",
-    autoload_known_extensions: "false",
-  });
-  const explainer = await instance.connect();
+  let explainer: DuckDBConnection | undefined;
+  let made = 0;
   try {
-    const optimizers = (
-      await explainer.runAndReadAll(
-        "SELECT name FROM duckdb_optimizers() WHERE name <> 'unused_columns'",
-      )
-    ).getRows();
-    await explainer.run(
-      `SET disabled_optimizers = ${sqlText(optimizers.map((row) => String(row[0])).join(","))}`,
-    );
-    await explainer.run("SET lock_configuration = true");
+    explainer = (await planner).connection;
     const tables = Object.entries(source.tables ?? {});
     const relations = [source.relation, ...tables.map(([, t]) => t.relation)];
     const names: string[][] = [];
@@ -1329,7 +1370,8 @@ async function scannedColumns(
       ).getRows();
       names.push(described.map((row) => String(row[0])));
       const columns = described.map((row) => `${quote(String(row[0]))} ${String(row[1])}`);
-      await explainer.run(`CREATE TABLE __hm_scan_${i} (${columns.join(", ")})`);
+      await explainer.run(`CREATE OR REPLACE TABLE __hm_scan_${i} (${columns.join(", ")})`);
+      made = i + 1;
     }
     const own = names[0] ?? [];
     if (own.some((n) => n.includes("\n"))) return undefined;
@@ -1392,8 +1434,9 @@ async function scannedColumns(
   } catch {
     return undefined;
   } finally {
-    explainer.closeSync();
-    instance.closeSync();
+    for (let i = 0; i < made; i++) {
+      await explainer?.run(`DROP TABLE __hm_scan_${i}`).catch(() => undefined);
+    }
   }
 }
 

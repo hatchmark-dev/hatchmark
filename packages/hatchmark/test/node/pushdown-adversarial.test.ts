@@ -1162,6 +1162,99 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
+  const plannerCreates = () => {
+    const create = DuckDBInstance.create.bind(DuckDBInstance);
+    const calls: string[] = [];
+    let refuse = false;
+    const spy = vi
+      .spyOn(DuckDBInstance, "create")
+      .mockImplementation(async (file?: string, options?: Record<string, string>) => {
+        if (
+          options?.enable_external_access === "false" &&
+          options.autoload_known_extensions === "false"
+        ) {
+          calls.push(String(file));
+          if (refuse) throw new Error("planner refused");
+        }
+        return create(file, options);
+      });
+    return {
+      calls,
+      refuse: () => {
+        refuse = true;
+      },
+      restore: () => spy.mockRestore(),
+    };
+  };
+  const sqlMetrics = (table: string, sqls: string[]): Spec => ({
+    table,
+    metrics: Object.fromEntries(
+      sqls.map((sql, i) => [
+        "raw" + i,
+        {
+          label: "M",
+          format: { type: "number" },
+          better: "up",
+          type: "sql",
+          table: "sales",
+          sql,
+          time: "at",
+          additive: true,
+        },
+      ]),
+    ),
+    dashboards: {
+      d: {
+        title: "D",
+        period: ALL,
+        blocks: sqls.map((_, i) => ({ type: "kpi", id: "raw" + i, metric: "raw" + i })),
+      },
+    },
+  });
+
+  it("A28 review planner: a planner that does not open leaves the conservative check", async () => {
+    const t = await sqlChar();
+    const planner = plannerCreates();
+    planner.refuse();
+    try {
+      for (const sql of ["count(DISTINCT k)", "sum(amount)"]) {
+        for (const read of ["window", "aggregate"]) {
+          expect(
+            errors(await dashboard(await project(sqlSpec(t, sql), read), "d", url)),
+            read + " " + sql,
+          ).toEqual([charError("k")]);
+        }
+      }
+      expect(planner.calls.length).toBeGreaterThan(0);
+    } finally {
+      planner.restore();
+    }
+  });
+
+  it('A29 review planner: no planner opens without a "char" column, and one serves every query', async () => {
+    const plain = await make(
+      "hm_sqlplain",
+      base("text", "text"),
+      rows("'k' || (i % 3)", "'c' || (i % 7)"),
+    );
+    const sqls = Array.from({ length: 12 }, (_, i) => "sum(qty) + " + i);
+    const planner = plannerCreates();
+    try {
+      const root = await project(sqlMetrics(plain, sqls), "window");
+      const checked = await cliRun(root, ["check", "--sql"], url);
+      expect(checked.code, checked.out).toBe(0);
+      expect(errors(await dashboard(root, "d", url))).toEqual([]);
+      expect(planner.calls).toEqual([]);
+      const t = await sqlChar();
+      expect(
+        errors(await dashboard(await project(sqlMetrics(t, sqls), "window"), "d", url)),
+      ).toEqual([]);
+      expect(planner.calls).toHaveLength(1);
+    } finally {
+      planner.restore();
+    }
+  });
+
   it("A12 a write that commits between pushed statements of one build is not seen", async () => {
     const t = await make("hm_snap", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
     const spec = textCase(t);
