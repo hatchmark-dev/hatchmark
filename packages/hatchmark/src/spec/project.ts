@@ -302,8 +302,8 @@ export interface ProjectHost {
   /**
    * Optional: the column names and types of a source as the host's query engine reads it, with the
    * source's reader options; undefined when it cannot tell. Read only for sources whose columns an
-   * in_table or not_in_table filter compares, that have a column a block groups by, or that a
-   * dashboard with a by or split block reads.
+   * in_table or not_in_table filter compares, that have a column a block groups by, or whose
+   * header seems to lack a by or split column of a dashboard that reads them.
    */
   columnTypes?(
     file: string,
@@ -735,13 +735,19 @@ function typedSources(project: Project): Set<string> {
   );
   for (const column of categories) for (const source of having(column)) out.add(source);
   for (const d of project.dashboards.values()) {
-    const grouped = leafBlocks(d.spec?.blocks ?? []).some(
-      ({ block }) =>
-        ("by" in block && block.by !== undefined) ||
-        ("split" in block && block.split !== undefined),
-    );
-    if (grouped)
-      for (const source of dashboardDependencies(project, d.name).sources) out.add(source);
+    const axes = leafBlocks(d.spec?.blocks ?? []).flatMap(({ block }) => [
+      ...("by" in block && block.by !== undefined
+        ? Array.isArray(block.by)
+          ? block.by
+          : [block.by]
+        : []),
+      ...("split" in block && block.split !== undefined ? [block.split] : []),
+    ]);
+    if (axes.length === 0) continue;
+    for (const source of dashboardDependencies(project, d.name).sources) {
+      const columns = project.columns.get(source);
+      if (axes.some((column) => hasColumn(columns, column) === false)) out.add(source);
+    }
   }
   for (const d of project.dashboards.values()) {
     for (const filter of d.spec?.filters ?? []) {
