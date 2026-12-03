@@ -97,9 +97,9 @@ function visibleChart(page: Page) {
   });
 }
 
-function drawReference(page: Page, density: Density, colors: number[], shift: number) {
+function drawReference(page: Page, density: Density, colors: number[], shift: number, every = 0) {
   return page.evaluate(
-    ({ density, colors, shift }) => {
+    ({ density, colors, shift, every }) => {
       const layers = [...document.querySelectorAll<HTMLElement>(".hm-layers")].find(
         (l) => l.offsetWidth > 0,
       ) as HTMLElement;
@@ -115,6 +115,7 @@ function drawReference(page: Page, density: Density, colors: number[], shift: nu
         .map((p, k) => [...p.split(" ").map(Number), k] as number[])
         .sort((a, b) => (a[3] ?? 0) - (b[3] ?? 0));
       for (const [cx = 0, cy = 0, r = 0, , k = 0] of pts) {
+        if (every > 0 && k % every === 0) continue;
         const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         const slot = colors[k] ?? 1;
         const edged = density.edge === "card" || (density.edge === "large" && r >= 6);
@@ -134,7 +135,7 @@ function drawReference(page: Page, density: Density, colors: number[], shift: nu
       }
       back.append(group);
     },
-    { density, colors, shift },
+    { density, colors, shift, every },
   );
 }
 
@@ -225,15 +226,20 @@ describe(`canvas marks paint what SVG circles styled by the density rule paint (
           const reference = await page.screenshot({ clip: chart.clip });
           await drawReference(page, density, chart.colors, 1.5);
           const shifted = await page.screenshot({ clip: chart.clip });
+          await drawReference(page, density, chart.colors, 0, 100);
+          const thinned = await page.screenshot({ clip: chart.clip });
           const off = await differing(page, canvas, reference);
           const control = await differing(page, shifted, reference);
-          const measured = `coverage ${density.coverage.toFixed(3)}, ${JSON.stringify({ off, control })}`;
+          const missing = await differing(page, thinned, reference);
+          const strong = (d: { spread: number[] }) => (d.spread[1] ?? 0) + (d.spread[2] ?? 0);
+          const measured = `coverage ${density.coverage.toFixed(3)}, ${JSON.stringify({ off, control, missing })}`;
           expect(off.share, measured).toBeLessThanOrEqual(0.01);
           expect(off.spread[2], measured).toBeLessThanOrEqual(
             ((off.size[0] ?? 0) * (off.size[1] ?? 0)) / 10_000,
           );
-          expect(control.share, measured).toBeGreaterThan(0.015);
           expect(control.spread[2], measured).toBeGreaterThan(1000);
+          expect(strong(missing), measured).toBeGreaterThan(100);
+          expect(strong(off), measured).toBeLessThanOrEqual(strong(missing) / 10);
           await page.context().close();
         });
       }
