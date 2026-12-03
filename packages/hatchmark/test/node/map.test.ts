@@ -940,6 +940,70 @@ describe("map that switches values over metrics on different sources", () => {
   );
 });
 
+describe("map over a custom range past one source's last date", () => {
+  afterAll(removeProjects);
+
+  it("shows no value past that source's horizon and keeps the other source's numbers", async () => {
+    const { root } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Horizons",
+        sources: {
+          events: { type: "csv", path: "events.csv" },
+          shipments: { type: "csv", path: "shipments.csv" },
+        },
+      },
+      "events.csv": ["booked,state,amount", "2026-06-04,CA,2", "2026-06-08,TX,7"].join("\n"),
+      "shipments.csv": ["shipped,state,amount", "2026-06-10,TX,3", "2026-06-19,CA,4"].join("\n"),
+      "metrics/booked.yaml": metric({
+        type: "aggregate",
+        table: "events",
+        time: "booked",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "metrics/shipped.yaml": metric({
+        type: "aggregate",
+        table: "shipments",
+        time: "shipped",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "dashboards/m.yaml": {
+        title: "Horizons",
+        period: { asOf: "latest_data", range: "month_to_date", compare: "none" },
+        filters: [
+          {
+            type: "period",
+            id: "period",
+            options: [{ to_date: "month" }, { last: 7, unit: "day" }],
+            default: { to_date: "month" },
+          },
+        ],
+        blocks: [
+          { type: "map", id: "booked", geo: "us-states", region: "state", value: "booked" },
+          { type: "map", id: "shipped", geo: "us-states", region: "state", value: "shipped" },
+        ],
+      },
+    });
+    expect((await buildProject(root)).code).toBe(0);
+    const page = await readFile(path.join(root, "dist", "m", "index.html"), "utf8");
+    const payload = JSON.parse(
+      /<script type="application\/json" data-hm-periods>(.*?)<\/script>/s.exec(page)?.[1] ?? "{}",
+    ) as PeriodData;
+    const custom = payload.custom as NonNullable<PeriodData["custom"]>;
+    const range = (start: string, end: string) =>
+      (customRangeDashboard(custom, payload.filter, { start, end }).blocks ?? []) as MapData[];
+    const [booked, shipped] = range("2026-06-12", "2026-06-20");
+    expect(booked).toMatchObject({ regions: [], total: null, empty: "no_data" });
+    expect(shipped?.total).toBe(4);
+    expect(shipped?.regions.map((r) => [r.id, r.value])).toEqual([["CA", 4]]);
+    const [gap] = range("2026-06-05", "2026-06-07");
+    expect(gap?.total).toBe(0);
+    expect(gap?.empty).toBeUndefined();
+  });
+});
+
 describe("map that switches values over metrics on one source and date", () => {
   afterAll(removeProjects);
 
