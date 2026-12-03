@@ -183,40 +183,18 @@ export async function createDuckDbExecutor(options: {
     options.state ??
     (databases?.root === options.root ? databases.state : undefined) ??
     path.join(options.root, ".hatchmark");
-  await removeAbandonedScratch(path.join(databases?.state ?? state, "tmp"), "executor-");
-  await removeAbandonedScratch(tmpdir(), "hatchmark-executor-");
-  const stateTmp = path.join(state, "tmp");
-  const scratch = Object.values(options.config.sources).some(
-    (s) => isDatabaseSource(s) || isRemoteSource(s),
-  )
-    ? await mkdir(stateTmp, { recursive: true })
-        .then(() => mkdtemp(path.join(stateTmp, "executor-")))
-        .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
-    : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
-  const removeScratch = () => rmSync(scratch, { recursive: true, force: true });
-  process.on("exit", removeScratch);
+  const spills: string[] = [];
+  const own = await openScratch({
+    config: options.config,
+    state,
+    sweep: databases?.state ?? state,
+    dirs: spills,
+  });
+  const scratch = own.dir;
+  const beat = own.beat;
   const spill = path.join(scratch, "spill");
-  const spills = [spill];
-  let closed = false;
-  const beats = new Set<Promise<void>>();
-  const beat = async () => {
-    if (closed) return;
-    const refreshing = (async () => {
-      for (const dir of spills) await mkdir(dir, { recursive: true });
-      await writeFile(path.join(scratch, HEARTBEAT), "");
-    })();
-    beats.add(refreshing);
-    try {
-      await refreshing;
-    } finally {
-      beats.delete(refreshing);
-    }
-  };
+  spills.push(spill);
   await beat();
-  const beating = setInterval(() => {
-    beat().catch(() => undefined);
-  }, HEARTBEAT_MS);
-  beating.unref();
   const instance = await DuckDBInstance.create(":memory:", {
     ...CONFINED,
     temp_directory: spill,
@@ -236,24 +214,7 @@ export async function createDuckDbExecutor(options: {
   };
   for (const source of Object.values(options.config.sources)) {
     if (!isFileSource(source) || isRemoteSource(source)) continue;
-    const file = sourceFile(source);
-    const pattern = globPattern(source, file);
-    const matched = GLOB_CHARACTERS.test(source.path)
-      ? (await connection.runAndReadAll("SELECT file FROM glob($hm_path)", { hm_path: pattern }))
-          .getRows()
-          .map((row) => String(row[0]))
-      : [];
-    const exists = await stat(file).then(
-      () => true,
-      () => false,
-    );
-    access.paths.push(
-      file,
-      ...(exists ? [literalGlob(file)] : []),
-      ...(matched.length > 0 ? [pattern] : []),
-      ...matched,
-      ...matched.map(literalGlob),
-    );
+    access.paths.push(...(await sourcePaths(connection, source, sourceFile(source))));
   }
   let staged = 0;
   const stage = async (file: string) => {
@@ -607,8 +568,7 @@ export async function createDuckDbExecutor(options: {
       return { ...(typeof value === "string" ? { latest: value } : {}), date, naive };
     },
     async close() {
-      closed = true;
-      clearInterval(beating);
+      own.stop();
       for (const opening of targets.values()) {
         await (await opening.catch(() => undefined))?.session.close();
       }
@@ -619,9 +579,7 @@ export async function createDuckDbExecutor(options: {
       }
       connection.closeSync();
       instance.closeSync();
-      await Promise.allSettled(beats);
-      process.off("exit", removeScratch);
-      await rm(scratch, { recursive: true, force: true });
+      await own.remove();
       await ownStore?.close();
     },
   };
@@ -942,6 +900,34 @@ function readerSql(
 }
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/**
+ * The paths a confined connection must allow to read a file source at file with loadSource: the
+ * file, its escaped form when it exists, and for a glob the pattern and every file it matches.
+ */
+export async function sourcePaths(
+  connection: DuckDBConnection,
+  source: FileSource,
+  file: string,
+): Promise<string[]> {
+  const pattern = globPattern(source, file);
+  const matched = GLOB_CHARACTERS.test(source.path)
+    ? (await connection.runAndReadAll("SELECT file FROM glob($hm_path)", { hm_path: pattern }))
+        .getRows()
+        .map((row) => String(row[0]))
+    : [];
+  const exists = await stat(file).then(
+    () => true,
+    () => false,
+  );
+  return [
+    file,
+    ...(exists ? [literalGlob(file)] : []),
+    ...(matched.length > 0 ? [pattern] : []),
+    ...matched,
+    ...matched.map(literalGlob),
+  ];
+}
 
 /** The glob that reads a file source at file: only the source's own path is a pattern. */
 function globPattern(source: FileSource, file: string): string {
@@ -1531,6 +1517,80 @@ const CONFINED = {
 const HEARTBEAT = "heartbeat";
 const HEARTBEAT_MS = 30_000;
 const ABANDONED_MS = 10 * 60_000;
+
+/** A scratch directory that a running executor or data session owns. */
+export interface Scratch {
+  dir: string;
+  /** Recreates dir and dirs if a sweep removed them, and refreshes the heartbeat. */
+  beat(): Promise<void>;
+  /** Stops the heartbeat. */
+  stop(): void;
+  /** Stops the heartbeat, waits for a refresh in flight and removes dir. */
+  remove(): Promise<void>;
+}
+
+/**
+ * Opens a scratch directory under the state directory's tmp when the project has database or
+ * remote sources, else in the system temp directory, after removing the abandoned ones in both.
+ * Its heartbeat stays fresh until stop, and process exit removes it. dirs are directories inside
+ * it that beat also recreates; the caller may add to them later.
+ */
+export async function openScratch(options: {
+  config: ProjectConfig;
+  state: string;
+  sweep: string;
+  dirs?: string[];
+}): Promise<Scratch> {
+  await removeAbandonedScratch(path.join(options.sweep, "tmp"), "executor-");
+  await removeAbandonedScratch(tmpdir(), "hatchmark-executor-");
+  const stateTmp = path.join(options.state, "tmp");
+  const dir = Object.values(options.config.sources).some(
+    (s) => isDatabaseSource(s) || isRemoteSource(s),
+  )
+    ? await mkdir(stateTmp, { recursive: true })
+        .then(() => mkdtemp(path.join(stateTmp, "executor-")))
+        .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
+    : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
+  const removeOnExit = () => rmSync(dir, { recursive: true, force: true });
+  process.on("exit", removeOnExit);
+  const dirs = options.dirs ?? [];
+  let stopped = false;
+  const beats = new Set<Promise<void>>();
+  const beat = async () => {
+    if (stopped) return;
+    const refreshing = (async () => {
+      await mkdir(dir, { recursive: true });
+      for (const inner of dirs) await mkdir(inner, { recursive: true });
+      await writeFile(path.join(dir, HEARTBEAT), "");
+    })();
+    beats.add(refreshing);
+    try {
+      await refreshing;
+    } finally {
+      beats.delete(refreshing);
+    }
+  };
+  await beat();
+  const beating = setInterval(() => {
+    beat().catch(() => undefined);
+  }, HEARTBEAT_MS);
+  beating.unref();
+  const stop = () => {
+    stopped = true;
+    clearInterval(beating);
+  };
+  return {
+    dir,
+    beat,
+    stop,
+    async remove() {
+      stop();
+      await Promise.allSettled(beats);
+      process.off("exit", removeOnExit);
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}
 
 /**
  * Removes the scratch directories in dir named with prefix whose heartbeat is older than

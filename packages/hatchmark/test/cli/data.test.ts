@@ -514,9 +514,7 @@ describe("data query and column values on DuckDB and SQLite files", () => {
         expect((await cli(["data", "query", "SELECT count(*) FROM tickets"], p)).code).toBe(0);
         expect((await cli(["data", "describe", "deals"], p)).code).toBe(0);
       });
-      expect((await readdir(own)).filter((name) => name.startsWith("hatchmark-session-"))).toEqual(
-        [],
-      );
+      expect((await readdir(own)).filter((name) => name.startsWith("hatchmark-"))).toEqual([]);
     } finally {
       process.env.TMPDIR = saved;
       if (saved === undefined) delete process.env.TMPDIR;

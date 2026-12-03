@@ -141,6 +141,10 @@ export async function data(
   }
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env, readOnly: true });
   const session = await openDataSession({ root: ctx.root, config, databases });
+  const terminate = () => process.exit(143);
+  const interrupt = () => process.exit(130);
+  process.once("SIGTERM", terminate);
+  process.once("SIGINT", interrupt);
   try {
     const missingFile = (name: string) =>
       diagnostics.filter((d) => d.code === "HM2010" && d.pointer === `/sources/${name}/path`);
@@ -219,6 +223,8 @@ export async function data(
   } finally {
     await session.close();
     await databases.close();
+    process.off("SIGTERM", terminate);
+    process.off("SIGINT", interrupt);
   }
 }
 
