@@ -169,6 +169,8 @@ export async function createDuckDbExecutor(options: {
    * when the store belongs to root, else root's .hatchmark.
    */
   state?: string;
+  /** root is a snapshot of the data files that the build makes, and copies into after this starts. */
+  snapshot?: boolean;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
@@ -226,7 +228,11 @@ export async function createDuckDbExecutor(options: {
   }
   const sourceFile = (source: FileSource) =>
     path.join(options.root, ...normalizePath(source.path).split("/"));
-  const access: Access = { paths: [], directories: [...new Set([scratch, literalGlob(scratch)])] };
+  const owned = options.snapshot ? [scratch, options.root] : [scratch];
+  const access: Access = {
+    paths: [],
+    directories: [...new Set(owned.flatMap((dir) => [dir, literalGlob(dir)]))],
+  };
   for (const source of Object.values(options.config.sources)) {
     if (!isFileSource(source) || isRemoteSource(source)) continue;
     const file = sourceFile(source);

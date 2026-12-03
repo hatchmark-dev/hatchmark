@@ -150,6 +150,68 @@ describe("a project folder whose path holds glob characters", () => {
     },
   );
 
+  it("builds cached, warm and without the cache with several file sources and [ in the project folder or state directory", async () => {
+    const files: Record<string, string> = {
+      "hatchmark.yaml": toYaml({
+        ...PROJECT_DEFAULTS,
+        name: "Cached",
+        timezone: "UTC",
+        sources: { a: { type: "csv", path: "data/a.csv" }, b: { type: "csv", path: "data/b.csv" } },
+      }),
+      "dashboards/r.yaml": toYaml({
+        title: "R",
+        period: PERIOD,
+        blocks: ["a", "b"].map((s) => ({ type: "kpi", id: s, metric: s, compare: "none" })),
+      }),
+    };
+    for (const s of ["a", "b"]) {
+      files[`data/${s}.csv`] = `id,ts,x\n1,${AT},5\n2,${AT},7\n`;
+      files[`metrics/${s}.yaml`] = toYaml(
+        metric({ type: "aggregate", aggregate: "sum", column: "x", table: s, time: "ts" }),
+      );
+    }
+    for (const [dir, state] of [
+      ["cached[x]", undefined],
+      ["cached-plain", path.join(base, "cached-state[y]", "state")],
+    ] as const) {
+      const root = path.join(base, dir);
+      for (const [file, content] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+        await writeFile(path.join(root, file), content);
+      }
+      for (const pass of ["cold", "warm", "--no-cache"]) {
+        let stdout = "";
+        const code = await cli(
+          [
+            "build",
+            "--json",
+            ...(pass === "--no-cache" ? [pass] : []),
+            "--out",
+            path.join(base, `${dir}-out`),
+            "--cwd",
+            root,
+          ],
+          {
+            stdout: (text) => {
+              stdout += text;
+            },
+            stderr: () => {},
+            cwd: root,
+            env: state === undefined ? {} : { HATCHMARK_STATE_DIR: state },
+            stdoutIsTTY: false,
+            isAgent: async () => false,
+          },
+        );
+        const report = JSON.parse(stdout) as { diagnostics?: { severity: string }[] };
+        expect(
+          report.diagnostics?.filter((d) => d.severity === "error") ?? [],
+          `${dir} ${pass}`,
+        ).toEqual([]);
+        expect(code, `${dir} ${pass}`).toBe(0);
+      }
+    }
+  });
+
   it("expands only the source's own pattern, and allows no file of the sibling", async () => {
     const parts = { type: "csv", path: "parts/*.csv" };
     const sibling = sqlText(path.join(base, "globx", "parts", "a.csv"));

@@ -226,6 +226,7 @@ export async function createCachedExecutor(options: {
     root: string,
     databases: DatabaseStore | undefined,
     state: string,
+    snapshot: boolean,
   ): Promise<InnerExecutor>;
   readOnly?: boolean;
   /**
@@ -282,9 +283,9 @@ export async function createCachedExecutor(options: {
       ? createDatabaseStore({ root, env: process.env, readOnly: options.readOnly === true })
       : undefined;
   const databases = options.databases ?? ownStore;
-  const projectExecutor = lazy(() => options.createInner(root, databases, state));
+  const projectExecutor = lazy(() => options.createInner(root, databases, state, false));
   const snapshotExecutor = lazy(() =>
-    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark")),
+    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark"), true),
   );
 
   const fingerprints = new Map<string, Promise<DataFile>>();

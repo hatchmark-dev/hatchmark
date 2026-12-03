@@ -126,6 +126,7 @@ export interface BuildDeps {
     config: ProjectConfig;
     databases?: DatabaseStore;
     state?: string;
+    snapshot?: boolean;
   }): Promise<DashboardExecutor & { close(): Promise<void> }>;
   runDashboard: typeof runDashboard;
 }
@@ -1114,7 +1115,8 @@ export async function runAll(
     ? await createCachedExecutor({
         root,
         config,
-        createInner: (at, _, state) => deps.createExecutor({ root: at, config, databases, state }),
+        createInner: (at, _, state, snapshot) =>
+          deps.createExecutor({ root: at, config, databases, state, snapshot }),
         sweep: only === undefined,
         databases,
       })
