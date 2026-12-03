@@ -271,27 +271,50 @@ function markOverflow(
   cue.innerHTML =
     '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   card.append(cue);
+  const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const mark = () => {
     const scrolled = wrap.scrollLeft > 0;
     const more = wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 1;
     wrap.classList.toggle("hm-sx", scrolled);
     wrap.classList.toggle("hm-more", more);
     cue.hidden = scrolled || !more;
-    if (cue.hidden) return;
-    cue.style.top = `${wrap.offsetTop + (table.tHead?.offsetHeight ?? 0) / 2}px`;
+    const last = head.at(-1);
+    if (cue.hidden || !last) return;
+    const cell = last.getBoundingClientRect();
+    const top = card.getBoundingClientRect().top + card.clientTop;
+    cue.style.top = `${cell.top + cell.height / 2 - top}px`;
     cue.style.left = `${wrap.offsetLeft + wrap.clientWidth}px`;
   };
   mark();
   cue.addEventListener(
     "click",
     () => {
-      const pinned = table.tHead?.rows[0]?.cells[0]?.getBoundingClientRect().width ?? 0;
+      const left = wrap.getBoundingClientRect().left + wrap.clientLeft;
+      const pinned = Math.max(
+        0,
+        ...head
+          .filter((th) => getComputedStyle(th).left !== "auto")
+          .map((th) => th.getBoundingClientRect().right - left),
+      );
+      const step = Math.max(wrap.clientWidth - pinned, wrap.clientWidth / 2);
       const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-      wrap.scrollBy({ left: wrap.clientWidth - pinned, behavior: smooth ? "smooth" : "auto" });
+      wrap.scrollBy({ left: step, behavior: smooth ? "smooth" : "auto" });
     },
     { signal },
   );
   wrap.addEventListener("scroll", mark, { signal, passive: true });
+  if (wrap.classList.contains("hm-grow")) {
+    let queued = false;
+    const queue = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (!signal.aborted) mark();
+      });
+    };
+    addEventListener("scroll", queue, { signal, passive: true, capture: true });
+  }
   const observer = new ResizeObserver(mark);
   observer.observe(card);
   observer.observe(wrap);

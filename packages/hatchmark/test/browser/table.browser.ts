@@ -497,6 +497,55 @@ describe("sideways scroll cue", () => {
         await page.close();
       });
 
+  it("steps one view past the pinned column, also when a grouped table pins its inner key (320px)", async () => {
+    for (const name of ["top", "subtotals"]) {
+      const page = await open(name, 320);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const expected = await page.evaluate(() => {
+        const wrap = document.querySelector(".hm-table-wrap") as HTMLElement;
+        const key = (document.querySelector(".hm-table thead th.hm-fill") ??
+          document.querySelector(".hm-table thead th")) as HTMLElement;
+        return wrap.clientWidth - key.offsetWidth;
+      });
+      expect(expected).toBeGreaterThan(100);
+      await page.click(".hm-more-cue");
+      const moved = await page.$eval(".hm-table-wrap", (n) => n.scrollLeft);
+      expect(Math.abs(moved - expected)).toBeLessThan(1);
+      await page.close();
+    }
+  });
+
+  it("gets out of the way of keyboard focus in the table (390px)", async () => {
+    const page = await open("top", 390);
+    await page.locator(".hm-table-wrap").focus();
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(() => document.activeElement?.closest(".hm-table-wrap")),
+    ).not.toBeNull();
+    const state = await cue(page);
+    expect(state.more).toBe(true);
+    expect(state.visible).toBe(false);
+    expect(state.mask).toBe("none");
+    await page.close();
+  });
+
+  it("stays on the header row when the page scrolls a table pinned to the viewport (390px)", async () => {
+    const page = await open("tall", 390);
+    expect(await page.$eval(".hm-table-wrap", (n) => n.classList.contains("hm-grow"))).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await page.waitForTimeout(100);
+    const place = await page.evaluate(() => {
+      const cell = document.querySelector(".hm-table thead th:last-child") as HTMLElement;
+      const box = (document.querySelector(".hm-more-cue") as HTMLElement).getBoundingClientRect();
+      const head = cell.getBoundingClientRect();
+      return { middle: box.top + box.height / 2, top: head.top, bottom: head.bottom };
+    });
+    expect(place.top).toBeLessThan(100);
+    expect(place.middle).toBeGreaterThan(place.top);
+    expect(place.middle).toBeLessThan(place.bottom);
+    await page.close();
+  });
+
   it("shows no cue when every column fits, as on a desktop", async () => {
     const page = await open("tall");
     const state = await cue(page);
