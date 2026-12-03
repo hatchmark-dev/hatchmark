@@ -175,6 +175,39 @@ describe("target edge cases", () => {
     expect(diagnostics.map((d) => d.code)).toEqual([]);
   });
 
+  it("paces an explicit range the horizon cuts to its last complete day, in every block", async () => {
+    const { data, diagnostics } = await build(
+      {
+        targets: [{ id: "t", grain: "month", values: { "2026-03-01": 310 } }],
+        files: {
+          "data/orders.csv": [
+            "day,region,channel,amount",
+            ...days("2026-03-01", "2026-03-16").map((d) => `${d} 12:00:00,Americas,online,10`),
+          ].join("\n"),
+        },
+      },
+      [
+        { type: "kpi", id: "k", metric: "revenue", target: "t" },
+        { type: "line", id: "l", metrics: ["revenue"], grain: "month", target: "t" },
+      ],
+      {
+        period: {
+          asOf: "latest_data",
+          range: { start: "2026-03-01", end: "2026-04-01" },
+          compare: "none",
+        },
+      },
+    );
+    expect(data.period.current).toMatchObject({ start: "2026-03-01", end: "2026-03-15" });
+    expect(block<KpiData>(data, "k").value).toBe(140);
+    expect(block<KpiData>(data, "k").target).toMatchObject({ value: 310, pace: 140 });
+    expect(block<LineData>(data, "l").series[0]?.target).toMatchObject({
+      values: [310],
+      pace: [140],
+    });
+    expect(diagnostics.map((d) => d.code)).not.toContain("HM4020");
+  });
+
   it("rejects prorate days on a non-additive metric at a finer grain", async () => {
     const { data, diagnostics } = await build(
       {
