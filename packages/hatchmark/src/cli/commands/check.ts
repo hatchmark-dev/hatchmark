@@ -8,6 +8,7 @@ import {
   type MapMatchReport,
   matchDiagnostics,
   matchReports,
+  missingAxisColumns,
   planDashboard,
   projectColumns,
   repeatedRegionOptions,
@@ -117,10 +118,10 @@ export async function check(
     if (!selected(file.file)) continue;
     diagnostics.push(...repeatedRegionOptions(project, name));
     if (projectErrors) continue;
+    const planned = planDashboard(project, name);
     diagnostics.push(
-      ...planDashboard(project, name).diagnostics.filter(
-        (d) => LEFT_OUT_CODES.has(d.code) && selected(d.file),
-      ),
+      ...planned.diagnostics.filter((d) => LEFT_OUT_CODES.has(d.code) && selected(d.file)),
+      ...(planned.plan === undefined ? [] : missingAxisColumns(project, name, planned.plan)),
     );
   }
 

@@ -235,7 +235,7 @@ describe("parseCsvRecord", () => {
     if (!project) throw new Error("no project");
     expect(project.columns.get("orders")).toEqual(["x".repeat(65535), "region"]);
     expect(project.columns.get("sessions")).toEqual(["x"]);
-    expect(checkReferences(project).map((d) => d.code)).toEqual(["HM2018", "HM2013"]);
+    expect(checkReferences(project).map((d) => d.code)).toEqual(["HM2013"]);
 
     files["orders.csv"] = "y".repeat(17 * 1024 * 1024);
     const tooLong = await loadProject(host);

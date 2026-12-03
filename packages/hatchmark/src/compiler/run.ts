@@ -15,6 +15,7 @@ import {
   timeNature,
 } from "../spec/index.js";
 import { assembleWith, type OtherRequest } from "./assemble.js";
+import { missingAxisColumns } from "./columns.js";
 import { canonicalJson } from "./hash.js";
 import {
   type PlannedHorizon,
@@ -554,6 +555,9 @@ export async function runDashboardBindings(
   );
   const { diagnostics } = planned;
   if (planned.plan === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const missing = missingAxisColumns(project, dashboard, planned.plan);
+  if (missing.length > 0)
+    return bindingsList.map(() => ({ diagnostics: [...diagnostics, ...missing] }));
   const plan = withHorizons(planned.plan, options.voting ?? []);
 
   const resolved = await executionContext(

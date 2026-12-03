@@ -75,25 +75,25 @@ describe("by and split columns on a ratio across two sources", () => {
       "the denominator's source lacks the by column",
       { type: "bar", metrics: ["per_visit"], by: "channel" },
       "/blocks/0/by",
-      'source "visits" has no column "channel", so "per_visit" cannot be grouped by it',
+      'source "visits" has no column "channel", so "visits" cannot be grouped by it',
     ],
     [
       "the numerator's source lacks the by column",
       { type: "bar", metrics: ["per_visit"], by: "device" },
       "/blocks/0/by",
-      'source "orders" has no column "device", so "per_visit" cannot be grouped by it',
+      'source "orders" has no column "device", so "revenue" cannot be grouped by it',
     ],
     [
       "a source lacks the split column",
       { type: "line", metrics: ["per_visit"], grain: "day", split: "channel" },
       "/blocks/0/split",
-      'source "visits" has no column "channel", so "per_visit" cannot be grouped by it',
+      'source "visits" has no column "channel", so "visits" cannot be grouped by it',
     ],
     [
       "a source lacks one of a table's grouping columns",
       { type: "table", metrics: ["per_visit", "visits"], by: ["region", "device"] },
       "/blocks/0/by/1",
-      'source "orders" has no column "device", so "per_visit" cannot be grouped by it',
+      'source "orders" has no column "device", so "revenue" cannot be grouped by it',
     ],
   ])("check reports it when %s, as build does", async (_, block, pointer, message) => {
     const { root } = await project(block);
@@ -111,5 +111,70 @@ describe("by and split columns on a ratio across two sources", () => {
     const built = await buildProject(root);
     expect(missing(built.report)).toEqual([]);
     expect(built.code).toBe(0);
+  });
+});
+
+describe("by columns the planner does not check against the raw header", () => {
+  const single = (files: Record<string, unknown>, blocks: unknown[]) =>
+    writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "axes",
+        timezone: "UTC",
+        sources: { a: { type: "csv", path: "data/a.csv" }, b: { type: "csv", path: "data/b.csv" } },
+      },
+      "data/b.csv": "amount\n100\n50\n",
+      "metrics/a.yaml": metric({
+        type: "aggregate",
+        table: "a",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "metrics/b.yaml": metric({
+        type: "aggregate",
+        table: "b",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "dashboards/d.yaml": { title: "D", period: PERIOD, blocks },
+      ...files,
+    });
+
+  it.each([
+    ["region,Region,amount", "Region_1"],
+    ["region,region,amount", "region_1"],
+    ["region,,amount", "column1"],
+    [" Region ,amount", "Region"],
+  ])("builds a bar by a column the CSV reader names from the header %j", async (header, by) => {
+    const rows =
+      header.split(",").length === 3 ? ["US,West,10", "US,East,40"] : ["West,10", "East,40"];
+    const { root } = await single({ "data/a.csv": `${[header, ...rows].join("\n")}\n` }, [
+      { type: "bar", id: "b", metrics: ["a"], by },
+    ]);
+    for (const result of [await checkProject(root), await buildProject(root)]) {
+      expect(missing(result.report)).toEqual([]);
+      expect(result.code).toBe(0);
+    }
+  });
+
+  it("leaves out a formula bar with a warning and builds the rest of the page", async () => {
+    const { root } = await single(
+      {
+        "data/a.csv": "customer_id,amount\n1,10\n2,40\n",
+        "metrics/formula.yaml": metric({ type: "formula", expr: "a + b" }),
+      },
+      [
+        { type: "kpi", id: "kept", metric: "a" },
+        { type: "bar", id: "b", metrics: ["formula"], by: "customer_id" },
+      ],
+    );
+    for (const result of [await checkProject(root), await buildProject(root)]) {
+      const diagnostics = (result.report as { diagnostics: Diagnostic[] }).diagnostics;
+      expect(missing(result.report)).toEqual([]);
+      expect(diagnostics.filter((d) => d.code === "HM4023").map((d) => d.pointer)).toEqual([
+        "/blocks/1",
+      ]);
+      expect(result.code).toBe(0);
+    }
   });
 });
