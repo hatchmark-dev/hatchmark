@@ -390,6 +390,33 @@ describe("horizon edges", () => {
     expect(data?.asOf).toBe("2026-11-01");
   });
 
+  it("ends an explicit range at the last complete day when the page horizon is in a repeated fall-back hour", async () => {
+    const { data, value } = await build(
+      await project({
+        timezone: "America/New_York",
+        asOf: "2026-11-04",
+        range: { start: "2026-10-30", end: "2026-11-05" },
+        files: {
+          "orders.csv":
+            "ordered_at,amount\n2026-10-31T16:00:00Z,10\n2026-11-01T04:30:00Z,20\n2026-11-01T06:30:00Z,40\n",
+        },
+        metrics: {
+          revenue: metric({
+            type: "aggregate",
+            table: "orders",
+            aggregate: "sum",
+            column: "amount",
+            time: "ordered_at",
+          }),
+        },
+      }),
+    );
+    expect(data?.horizons[0]?.through).toBe("2026-11-01T06:30:00.000001Z");
+    expect(value("revenue")).toBe(10);
+    const revenue = data?.blocks.find((b) => b.id === "revenue") as KpiData;
+    expect(revenue.current).toEqual({ start: "2026-10-30", end: "2026-11-01" });
+  });
+
   it("ends a DATE source at the first instant of the next day where DST starts at midnight", async () => {
     for (const asOf of ["latest_data", "latest_common_data"]) {
       const { data } = await build(
