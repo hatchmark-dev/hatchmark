@@ -1,4 +1,5 @@
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -67,6 +68,11 @@ import {
 } from "./database.js";
 import { installExtension, networkSettings } from "./network.js";
 import { copyPath } from "./state.js";
+
+// @duckdb/node-api decodes every string value with one shared TextDecoder, whose default strips a
+// leading byte-order mark, so "\uFEFFTexas" would come back as "Texas".
+createRequire(import.meta.url)("@duckdb/node-api/lib/vectors/dataAccessors.js").textDecoder =
+  new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
