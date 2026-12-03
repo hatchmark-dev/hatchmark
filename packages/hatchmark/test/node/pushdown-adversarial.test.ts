@@ -963,7 +963,62 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
-  it('A26 every sql metric on a source with a "char" column stops, however its SQL reaches the column', async () => {
+  const spaceDecides = async (column: string, sql: string) => {
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    const value = async (first: string) => {
+      await connection.run(
+        'CREATE OR REPLACE TABLE "__hm_source_sales" AS SELECT * FROM (VALUES ' +
+          [first, "''"]
+            .map(
+              (k) =>
+                "(1, " +
+                k +
+                ", 'c1', 2.50, 1, TIMESTAMPTZ '2025-02-01 00:00:00+00', DATE '2025-02-01')",
+            )
+            .join(", ") +
+          ") AS v(id, " +
+          ident(column) +
+          ', cust, amount, qty, "at", day)',
+      );
+      return JSON.stringify(
+        (
+          await connection.runAndReadAll(
+            "SELECT CAST((" +
+              sql +
+              ') AS VARCHAR) FROM (SELECT * FROM "__hm_source_sales") AS "hm_rows"',
+          )
+        ).getRows(),
+      );
+    };
+    try {
+      return (await value("' '")) !== (await value("''"));
+    } catch {
+      return undefined;
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  };
+  const sqlSpec = (table: string, sql: string): Spec => ({
+    table,
+    metrics: {
+      raw: {
+        label: "M",
+        format: { type: "number" },
+        better: "up",
+        type: "sql",
+        table: "sales",
+        sql,
+        time: "at",
+        additive: true,
+      },
+    },
+    dashboards: {
+      d: { title: "D", period: ALL, blocks: [{ type: "kpi", id: "raw", metric: "raw" }] },
+    },
+  });
+  const sqlChar = async () => {
     const t = await make(
       "hm_sqlchar",
       base('"char"', "text"),
@@ -975,46 +1030,248 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
         ident(t),
     );
     tables.push("hm_sqlchar_u");
+    for (const [name, column] of Object.entries(AWKWARD)) {
+      await execute("DROP TABLE IF EXISTS " + name);
+      await execute(
+        "CREATE TABLE " +
+          name +
+          " AS SELECT id, k AS " +
+          ident(column) +
+          ", cust, amount, qty, at, day FROM " +
+          ident(t),
+      );
+      tables.push(name);
+    }
+    return t;
+  };
+  const AWKWARD = {
+    hm_sqlchar_nl: "k\nx",
+    hm_sqlchar_long: "code_" + "x".repeat(58),
+    hm_sqlchar_quote: 'k"q',
+  };
+  const charError = (column: string) =>
+    'HM2043 column "' +
+    column +
+    '" of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string';
+
+  it('A26 a sql metric that reaches a "char" column stops, however its SQL reaches the column', async () => {
+    const t = await sqlChar();
     const cases: [string, string, string][] = [
-      [t, "k", "sum(amount)"],
       [t, "k", "count(DISTINCT k)"],
       [t, "k", 'count(DISTINCT "K")'],
+      [t, "k", 'count(DISTINCT "k")'],
       [t, "k", "count(*) FILTER (WHERE COLUMNS('^[j-l]$') = ' ')"],
       [t, "k", "sum(CASE WHEN COLUMNS('^[j-l]$') = ' ' THEN amount ELSE 0 END)"],
       [t, "k", "count(DISTINCT COLUMNS(lambda c: length(c) = 1))"],
+      [t, "k", "max(length(concat_ws('|', COLUMNS(*))))"],
+      [t, "k", "sum(amount) FILTER (WHERE k = ' ')"],
+      [t, "k", "sum(CASE WHEN hm_rows.k = ' ' THEN amount ELSE 0 END)"],
+      [t, "k", 'sum(CASE WHEN "HM_ROWS"."K" = \' \' THEN amount ELSE 0 END)'],
+      [t, "k", "count(DISTINCT hm_rows)"],
+      [t, "k", 'count(DISTINCT "Hm_Rows")'],
+      [t, "k", "max(length(CAST(hm_rows AS VARCHAR)))"],
+      [t, "k", "count(DISTINCT (SELECT x FROM (SELECT hm_rows.*) AS x))"],
+      [t, "k", "count(DISTINCT (SELECT x FROM (SELECT * FROM (SELECT hm_rows.*)) AS x))"],
+      [
+        t,
+        "k",
+        "sum((SELECT count(*) FROM (SELECT hm_rows.k) AS a NATURAL JOIN (SELECT ' ' AS k) AS b))",
+      ],
+      [
+        t,
+        "k",
+        "sum((SELECT count(*) FROM (SELECT hm_rows.k) AS a JOIN (SELECT ' ' AS k) AS b USING (k)))",
+      ],
+      [t, "k", "sum((WITH c AS (SELECT hm_rows.k AS v) SELECT count(*) FROM c WHERE v = ' '))"],
+      [t, "k", "sum((SELECT CASE WHEN x = ' ' THEN 1 ELSE 0 END FROM (SELECT k AS x) AS s))"],
+      [t, "k", "sum((SELECT count(*) FROM (SELECT k AS amount) AS s WHERE amount = ' '))"],
+      [t, "k", 'max((SELECT count(DISTINCT k) FROM "__hm_source_sales"))'],
       ["hm_sqlchar_u", "código", "count(DISTINCT código)"],
       ["hm_sqlchar_u", "código", "sum(CASE WHEN código = ' ' THEN amount ELSE 0 END)"],
       ["hm_sqlchar_u", "código", "sum(CASE WHEN \"CÓDIGO\" = ' ' THEN amount ELSE 0 END)"],
+      ["hm_sqlchar_u", "código", "count(DISTINCT hm_rows)"],
+      ...Object.entries(AWKWARD).flatMap(([table, column]): [string, string, string][] => [
+        [table, column, "count(DISTINCT " + ident(column) + ")"],
+        [table, column, "sum(amount) FILTER (WHERE " + ident(column) + " = ' ')"],
+        [table, column, "count(DISTINCT hm_rows)"],
+      ]),
     ];
     for (const [table, column, sql] of cases) {
-      const spec: Spec = {
-        table,
-        metrics: {
-          raw: {
-            label: "M",
-            format: { type: "number" },
-            better: "up",
-            type: "sql",
-            table: "sales",
-            sql,
-            time: "at",
-            additive: true,
-          },
-        },
-        dashboards: {
-          d: { title: "D", period: ALL, blocks: [{ type: "kpi", id: "raw", metric: "raw" }] },
-        },
-      };
+      const decides = await spaceDecides(column, sql);
+      console.log("[A26 oracle] " + sql + " -> " + String(decides));
+      expect(decides, "oracle " + sql).toBe(sql.includes("CÓDIGO") ? undefined : true);
       for (const read of ["window", "aggregate"]) {
-        expect(
-          errors(await dashboard(await project(spec, read), "d", url)),
-          read + " " + sql,
-        ).toEqual([
-          "HM2043 column " +
-            JSON.stringify(column) +
-            ' of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
-        ]);
+        const got = errors(await dashboard(await project(sqlSpec(table, sql), read), "d", url));
+        if (decides === undefined) {
+          expect(got, read + " " + sql).toEqual([expect.stringMatching(/^HM2015 .*Binder Error/)]);
+        } else {
+          expect(got, read + " " + sql).toEqual([charError(column)]);
+        }
       }
+    }
+  });
+
+  it('A27 a sql metric that never reads the "char" column runs, and matches PostgreSQL', async () => {
+    const t = await sqlChar();
+    const cases: [string, string, string][] = [
+      [t, "sum(amount)", "sum(amount)"],
+      [t, "sum(#4)", "sum(amount)"],
+      [t, "sum(#4) FILTER (WHERE #3 = 'c1')", "sum(amount) FILTER (WHERE cust = 'c1')"],
+      ["hm_sqlchar_nl", "sum(amount)", "sum(amount)"],
+      ["hm_sqlchar_long", "sum(amount)", "sum(amount)"],
+      ["hm_sqlchar_quote", "sum(amount)", "sum(amount)"],
+      [
+        t,
+        "sum(CASE WHEN cust = 'k' THEN amount ELSE qty END)",
+        "sum(CASE WHEN cust = 'k' THEN amount ELSE qty END)",
+      ],
+      [
+        t,
+        "count(*) FILTER (WHERE cust = 'c3') + count(DISTINCT cust)",
+        "count(*) FILTER (WHERE cust = 'c3') + count(DISTINCT cust)",
+      ],
+      [t, "sum(amount * 2) + (SELECT count(*) FROM range(3))", "sum(amount * 2) + 3"],
+      [t, 'sum(hm_rows.qty) - count("HM_ROWS".id)', "sum(qty) - count(id)"],
+      [
+        "hm_sqlchar_u",
+        "sum(amount) FILTER (WHERE cust <> 'código')",
+        "sum(amount) FILTER (WHERE cust <> 'código')",
+      ],
+    ];
+    for (const [table, sql, postgres] of cases) {
+      const column =
+        table === t
+          ? "k"
+          : table === "hm_sqlchar_u"
+            ? "código"
+            : AWKWARD[table as keyof typeof AWKWARD];
+      expect(await spaceDecides(column, sql), "oracle " + sql).toBe(false);
+      const [[expected]] = (await query(
+        "SELECT (" + postgres + ")::float8 FROM " + ident(table),
+      )) as [[number]];
+      for (const read of ["window", "aggregate"]) {
+        const result = await dashboard(await project(sqlSpec(table, sql), read), "d", url);
+        expect(errors(result), read + " " + sql).toEqual([]);
+        const block = result.data?.blocks[0] as { value?: unknown } | undefined;
+        expect(Number(block?.value), read + " " + sql).toBeCloseTo(Number(expected), 6);
+      }
+    }
+  });
+
+  const isolatedCreates = () => {
+    const create = DuckDBInstance.create.bind(DuckDBInstance);
+    const calls: string[] = [];
+    let refuse = false;
+    const spy = vi
+      .spyOn(DuckDBInstance, "create")
+      .mockImplementation(async (file?: string, options?: Record<string, string>) => {
+        if (new Error().stack?.includes("openIsolated")) {
+          calls.push(String(file));
+          if (refuse) throw new Error("isolated instance refused");
+        }
+        return create(file, options);
+      });
+    return {
+      calls,
+      refuse: () => {
+        refuse = true;
+      },
+      restore: () => spy.mockRestore(),
+    };
+  };
+  const sqlMetrics = (table: string, sqls: string[]): Spec => ({
+    table,
+    metrics: Object.fromEntries(
+      sqls.map((sql, i) => [
+        "raw" + i,
+        {
+          label: "M",
+          format: { type: "number" },
+          better: "up",
+          type: "sql",
+          table: "sales",
+          sql,
+          time: "at",
+          additive: true,
+        },
+      ]),
+    ),
+    dashboards: {
+      d: {
+        title: "D",
+        period: ALL,
+        blocks: sqls.map((_, i) => ({ type: "kpi", id: "raw" + i, metric: "raw" + i })),
+      },
+    },
+  });
+
+  it('A28 a sql metric on a "char" source stops when its isolated instance does not open', async () => {
+    const t = await sqlChar();
+    const planner = isolatedCreates();
+    planner.refuse();
+    try {
+      for (const sql of ["count(DISTINCT k)", "sum(amount)"]) {
+        for (const read of ["window", "aggregate"]) {
+          expect(
+            errors(await dashboard(await project(sqlSpec(t, sql), read), "d", url)),
+            read + " " + sql,
+          ).toEqual([charError("k")]);
+        }
+      }
+      expect(planner.calls.length).toBeGreaterThan(0);
+    } finally {
+      planner.restore();
+    }
+  });
+
+  it('A29 no isolated instance opens without a "char" column, and one serves every query', async () => {
+    const plain = await make(
+      "hm_sqlplain",
+      base("text", "text"),
+      rows("'k' || (i % 3)", "'c' || (i % 7)"),
+    );
+    const sqls = Array.from({ length: 12 }, (_, i) => "sum(qty) + " + i);
+    const planner = isolatedCreates();
+    try {
+      const root = await project(sqlMetrics(plain, sqls), "window");
+      const checked = await cliRun(root, ["check", "--sql"], url);
+      expect(checked.code, checked.out).toBe(0);
+      expect(errors(await dashboard(root, "d", url))).toEqual([]);
+      expect(planner.calls).toEqual([]);
+      const t = await sqlChar();
+      expect(
+        errors(await dashboard(await project(sqlMetrics(t, sqls), "window"), "d", url)),
+      ).toEqual([]);
+      expect(planner.calls).toHaveLength(1);
+    } finally {
+      planner.restore();
+    }
+  });
+
+  it('A30 check --sql and build agree on a sql metric over a "char" source', async () => {
+    const empty = await make("hm_sqlchar_empty", base('"char"', "text"), "");
+    for (const read of ["window", "aggregate"]) {
+      for (const sql of ["sum(amount)", "count(DISTINCT k)"]) {
+        const root = await project(sqlSpec(empty, sql), read);
+        const checked = await cliRun(root, ["check", "--sql"], url);
+        expect(checked.code, read + " " + sql + " " + checked.out).toBe(0);
+        expect(errors(await dashboard(root, "d", url)), read + " " + sql).toEqual([]);
+      }
+    }
+    const t = await sqlChar();
+    for (const read of ["window", "aggregate"]) {
+      const ok = await cliRun(
+        await project(sqlSpec(t, "sum(amount)"), read),
+        ["check", "--sql"],
+        url,
+      );
+      expect(ok.code, read + " " + ok.out).toBe(0);
+      const stop = await cliRun(
+        await project(sqlSpec(t, "count(DISTINCT k)"), read),
+        ["check", "--sql"],
+        url,
+      );
+      expect(stop.out, read).toContain("HM2043");
     }
   });
 

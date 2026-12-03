@@ -127,6 +127,8 @@ export interface DatabaseStore {
   verify(name: string, source: DatabaseSource, use: TextUse): Promise<void>;
   /** Stops with HM2043 when the query reads a PostgreSQL "char" column that describe found. */
   checkChars(name: string, source: DatabaseSource, use: TextUse): void;
+  /** The PostgreSQL "char" columns of the source's copy. */
+  chars(name: string, source: DatabaseSource): Promise<readonly string[]>;
   /**
    * A new read-only PostgreSQL session for queries pushed to the database: every query of one
    * session sees one snapshot. Closed by its owner, or with the store.
@@ -770,7 +772,7 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
   const table = stringLiteral(relation.table);
   const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
   if (source.type === "postgres") {
-    const inner = `SELECT column_name::text, data_type::text, numeric_precision::int FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "current_schema()"}`;
+    const inner = `SELECT column_name::text, CASE WHEN data_type = 'ARRAY' AND udt_name = '_char' THEN '"char"[]' ELSE data_type::text END, numeric_precision::int FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "current_schema()"}`;
     return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
   }
   if (source.type === "sqlserver") {
@@ -1283,7 +1285,8 @@ async function describeRemote(
         `read the table with query: and cast the column, such as SELECT CAST(${name} AS NUMERIC) AS ${name}, or to FLOAT64`,
       );
     }
-    if (declared === '"char"' || resultTypes.get(name) === '"char"') chars.push(name);
+    if ([declared, resultTypes.get(name)].some((t) => /^"char"(\[\])*$/.test(t ?? "")))
+      chars.push(name);
     if (
       source.type === "sqlserver" &&
       (/^n?char$/.test(declared ?? "") || /^n?char\(/.test(serverTypes.get(name) ?? ""))
@@ -1954,6 +1957,10 @@ export function createDatabaseStore(options: {
     },
     checkChars(name, source, use) {
       checkChars(name, source, chars.get(name) ?? [], use);
+    },
+    async chars(name, source) {
+      const copy = await store.copy(name, source);
+      return headers.get(copy.file)?.chars ?? [];
     },
     async verify(name, source, use) {
       const copy = await store.copy(name, source);

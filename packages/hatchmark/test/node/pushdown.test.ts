@@ -314,4 +314,55 @@ describe.skipIf(URL === undefined)("read: aggregate on PostgreSQL", () => {
       await execute("UPDATE " + table + " SET amount = amount - 1000 WHERE id % 2 = 0");
     }
   });
+
+  it('stops a sql metric on a "char" column only when its SQL reads the column', async () => {
+    const chars = table + "_char";
+    await execute("DROP TABLE IF EXISTS " + chars);
+    await execute(
+      "CREATE TABLE " +
+        chars +
+        " AS SELECT *, (ARRAY['a', 'B', ' '])[1 + id % 3]::\"char\" AS code FROM " +
+        table,
+    );
+    const raw = async (read: string, sql: string) => {
+      const root = await project(chars, read);
+      await writeFile(
+        path.join(root, "metrics", "raw.yaml"),
+        toYaml(metric({ type: "sql", table: "sales", sql, time: "at", additive: true })),
+      );
+      await writeFile(
+        path.join(root, "dashboards", "raw.yaml"),
+        toYaml({
+          title: "Raw",
+          period: { asOf: "2025-06-15", range: "all_time", compare: "none" },
+          blocks: [{ type: "kpi", id: "raw", metric: "raw" }],
+        }),
+      );
+      const result = await dashboard(root, "raw");
+      return {
+        errors: result.diagnostics.filter((d) => d.severity === "error").map((d) => d.code),
+        value: (result.data?.blocks[0] as { value?: unknown } | undefined)?.value,
+      };
+    };
+    try {
+      const [[total]] = (await query("SELECT CAST(sum(amount) AS text) FROM " + chars)) as [
+        [string],
+      ];
+      for (const read of ["window", "aggregate"]) {
+        expect(await raw(read, "sum(amount)"), read).toEqual({
+          errors: [],
+          value: Number(total),
+        });
+        for (const sql of [
+          "count(DISTINCT code)",
+          "sum(amount) FILTER (WHERE code = ' ')",
+          "count(DISTINCT hm_rows)",
+        ]) {
+          expect((await raw(read, sql)).errors, read + " " + sql).toEqual(["HM2043"]);
+        }
+      }
+    } finally {
+      await execute("DROP TABLE IF EXISTS " + chars);
+    }
+  });
 });
