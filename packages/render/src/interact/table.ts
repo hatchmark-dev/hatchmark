@@ -257,6 +257,56 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal
   });
 }
 
+function markOverflow(
+  card: HTMLElement,
+  wrap: HTMLElement,
+  table: HTMLTableElement,
+  signal: AbortSignal,
+): void {
+  const cue = document.createElement("button");
+  cue.type = "button";
+  cue.className = "hm-more-cue";
+  cue.tabIndex = -1;
+  cue.setAttribute("aria-hidden", "true");
+  cue.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  card.append(cue);
+  const mark = () => {
+    const scrolled = wrap.scrollLeft > 0;
+    const more = wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 1;
+    wrap.classList.toggle("hm-sx", scrolled);
+    wrap.classList.toggle("hm-more", more);
+    cue.hidden = scrolled || !more;
+    if (cue.hidden) return;
+    cue.style.top = `${wrap.offsetTop + (table.tHead?.offsetHeight ?? 0) / 2}px`;
+    cue.style.left = `${wrap.offsetLeft + wrap.clientWidth}px`;
+  };
+  mark();
+  cue.addEventListener(
+    "click",
+    () => {
+      const pinned = table.tHead?.rows[0]?.cells[0]?.getBoundingClientRect().width ?? 0;
+      const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      wrap.scrollBy({ left: wrap.clientWidth - pinned, behavior: smooth ? "smooth" : "auto" });
+    },
+    { signal },
+  );
+  wrap.addEventListener("scroll", mark, { signal, passive: true });
+  const observer = new ResizeObserver(mark);
+  observer.observe(card);
+  observer.observe(wrap);
+  observer.observe(table);
+  signal.addEventListener(
+    "abort",
+    () => {
+      observer.disconnect();
+      cue.remove();
+      wrap.classList.remove("hm-sx", "hm-more");
+    },
+    { once: true },
+  );
+}
+
 export function wireTable(card: HTMLElement, signal: AbortSignal): void {
   const table = card.querySelector<HTMLTableElement>("table.hm-table");
   if (!table) return;
@@ -382,4 +432,5 @@ export function wireTable(card: HTMLElement, signal: AbortSignal): void {
       { signal },
     );
   }
+  if (wrap) markOverflow(card, wrap, table, signal);
 }

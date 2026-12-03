@@ -440,6 +440,82 @@ describe("table regressions", () => {
   });
 });
 
+describe("sideways scroll cue", () => {
+  const cue = (page: Page) =>
+    page.evaluate(() => {
+      const wrap = document.querySelector(".hm-table-wrap") as HTMLElement;
+      const button = document.querySelector(".hm-more-cue") as HTMLElement | null;
+      const head = document.querySelector(".hm-table thead tr") as HTMLTableRowElement;
+      const card = wrap.closest(".hm-card") as HTMLElement;
+      const box = button?.getBoundingClientRect();
+      const visible = button !== null && getComputedStyle(button).display !== "none";
+      return {
+        more: wrap.classList.contains("hm-more"),
+        scrolled: wrap.classList.contains("hm-sx"),
+        mask: getComputedStyle(wrap).maskImage,
+        visible,
+        right: box ? box.right : 0,
+        middle: box ? box.top + box.height / 2 : 0,
+        wrapRight: wrap.getBoundingClientRect().left + wrap.clientWidth,
+        head: head.getBoundingClientRect(),
+        background: button ? getComputedStyle(button).backgroundColor : "",
+        card: getComputedStyle(card).backgroundColor,
+        edge: getComputedStyle(head.cells[0] as HTMLElement).boxShadow,
+      };
+    });
+
+  for (const scheme of ["light", "dark"] as const)
+    for (const name of ["top", "tall"])
+      it(`fades the cut edge and points right while columns are hidden, until the last column shows (${name}, ${scheme}, 390px)`, async () => {
+        const page = await open(name, 390);
+        await page.emulateMedia({ colorScheme: scheme });
+        const start = await cue(page);
+        expect(start.more).toBe(true);
+        expect(start.scrolled).toBe(false);
+        expect(start.mask).toContain("linear-gradient");
+        expect(start.visible).toBe(true);
+        expect(Math.abs(start.right - start.wrapRight)).toBeLessThan(1);
+        expect(start.middle).toBeGreaterThan(start.head.top);
+        expect(start.middle).toBeLessThan(start.head.bottom);
+        expect(start.background).toBe(start.card);
+        expect(start.edge).not.toContain("-1px 0px 0px 0px inset");
+        await page.click(".hm-more-cue");
+        await page.waitForFunction(
+          () => (document.querySelector(".hm-table-wrap") as HTMLElement).scrollLeft > 0,
+        );
+        const moved = await cue(page);
+        expect(moved.scrolled).toBe(true);
+        expect(moved.visible).toBe(false);
+        expect(moved.edge).toContain("inset");
+        await page.locator(".hm-table-wrap").evaluate((n) => {
+          n.scrollLeft = n.scrollWidth;
+        });
+        await page.waitForFunction(
+          () => !document.querySelector(".hm-table-wrap")?.classList.contains("hm-more"),
+        );
+        expect((await cue(page)).mask).toBe("none");
+        await page.close();
+      });
+
+  it("shows no cue when every column fits, as on a desktop", async () => {
+    const page = await open("tall");
+    const state = await cue(page);
+    expect(state.more).toBe(false);
+    expect(state.visible).toBe(false);
+    expect(state.mask).toBe("none");
+    await page.close();
+  });
+
+  it("leaves the cue out of print", async () => {
+    const page = await open("top", 390);
+    await page.emulateMedia({ media: "print" });
+    const state = await cue(page);
+    expect(state.visible).toBe(false);
+    expect(state.mask).toBe("none");
+    await page.close();
+  });
+});
+
 describe("CSV download", () => {
   it("is offered once the runtime runs, and saves the rows as shown, with Other and the total", async () => {
     const page = await open("top");
