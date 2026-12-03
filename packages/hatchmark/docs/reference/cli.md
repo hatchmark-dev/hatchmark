@@ -241,7 +241,10 @@ The block brings its own metrics, grain and groups, so `metrics`, `grain`, `by`,
 `limit` are HM3007 beside it. `range`, `as_of`, `compare`, `filters` and `segments` read the
 block as the page would under them. A range the page's period filter offers, a filter that picks
 values a page select offers, and segments the page's segment control offers read the page with
-that pick, as a reader would see it; `segments: []` clears the selection.
+that pick, as a reader would see it; `segments: []` clears the selection. A block of a dashboard
+on which no block reads data, such as a page of text notes, has no as-of date and no answer: the
+query fails with HM4032. A block on a dashboard where any block reads data, a text block included,
+answers with that dashboard's as-of date, even when none of its metrics has a time column.
 
 ```sh
 hatchmark query --query '{"dashboard":"revenue","block":"waterfall_5"}'

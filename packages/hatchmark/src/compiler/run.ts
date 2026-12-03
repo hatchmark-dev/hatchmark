@@ -44,6 +44,7 @@ import {
   type QueryExecutor,
   type QueryPlan,
   type QueryResult,
+  readsNoData,
   readsRawSql,
 } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
@@ -146,6 +147,10 @@ const startOf = (date: string, timezone: string) => fromLocal(parseInstant(date)
  * the as-of date is the last local date before T. Every window is then checked against the supported
  * dates.
  *
+ * A plan that reads no data (readsNoData) measures nothing, unless readsData says a page it stands
+ * for does: its context is undated and ends at the last supported date, which assembly leaves out
+ * of the page.
+ *
  * Errors: HM4011 when "latest_data" has no voting horizon to resolve from; HM2015 when a horizon
  * cannot be measured or a date is out of range. Warnings: HM4010 for a source more than a day
  * behind T, HM4012 for a column whose newest value is more than a day after the build machine's clock
@@ -160,7 +165,24 @@ export async function executionContext(
   executor: DashboardExecutor,
   now?: Date,
   voting?: ReadonlySet<string>,
+  readsData = false,
 ): Promise<{ context?: ExecutionContext; diagnostics: Diagnostic[] }> {
+  if (readsNoData(plan) && !readsData) {
+    const end = formatInstant(startOf(nextDay(SUPPORTED_DATES.last), plan.timezone));
+    return {
+      context: {
+        asOf: SUPPORTED_DATES.last,
+        timezone: plan.timezone,
+        anchors: plan.anchors,
+        bindings: {},
+        asOfInstant: end,
+        horizons: [],
+        pageThrough: end,
+        undated: true,
+      },
+      diagnostics: [],
+    };
+  }
   const votes = (h: PlannedHorizon) =>
     h.votes && (voting === undefined || voting.has(horizonKey(h)));
   const config = project.config;
@@ -234,24 +256,6 @@ export async function executionContext(
       .filter((v): v is bigint => v !== undefined)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
-    if (picked === undefined && plan.queries.length === 0) {
-      const page = project.dashboards.get(plan.dashboard);
-      return {
-        diagnostics: [
-          {
-            code: "HM4011",
-            severity: "error",
-            message: `${asOfRule} needs a source to resolve from, but no block on this page reads data`,
-            ...(page ? { file: page.file } : {}),
-            help:
-              page?.spec?.period === undefined
-                ? "give the page a fixed period, such as period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }, or add a block whose metric has a time column on a source with dates and without freshness through: as_of"
-                : "set period.asOf to a date, or add a block whose metric has a time column on a source with dates and without freshness through: as_of",
-            docs: docsCommand("HM4011"),
-          },
-        ],
-      };
-    }
     if (picked === undefined) {
       const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {
@@ -522,6 +526,12 @@ export interface RunOptions {
   geographies?: Readonly<Record<string, readonly GeographyId[]>>;
   /** Whether text cards are checked against the cards in their row (HM5051). Defaults to true. */
   textFit?: boolean;
+  /**
+   * Whether the page this plan stands for reads data, such as the dashboard a query's block comes
+   * from: a plan that reads no data of its own then resolves the page's as-of instead of having
+   * none. Defaults to false.
+   */
+  readsData?: boolean;
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>
@@ -566,6 +576,7 @@ export async function runDashboardBindings(
     executor,
     now,
     options.voting === undefined ? undefined : new Set(options.voting.map(horizonKey)),
+    options.readsData,
   );
   diagnostics.push(...resolved.diagnostics);
   const base = resolved.context;

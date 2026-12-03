@@ -606,7 +606,7 @@ function spanSql(c: Case, s: { start: string; end: string; startAt?: string; end
 
 async function check(c: Case, data: DashboardData | undefined, where: string): Promise<string[]> {
   const out: string[] = [];
-  if (!data) return [`${where}: no data`];
+  if (!data?.asOf) return [`${where}: no data`];
   const blocks = new Map<string, BlockData>(data.blocks.map((b) => [b.id, b]));
   const own = data.horizons?.find((h) => h.source === "bal")?.through;
   const T = data.horizons?.length

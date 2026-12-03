@@ -93,7 +93,11 @@ export async function explainDashboard(
   } catch (error) {
     return { diagnostics: [...diagnostics, dataFailure("", error)] };
   }
-  return { blocks: explained, asOf: context.asOf, diagnostics };
+  return {
+    blocks: explained,
+    ...(context.undated ? {} : { asOf: context.asOf }),
+    diagnostics,
+  };
 }
 
 const CANONICAL = "explain";

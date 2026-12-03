@@ -240,7 +240,7 @@ export interface DashboardDrawList {
   name: string;
   title: string;
   description?: string;
-  asOf: string;
+  asOf?: string;
   locale: string;
   font: { family: string; weights: number[] };
   palette: Record<Mode, DrawPalette>;
@@ -1400,7 +1400,7 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
     name: data.name,
     title: data.title,
     ...(data.description ? { description: data.description } : {}),
-    asOf: data.asOf,
+    ...(data.asOf === undefined ? {} : { asOf: data.asOf }),
     locale: data.locale,
     font: { family: theme.font.family, weights: [400, 500, 600] },
     palette,

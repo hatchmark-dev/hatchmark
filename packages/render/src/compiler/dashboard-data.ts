@@ -1004,8 +1004,12 @@ export interface DashboardData {
   description?: string;
   /** Project name from hatchmark.yaml. */
   project: string;
-  /** The resolved end date of every window (latest_data resolved once per plan). */
-  asOf: string;
+  /**
+   * The resolved end date of every window (latest_data resolved once per plan). Absent when no
+   * block on the page reads data, which also leaves out period.current, period.previous,
+   * asOfTime and periodFilter.
+   */
+  asOf?: string;
   /**
    * The instant the page's data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it is before the end
    * of the as-of date (RFC 0001 section 6.6): partway through that date, or on an earlier date when

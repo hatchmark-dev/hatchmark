@@ -26,7 +26,11 @@ const CONTEXT_KEYS = [
 ] as const satisfies readonly (keyof DashboardData)[];
 
 /** The dashboard-level fields block renderers read. */
-export type BlockContext = Pick<DashboardData, (typeof CONTEXT_KEYS)[number]>;
+export interface BlockContext
+  extends Omit<Pick<DashboardData, (typeof CONTEXT_KEYS)[number]>, "asOf"> {
+  /** The resolved end date of every window (latest_data resolved once per plan). */
+  asOf: string;
+}
 
 /** The filter state a payload was computed for, in page URL terms. */
 export interface BlockState {
@@ -141,6 +145,7 @@ export function payloadDashboard(payload: BlockPayload): DashboardData {
 /**
  * The payload of one block of a dashboard's data. Its range texts are those drawing the block at
  * every page tier formats, so a client draws it with the server's dates whatever its ICU.
+ * Undefined for a block the data lacks, and for every block of a page that reads no data.
  */
 export function blockPayload(
   data: DashboardData,
@@ -150,10 +155,13 @@ export function blockPayload(
 ): BlockPayload | undefined {
   const { geographies, ...picked } = options;
   const block = data.blocks.find((b) => b.id === blockId);
-  if (block === undefined) return undefined;
-  const context = Object.fromEntries(
-    CONTEXT_KEYS.flatMap((key) => (data[key] === undefined ? [] : [[key, data[key]]])),
-  ) as BlockContext;
+  if (block === undefined || data.asOf === undefined) return undefined;
+  const context: BlockContext = {
+    ...(Object.fromEntries(
+      CONTEXT_KEYS.flatMap((key) => (data[key] === undefined ? [] : [[key, data[key]]])),
+    ) as Omit<BlockContext, "asOf">),
+    asOf: data.asOf,
+  };
   const metrics = namedMetrics(block, data.metrics);
   const one: DashboardData = { ...context, metrics, blocks: [block] };
   const theme = themeFor(look.palette);

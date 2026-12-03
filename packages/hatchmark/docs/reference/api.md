@@ -100,6 +100,9 @@ reads. Its JSON Schema ships in the package as `schema/block-1.schema.json`.
   shows the block without it, as the page drops it.
 - Payloads are the same for the same state of the same build, except `freshness`.
 - Within `block/1`, fields and block kinds are only added. Ignore fields you don't know.
+- A dashboard on which no block reads data, such as a page of text notes, has no as-of date, so
+  its blocks have no payload: the block route answers 404, and `types.d.ts` leaves them out. Its
+  draw routes still answer.
 
 ## Draw lists
 
@@ -148,6 +151,7 @@ Errors answer a diagnostic report, the JSON `check --json` prints, with an HTTP 
 | Code   | Status | When                                                                                           |
 | ------ | ------ | ---------------------------------------------------------------------------------------------- |
 | HM0002 | 404    | No such dashboard, block or route; `expected` lists what exists                                |
+| HM0002 | 404    | A block of a dashboard on which no block reads data; its draw routes still answer              |
 | HM0002 | 400    | A filter the dashboard doesn't have, or a value it doesn't accept; `expected` lists the values |
 | HM6001 | 401    | `/embed/v1` without a bearer token, or with one serve doesn't hold                             |
 | HM6004 | 503    | No good build yet; `Retry-After` says when to retry                                            |

@@ -46,9 +46,13 @@ const literal = (value: string) => JSON.stringify(value);
 const union = (values: readonly string[]) =>
   values.length === 0 ? "never" : [...new Set(values)].map(literal).join(" | ");
 
-/** The build's blocks, periods and filters as TypeScript, registered for @hatchmark/elements. */
+/**
+ * The build's blocks, periods and filters as TypeScript, registered for @hatchmark/elements. Pages
+ * that read no data have no block payloads, so their blocks are left out.
+ */
 export function apiTypes(project: Project, pages: readonly PageData[]): string {
   const blocks = pages.flatMap(({ data }) => {
+    if (data.asOf === undefined) return [];
     const spec = project.dashboards.get(data.name);
     const positional = new Set(
       leafBlocks(spec?.spec?.blocks ?? []).flatMap(({ block, index: i }) =>

@@ -1427,6 +1427,34 @@ export function planDashboard(
   };
 }
 
+/**
+ * HM4029 for the period and the period filter of a dashboard on which no block reads data
+ * (readsNoData), which therefore has no as-of date.
+ */
+export function unusedPeriods(file: SpecFile<"dashboard">): Diagnostic[] {
+  const spec = file.spec;
+  if (spec === undefined) return [];
+  const filters = (spec.filters ?? []).flatMap((filter, i) =>
+    filter.type === "period"
+      ? [{ pointer: `/filters/${i}`, what: `period filter "${filter.id}"` }]
+      : [],
+  );
+  const periods = [
+    ...(spec.period === undefined ? [] : [{ pointer: "/period", what: "period" }]),
+    ...filters,
+  ];
+  return periods.map(({ pointer, what }) => ({
+    code: "HM4029",
+    severity: "warning",
+    message: `the page sets a ${what}, but no block on it reads data, so the page has no as-of date and the ${what} has no effect`,
+    file: file.file,
+    pointer,
+    ...file.document.locationOf(pointer),
+    help: `remove the ${what}, or add a block that reads data`,
+    docs: docsCommand("HM4029"),
+  }));
+}
+
 /** Plans one block; its queries carry the same ids as in planDashboard's plan. */
 export function planBlock(
   project: Project,
