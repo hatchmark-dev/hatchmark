@@ -17,7 +17,7 @@ import {
   cssVar,
   type MapColor,
   modeRules,
-  onMapColor,
+  onTileColor,
   sizeCss,
   type Theme,
   type ThemeRoot,
@@ -592,8 +592,8 @@ function tileLabels(
 
 function tileLabelPaint(ctx: RenderContext, fill: MapColor | undefined): string {
   if (fill === undefined) return ctx.paint.attrs("text");
-  if (ctx.paint.mode === undefined) return ` class="hm-on-${fill}"`;
-  return ` fill="${onMapColor(ctx.theme, ctx.paint.mode, fill)}"`;
+  if (ctx.paint.mode === undefined) return ` class="hm-tile-on-${fill}"`;
+  return ` fill="${onTileColor(ctx.theme, ctx.paint.mode, fill)}"`;
 }
 
 /**
@@ -680,10 +680,10 @@ export function mapStyles(theme: Theme): string {
 /** Category map styles: the key's swatches and counts, and the list grouped by value. */
 export function categoryMapStyles(theme: Theme, root: ThemeRoot): string {
   const vars = (mode: "light" | "dark") =>
-    CATEGORY_MAP_COLORS.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
+    CATEGORY_MAP_COLORS.map((k) => `--hm-tile-on-${k}:${onTileColor(theme, mode, k)}`).join(";");
   return [
     ...modeRules(root, vars("light"), vars("dark")),
-    CATEGORY_MAP_COLORS.map((k) => `.hm-on-${k}{fill:var(--hm-on-${k})}`).join(""),
+    CATEGORY_MAP_COLORS.map((k) => `.hm-tile-on-${k}{fill:var(--hm-tile-on-${k})}`).join(""),
     `.hm-map-cat{display:inline-flex;align-items:center;gap:6px}.hm-map-cat i,.hm-ml-gn i{width:10px;height:10px;border-radius:2px;flex:none}.hm-map-cat-n{color:var(--hm-text-subtle)}`,
     `.hm-map-cats li.hm-ml-g{margin-top:6px;font-weight:500;color:var(--hm-text)}.hm-map-cats li.hm-ml-g:first-child{margin-top:0}.hm-ml-gn{grid-column:1/4;display:flex;align-items:center;gap:6px;min-width:0}.hm-map-cats .hm-ml-v{grid-column:4;color:var(--hm-text-subtle);font-weight:400}.hm-map-cats .hm-ml-in{grid-column:1/-1;padding-left:16px}.hm-ml-gn i.hm-ml-nd{box-sizing:border-box;border:1px solid var(--hm-border-strong);background:repeating-linear-gradient(135deg,var(--hm-text-subtle) 0 1px,transparent 1px 3px)}`,
   ].join("");

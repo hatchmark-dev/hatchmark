@@ -34,7 +34,17 @@ interface Known {
   reason: string;
 }
 
-const KNOWN: Known[] = [];
+const KNOWN: Known[] = [
+  {
+    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/the-ledger\/.*)$/,
+    viewports: ["1440", "390"],
+    rule: "contrast",
+    scope: /^svg hm-card hm-map-card$/,
+    text: /^[A-Z]{2}$/,
+    atLeast: 3,
+    reason: "tile codes are light on mid-tone tiles wherever light text reaches 3:1",
+  },
+];
 
 const tolerated = (k: Known, page: string, viewport: string, f: Finding) =>
   k.page.test(page) &&

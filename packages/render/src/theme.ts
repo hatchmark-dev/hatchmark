@@ -564,3 +564,13 @@ export function onMapColor(theme: Theme, mode: Mode, key: MapColor): string {
   const [a, b] = [theme.color.light.accentContrast, theme.color.dark.accentContrast];
   return contrastRatio(fill, a) >= contrastRatio(fill, b) ? a : b;
 }
+
+export const TILE_LIGHT_TEXT_MIN = 3;
+
+/** A tile map code's colour on its tile: the light text wherever it reaches 3:1 on the fill, else the higher-contrast text. */
+export function onTileColor(theme: Theme, mode: Mode, key: MapColor): string {
+  const light = theme.color.light.accentContrast;
+  return contrastRatio(colorValue(theme, mode, key), light) >= TILE_LIGHT_TEXT_MIN
+    ? light
+    : onMapColor(theme, mode, key);
+}
