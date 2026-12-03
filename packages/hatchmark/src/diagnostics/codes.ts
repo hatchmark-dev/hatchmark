@@ -809,7 +809,7 @@ export const CODES = {
   HM4098: {
     title: "select value written as an unquoted number",
     explanation:
-      'YAML reads a default or an option written as a number as a number, and some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, and a number keeps about 16 digits, so 1.000000000000000001 is 1. A select filter on a text column compares the value as text, and one on an integer or DECIMAL column compares every digit, so the page would open on, or offer, another value than the one in the file. Build stops when a default or an option would change this way. Quote it, such as default: "1.0" or options: ["1.0", "1e3"], to keep it exactly as written.',
+      'YAML reads a default or an option written as a number as a number, and some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, and a number keeps about 16 digits, so 1.000000000000000001 is 1. A select filter on a text column compares the value as text, and one on an integer or DECIMAL column compares every digit, so the page would open on, or offer, another value than the one in the file. Check and build stop when a default would change this way, or an option on an integer or DECIMAL column, and warn about an option on a text column, which keeps the value it reads as. Quote it, such as default: "1.0" or options: ["1.0", "1e3"], to keep it exactly as written.',
   },
   HM4099: {
     title: "select default matches no row",

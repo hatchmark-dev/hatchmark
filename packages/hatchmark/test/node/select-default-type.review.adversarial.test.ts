@@ -242,8 +242,6 @@ describe("a select default written as a number that reads as other text", {
     ["default: 1e21", "/filters/0/default"],
     ["multiple: true, default: [1000, 1e3]", "/filters/0/default/1"],
     ["options: ['1.0', '1'], default: 1.0", "/filters/0/default"],
-    ["options: [1.0, 1e3]", "/filters/0/options/0"],
-    ["multiple: true, options: ['1e3', 1e3]", "/filters/0/options/1"],
   ] as const) {
     it(`stops check and build for ${filter}`, async () => {
       const { root } = await writeProject({

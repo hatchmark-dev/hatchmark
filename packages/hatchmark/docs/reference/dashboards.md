@@ -255,8 +255,10 @@ Keeps the rows whose `column` equals the chosen value, in every block whose sour
   that no row holds (HM4099).
 - On a text column (VARCHAR, ENUM, UUID), a `default` or an option is compared as text. Quote a
   number that YAML reads other than written, such as `"1.0"` or `"1e3"`, and on an integer or
-  DECIMAL column one with more digits than a number keeps, such as `"1.000000000000000001"`;
-  unquoted, build stops (HM4098).
+  DECIMAL column one with more digits than a number keeps, such as `"1.000000000000000001"`.
+  Unquoted, build stops (HM4098); an option on a text column only warns and keeps the value YAML
+  reads. A value an integer or DECIMAL column can't hold exactly, such as `"2.55"` on
+  `DECIMAL(4,1)`, matches no row.
 - With `options`, the choices are exactly those values, in that order, with no "All": every view is
   filtered to one of them. Use it when adding the values together means nothing, such as a scenario
   column (Budget, Forecast, Actual), a currency, or overlapping groups. Write each option as the
