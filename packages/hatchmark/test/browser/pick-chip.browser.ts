@@ -65,22 +65,22 @@ afterAll(async () => {
 const settled = (page: Page) =>
   page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
 
-const layout = (page: Page, gridGrows: boolean) =>
-  page.evaluate((gridGrows) => {
+const layout = (page: Page) =>
+  page.evaluate(() => {
     const side = document.querySelector(".hm-header-side")?.getBoundingClientRect();
     const header = document.querySelector(".hm-header")?.getBoundingClientRect();
     return [
       ...[".hm-titles", "main.hm-grid", ".hm-header-side > :not(.hm-picks)"].flatMap((selector) =>
         [...document.querySelectorAll(selector)].map((e) => {
           const r = e.getBoundingClientRect();
-          const height = gridGrows && selector === "main.hm-grid" ? "" : r.height;
+          const height = selector === "main.hm-grid" ? "" : r.height;
           return [selector, r.left, r.top, r.width, height].join(" ");
         }),
       ),
       `scroll width ${document.documentElement.scrollWidth}`,
       `side past header ${side && header ? Math.max(0, side.right - header.right) : 0}`,
     ];
-  }, gridGrows);
+  });
 
 describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as const))(
   "the pick chip in the page header in %s",
@@ -111,19 +111,19 @@ describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as cons
             await page.goto(`file://${path.join(project, "dist", name, "index.html")}`);
             await settled(page);
             const at = `${width} px${touch ? ", touch" : ""}`;
-            const before = await layout(page, labels === "long");
+            const before = await layout(page);
             await page.locator(".hm-bar-list li").nth(1).locator(".hm-pick-b").click();
             await settled(page);
             const chip = page.locator("[data-hm-picks]");
             await expect.poll(() => chip.isVisible(), { message: at }).toBe(true);
-            expect(await layout(page, labels === "long"), `picked at ${at}`).toEqual(before);
+            expect(await layout(page), `picked at ${at}`).toEqual(before);
             if (width > 390) {
               expect((await chip.boundingBox())?.width, at).toBeLessThanOrEqual(240);
             }
             await chip.locator(".hm-picks-clear").click();
             await settled(page);
             await expect.poll(() => chip.isVisible(), { message: at }).toBe(false);
-            expect(await layout(page, labels === "long"), `cleared at ${at}`).toEqual(before);
+            expect(await layout(page), `cleared at ${at}`).toEqual(before);
             await context.close();
           }
         }

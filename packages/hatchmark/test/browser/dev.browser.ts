@@ -224,7 +224,15 @@ const connected = (page: Page) =>
     timeout: 15_000,
   });
 
-async function expectLiveAgain(page: Page, root: string, restore: () => Promise<void>) {
+async function expectLiveAgain(
+  page: Page,
+  own: { root: string; events: DevEvent[] },
+  restore: () => Promise<void>,
+) {
+  const root = own.root;
+  const loads: number[] = [];
+  const started = Date.now();
+  page.on("load", () => loads.push(Date.now() - started));
   const reconnected = connected(page);
   await restore();
   await expect
@@ -245,9 +253,10 @@ async function expectLiveAgain(page: Page, root: string, restore: () => Promise<
   await expect
     .poll(() => page.locator(".hm-bar h2").textContent(), { timeout: 15_000 })
     .toBe("Channel revenue");
-  expect(await page.evaluate(() => (window as unknown as { hmMarker?: boolean }).hmMarker)).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate(() => (window as unknown as { hmMarker?: boolean }).hmMarker),
+    `reloaded after the file came back: loads at ${JSON.stringify(loads)} ms, dev events ${JSON.stringify(own.events.map((e) => [e.event, (e.data as { dashboard?: string }).dashboard]))}`,
+  ).toBe(true);
 }
 
 describe("an open dev tab whose dashboard comes and goes", () => {
@@ -274,7 +283,7 @@ describe("an open dev tab whose dashboard comes and goes", () => {
         .toBe("Dashboard removed");
       await removed;
       expect(await page.locator("#hm-dev-overlay").count()).toBe(0);
-      await expectLiveAgain(page, own.root, () =>
+      await expectLiveAgain(page, own, () =>
         writeFile(path.join(own.root, "dashboards/sales.yaml"), good),
       );
     } finally {
@@ -299,7 +308,7 @@ describe("an open dev tab whose dashboard comes and goes", () => {
         .poll(() => page.locator("h1").textContent(), { timeout: 15_000 })
         .toBe("Dashboard removed");
       await removed;
-      await expectLiveAgain(page, own.root, () => rename(hold, file));
+      await expectLiveAgain(page, own, () => rename(hold, file));
     } finally {
       await page.close();
       await own.close();
@@ -336,7 +345,7 @@ describe("an open dev tab whose dashboard comes and goes", () => {
         .toBe(true);
       await own.server.idle();
       expect(await page.locator("h1").textContent()).toBe("Dashboard removed");
-      await expectLiveAgain(page, own.root, async () => release());
+      await expectLiveAgain(page, own, async () => release());
     } finally {
       await page.close();
       await own.close();
