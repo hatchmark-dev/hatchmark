@@ -11,7 +11,12 @@ import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js"
 import { pickHasRows } from "./pick-rows.js";
 import type { ExecutionContext, ParamBindings, PlannedQuery } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
-import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run.js";
+import {
+  blockingErrors,
+  type DashboardExecutor,
+  dataFailure,
+  runDashboardBindings,
+} from "./run.js";
 
 /**
  * What a static page embeds so its segment and select filters work without a server: the
@@ -131,6 +136,55 @@ export function compareOptions(locale: string): (a: SelectOption, b: SelectOptio
 }
 
 /**
+ * HM3007 for each listed option of a select filter that names the same map region as an earlier
+ * one under another spelling, since both would fall under one choice. Only filters a planned block
+ * reads are checked, and none whose id another filter repeats. Errors in other dashboards don't stop
+ * it; errors in this one do, as they stop its build.
+ */
+export function repeatedRegionOptions(project: Project, dashboard: string): Diagnostic[] {
+  const file = project.dashboards.get(dashboard);
+  if (file === undefined || blockingErrors(project, dashboard).length > 0) return [];
+  const { plan } = planDashboard(project, dashboard);
+  if (plan === undefined) return [];
+  const read = new Set(plan.queries.flatMap((q) => q.params.map((p) => p.id)));
+  const ids = (file.spec?.filters ?? []).map((f) => f.id);
+  return plan.params.flatMap((param) => {
+    if (
+      param.kind !== "select" ||
+      param.options === undefined ||
+      param.geos === undefined ||
+      !read.has(param.id) ||
+      ids.indexOf(param.id) !== ids.lastIndexOf(param.id)
+    )
+      return [];
+    const at = ids.indexOf(param.id);
+    const firsts = new Map<string, SelectValue>();
+    return param.options.flatMap((value, j): Diagnostic[] => {
+      const key = optionKey(value, param.geos);
+      const first = firsts.get(key);
+      if (first === undefined) {
+        firsts.set(key, value);
+        return [];
+      }
+      if (String(first) === String(value)) return [];
+      const pointer = `/filters/${at}/options/${j}`;
+      return [
+        {
+          code: "HM3007",
+          severity: "error",
+          message: `option ${JSON.stringify(value)} of filter "${param.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
+          file: file.file,
+          pointer,
+          ...file.document.locationOf(pointer),
+          help: "list each region once",
+          docs: docsCommand("HM3007"),
+        },
+      ];
+    });
+  });
+}
+
+/**
  * The choices of each select filter the page shows: the distinct values of its column in every
  * source it filters, over all rows, plus its default's values when no row holds them. Nulls and
  * empty text are left out (they show under "All" only). Values naming one map region share an
@@ -228,20 +282,7 @@ async function selectChoices(
       const listed = new Map<string, SelectOption>();
       param.options.forEach((value, j) => {
         const key = optionKey(value, param.geos);
-        if (listed.has(key)) {
-          const first = param.options?.find((o) => optionKey(o, param.geos) === key);
-          if (String(first) === String(value)) return;
-          const pointer = `/filters/${at}/options/${j}`;
-          unmatched.push({
-            code: "HM3007",
-            severity: "error",
-            message: `option ${JSON.stringify(value)} of filter "${filter.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
-            ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-            help: "list each region once",
-            docs: docsCommand("HM3007"),
-          });
-          return;
-        }
+        if (listed.has(key)) return;
         listed.set(key, { key, value: options.get(key)?.value ?? value });
         if (options.has(key)) return;
         const pointer = `/filters/${at}/options/${j}`;
@@ -326,6 +367,8 @@ export async function runSegmentData(
   const filter = file?.spec?.filters?.find((f) => f.type === "segment");
   const segment = filter !== undefined && base.segmentFilter !== undefined ? filter : undefined;
   if (segment === undefined && (base.selectFilters ?? []).length === 0) return { diagnostics: [] };
+  const repeated = repeatedRegionOptions(project, dashboard);
+  if (repeated.length > 0) return { diagnostics: repeated };
   const choices = await selectChoices(project, dashboard, executor, base);
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
   const { selects, mixed, unmatched } = choices;

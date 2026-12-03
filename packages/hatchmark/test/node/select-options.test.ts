@@ -4,7 +4,7 @@ import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SegmentData, stateKey } from "../../src/compiler/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
+import { buildProject, checkProject, metric, removeProjects, writeProject } from "./fixture.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -179,43 +179,174 @@ describe("select filter with options", () => {
   });
 });
 
-it("refuses two spellings of one map region as two options", async () => {
-  const { root } = await writeProject({
-    "hatchmark.yaml": {
-      ...PROJECT_DEFAULTS,
-      name: "states",
-      timezone: "UTC",
-      sources: { orders: { type: "csv", path: "data/orders.csv" } },
-    },
-    "data/orders.csv":
-      "ordered_at,state,amount\n2026-05-02T12:00:00Z,CA,1\n2026-05-03T12:00:00Z,California,2\n2026-05-04T12:00:00Z,TX,4\n",
-    "metrics/revenue.yaml": metric({
-      type: "aggregate",
-      time: "ordered_at",
-      table: "orders",
-      aggregate: "sum",
-      column: "amount",
-    }),
-    "dashboards/d.yaml": {
-      title: "D",
-      period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
-      filters: [
-        { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
-      ],
-      blocks: [
-        { type: "kpi", id: "k", metric: "revenue" },
-        { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
-      ],
-    },
+describe("two spellings of one map region as two options", () => {
+  const regionProject = (filter: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "states",
+        timezone: "UTC",
+        sources: { orders: { type: "csv", path: "data/orders.csv" } },
+      },
+      "data/orders.csv":
+        "ordered_at,state,amount\n2026-05-02T12:00:00Z,CA,1\n2026-05-03T12:00:00Z,California,2\n2026-05-04T12:00:00Z,TX,4\n",
+      "metrics/revenue.yaml": metric({
+        type: "aggregate",
+        time: "ordered_at",
+        table: "orders",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+        filters: [{ type: "select", id: "state", column: "state", ...filter }],
+        blocks: [
+          { type: "kpi", id: "k", metric: "revenue" },
+          { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+        ],
+      },
+      ...extra,
+    });
+  const repeated = (report: unknown) =>
+    (report as { diagnostics: Diagnostic[] }).diagnostics
+      .filter((d) => d.code === "HM3007")
+      .map((d) => [d.pointer, d.message]);
+  const CALIFORNIA = [
+    "/filters/0/options/1",
+    'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
+  ];
+
+  it("refuses them at build and at check", async () => {
+    const { root } = await regionProject({ options: ["CA", "California", "TX"] });
+    for (const result of [await buildProject(root), await checkProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(repeated(result.report)).toEqual([CALIFORNIA]);
+    }
   });
-  const built = await buildProject(root);
-  expect(built.code).not.toBe(0);
-  expect(
-    (built.report as { diagnostics: Diagnostic[] }).diagnostics.find((d) => d.code === "HM3007"),
-  ).toMatchObject({
-    pointer: "/filters/0/options/1",
-    message:
-      'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
+
+  it("refuses them at check of one file while another dashboard has errors", async () => {
+    const { root } = await regionProject(
+      { options: ["CA", "California", "TX"] },
+      {
+        "dashboards/z.yaml": {
+          title: "Z",
+          blocks: [{ type: "kpi", id: "k", metric: "no_such_metric" }],
+        },
+      },
+    );
+    for (const result of [
+      await buildProject(root),
+      await checkProject(root, ["dashboards/d.yaml"]),
+    ]) {
+      expect(result.code).not.toBe(0);
+      expect(repeated(result.report)).toEqual([CALIFORNIA]);
+    }
+  });
+
+  it("skips a filter the page does not show, as build does", async () => {
+    const constant = metric({ type: "formula", expr: "1" });
+    const map = { type: "map", id: "m", geo: "us-states", region: "state", value: "constant" };
+    const unread = await regionProject(
+      { options: ["CA", "California", "TX"] },
+      {
+        "metrics/constant.yaml": constant,
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+          ],
+          blocks: [{ type: "kpi", id: "k", metric: "constant" }, map],
+        },
+      },
+    );
+    const renamed = await regionProject(
+      {},
+      {
+        "data/orders.csv":
+          "ordered_at,channel,amount\n2026-05-02T12:00:00Z,Email,1\n2026-05-03T12:00:00Z,Paid,2\n",
+        "metrics/constant.yaml": constant,
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+            { type: "select", id: "channel", column: "channel" },
+          ],
+          blocks: [{ type: "kpi", id: "k", metric: "revenue" }, map],
+        },
+      },
+    );
+    const leftOut = await regionProject(
+      { options: ["CA", "California", "TX"] },
+      {
+        "metrics/revenue.yaml": metric({
+          type: "aggregate",
+          time: "ordered_at",
+          table: "orders",
+          aggregate: "sum",
+          column: "amount",
+          trailing: { days: 30 },
+        }),
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+          ],
+          blocks: [
+            { type: "text", id: "intro", markdown: "Static introduction" },
+            { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+          ],
+        },
+      },
+    );
+    for (const { root } of [unread, renamed, leftOut]) {
+      for (const result of [await buildProject(root), await checkProject(root)]) {
+        expect(repeated(result.report)).toEqual([]);
+        expect(result.code).toBe(0);
+      }
+    }
+  });
+
+  it("reports only the duplicate id when two filters share it, as build does", async () => {
+    const { root } = await regionProject(
+      {},
+      {
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+          filters: [
+            { type: "select", id: "state", column: "state", options: ["TX", "NY"] },
+            { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+          ],
+          blocks: [
+            { type: "kpi", id: "k", metric: "revenue" },
+            { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+          ],
+        },
+      },
+    );
+    for (const result of [await buildProject(root), await checkProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(
+        (result.report as { diagnostics: Diagnostic[] }).diagnostics
+          .filter((d) => d.severity === "error")
+          .map((d) => [d.code, d.pointer]),
+      ).toEqual([["HM2008", "/filters/1/id"]]);
+    }
+  });
+
+  it("refuses them at build when the filter would also make too many combinations", async () => {
+    const { root } = await regionProject({
+      multiple: true,
+      options: ["CA", "California", "TX", "NY", "WA", "OR", "NV", "AZ", "UT", "CO"],
+    });
+    for (const result of [await buildProject(root), await checkProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(repeated(result.report)).toEqual([CALIFORNIA]);
+    }
   });
 });
 

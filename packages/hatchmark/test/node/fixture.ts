@@ -73,8 +73,19 @@ export async function buildProject(
   root: string,
   args: string[] = [],
 ): Promise<{ code: number; report: unknown }> {
+  return runCli(["build", "--json", "--cwd", root, ...args], root);
+}
+
+export async function checkProject(
+  root: string,
+  args: string[] = [],
+): Promise<{ code: number; report: unknown }> {
+  return runCli(["check", "--json", "--cwd", root, ...args], root);
+}
+
+async function runCli(args: string[], root: string): Promise<{ code: number; report: unknown }> {
   let stdout = "";
-  const code = await cli(["build", "--json", "--cwd", root, ...args], {
+  const code = await cli(args, {
     stdout: (t) => {
       stdout += t;
     },
