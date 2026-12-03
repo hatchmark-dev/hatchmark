@@ -1,9 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DuckDBTimestampTZValue } from "@duckdb/node-api";
+import { DatabaseSync } from "node:sqlite";
+import { DuckDBInstance, DuckDBTimestampTZValue } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
+import { columnValues, openDataSession } from "../../src/node/index.js";
+import type { ProjectConfig } from "../../src/spec/index.js";
 
 let root = "";
 let project = "";
@@ -42,11 +45,11 @@ function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
-async function withProject(fn: (dir: string) => Promise<void>) {
+async function withProject(fn: (dir: string) => Promise<void>, name = "p") {
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-data-"));
   try {
-    expect((await cli(["init", "p"], dir)).code).toBe(0);
-    await fn(path.join(dir, "p"));
+    expect((await cli(["init", name], dir)).code).toBe(0);
+    await fn(path.join(dir, name));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -366,6 +369,157 @@ describe("hatchmark data query", () => {
     expect(result.code).toBe(2);
     expect(result.json().diagnostics[0]).toMatchObject({ code: "HM0009", expected: ["orders"] });
     expect((await cli(["data", "query", "SELEC 1"])).json().diagnostics[0].code).toBe("HM0009");
+  });
+});
+
+describe("data query and column values on DuckDB and SQLite files", () => {
+  async function withFiles(fn: (p: string) => Promise<void>, name = "p") {
+    await withProject(async (p) => {
+      const instance = await DuckDBInstance.create(path.join(p, "data/sales.duckdb"));
+      const connection = await instance.connect();
+      await connection.run("CREATE SCHEMA crm");
+      await connection.run(
+        "CREATE TABLE crm.deals AS SELECT i AS id, ['won', 'lost', 'open'][1 + i % 3] AS stage, i * 10 AS amount FROM range(1, 301) t(i)",
+      );
+      connection.closeSync();
+      instance.closeSync();
+      const db = new DatabaseSync(path.join(p, "data/support.sqlite"));
+      db.exec("CREATE TABLE tickets (id INTEGER, status TEXT)");
+      const insert = db.prepare("INSERT INTO tickets VALUES (?, ?)");
+      for (let i = 1; i <= 50; i++) insert.run(i, i % 5 === 0 ? "closed" : "open");
+      db.close();
+      const config = await readFile(path.join(p, "hatchmark.yaml"), "utf8");
+      await writeFile(
+        path.join(p, "hatchmark.yaml"),
+        config.replace(
+          "sources:\n",
+          "sources:\n  deals:\n    type: duckdb\n    path: data/sales.duckdb\n    table: crm.deals\n  tickets:\n    type: sqlite\n    path: data/support.sqlite\n    table: tickets\n",
+        ),
+      );
+      await fn(p);
+    }, name);
+  }
+
+  it("reads each file, alone and joined with a CSV source", async () => {
+    await withFiles(async (p) => {
+      const deals = await cli(
+        [
+          "data",
+          "query",
+          "SELECT stage, count(*) AS n, sum(amount) AS total FROM deals GROUP BY 1 ORDER BY 1",
+        ],
+        p,
+      );
+      expect(deals.code).toBe(0);
+      expect(deals.json().rows).toEqual([
+        ["lost", 100, 149500],
+        ["open", 100, 150500],
+        ["won", 100, 151500],
+      ]);
+      const tickets = await cli(
+        ["data", "query", "SELECT status, count(*) AS n FROM tickets GROUP BY 1 ORDER BY 1"],
+        p,
+      );
+      expect(tickets.code).toBe(0);
+      expect(tickets.json().rows).toEqual([
+        ["closed", 10],
+        ["open", 40],
+      ]);
+      const joined = await cli(
+        [
+          "data",
+          "query",
+          "SELECT count(*) AS n FROM deals JOIN tickets USING (id) CROSS JOIN (SELECT 1 FROM orders LIMIT 1)",
+        ],
+        p,
+      );
+      expect(joined.code).toBe(0);
+      expect(joined.json().sources).toEqual(["deals", "orders", "tickets"]);
+      expect(joined.json().rows).toEqual([[50]]);
+      const config = {
+        sources: {
+          deals: { type: "duckdb", path: "data/sales.duckdb", table: "crm.deals" },
+          tickets: { type: "sqlite", path: "data/support.sqlite", table: "tickets" },
+        },
+      } as unknown as ProjectConfig;
+      const values = columnValues(() => openDataSession({ root: p, config }));
+      expect(await values("deals", ["stage"], 10)).toEqual({
+        stage: { values: ["lost", "open", "won"], more: false },
+      });
+      expect(await values("tickets", ["status"], 1)).toEqual({
+        status: { values: ["closed"], more: true },
+      });
+    });
+  });
+
+  it("reads every source type when the project and temp folders hold glob characters", async () => {
+    const own = await mkdtemp(path.join(tmpdir(), "hatchmark-tmp-"));
+    const temp = path.join(own, "t[1]");
+    await mkdir(temp);
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = temp;
+    try {
+      await withFiles(async (p) => {
+        const sibling = path.join(path.dirname(p), "p1");
+        await mkdir(path.join(sibling, "data"), { recursive: true });
+        await writeFile(path.join(sibling, "data/orders.csv"), "region\nsibling\n");
+        const rows = parseCsv(await readFile(path.join(p, "data/orders.csv"), "utf8")).length;
+        const counts = await cli(
+          [
+            "data",
+            "query",
+            "SELECT (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM deals) AS deals, (SELECT count(*) FROM tickets) AS tickets",
+          ],
+          p,
+        );
+        expect(counts.json().diagnostics ?? []).toEqual([]);
+        expect(counts.code).toBe(0);
+        expect(counts.json().rows).toEqual([[rows, 300, 50]]);
+        const regions = await cli(["data", "query", "SELECT DISTINCT region FROM orders"], p);
+        expect(regions.json().rows).not.toContainEqual(["sibling"]);
+        for (const name of ["orders", "deals", "tickets"]) {
+          expect((await cli(["data", "describe", name], p)).code, name).toBe(0);
+        }
+        const leak = await cli(
+          ["data", "query", `SELECT * FROM read_csv('${path.join(sibling, "data/orders.csv")}')`],
+          p,
+        );
+        expect(leak.json().ok).toBe(false);
+      }, "p[1]");
+      expect(await readdir(temp)).toEqual([]);
+    } finally {
+      process.env.TMPDIR = saved;
+      if (saved === undefined) delete process.env.TMPDIR;
+      await rm(own, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps other files out of reach and removes its copies", async () => {
+    const own = await mkdtemp(path.join(tmpdir(), "hatchmark-tmp-"));
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = own;
+    try {
+      await withFiles(async (p) => {
+        for (const read of [
+          `read_text('${path.join(p, "hatchmark.yaml")}')`,
+          `read_text('${path.join(own, "*", "*")}')`,
+          `glob('${path.join(own, "**")}')`,
+        ]) {
+          const result = await cli(
+            ["data", "query", `SELECT (SELECT count(*) FROM deals) AS n, * FROM ${read}`],
+            p,
+          );
+          expect(result.json().ok, read).toBe(false);
+        }
+        expect((await cli(["data", "query", "SELECT count(*) FROM tickets"], p)).code).toBe(0);
+        expect((await cli(["data", "describe", "deals"], p)).code).toBe(0);
+      });
+      expect((await readdir(own)).filter((name) => name.startsWith("hatchmark-"))).toEqual([]);
+    } finally {
+      process.env.TMPDIR = saved;
+      if (saved === undefined) delete process.env.TMPDIR;
+      await rm(own, { recursive: true, force: true });
+    }
   });
 });
 

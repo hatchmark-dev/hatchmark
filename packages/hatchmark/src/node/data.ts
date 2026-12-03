@@ -23,8 +23,8 @@ import {
   type ProjectConfig,
 } from "../spec/index.js";
 import { DatabaseError, type DatabaseStore } from "./database.js";
-import { type LoadedSource, loadSource } from "./duckdb.js";
-import { copyPath } from "./state.js";
+import { type LoadedSource, loadSource, openScratch, sourcePaths } from "./duckdb.js";
+import { copyPath, literalGlob } from "./state.js";
 
 export type ColumnKind = "time" | "number" | "boolean" | "text" | "other";
 export type JsonValue =
@@ -132,6 +132,8 @@ export async function openDataSession(options: {
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
   await connection.run("SET preserve_insertion_order = true");
+  const state = options.databases?.state ?? path.join(options.root, ".hatchmark");
+  const scratch = await openScratch({ config: options.config, state, sweep: state });
   const loaded = new Map<string, LoadedSource>();
   const resolved = new Map<string, Promise<{ file: string; source: FileSource }>>();
   const absolute = (file: string) => path.join(options.root, ...normalizePath(file).split("/"));
@@ -144,11 +146,7 @@ export async function openDataSession(options: {
         ? options.databases === undefined
           ? Promise.reject(new SourceReadError(`database source "${name}" needs a database store`))
           : options.databases.copy(name, source).then((copy) => ({
-              file: copyPath(
-                options.root,
-                options.databases?.state ?? path.join(options.root, ".hatchmark"),
-                copy.file,
-              ),
+              file: copyPath(options.root, state, copy.file),
               source: {
                 type: "parquet" as const,
                 path: copy.file,
@@ -168,7 +166,8 @@ export async function openDataSession(options: {
     if (existing) return existing;
     const { file, source } = await resolve(name);
     try {
-      const table = await loadSource(connection, name, source, file);
+      await scratch.beat();
+      const table = await loadSource(connection, name, source, file, { copies: scratch.dir });
       loaded.set(name, table);
       return table;
     } catch (error) {
@@ -218,30 +217,34 @@ export async function openDataSession(options: {
     },
 
     /**
-     * Runs one SELECT over the file sources. File access is limited to the sources' files, and every
-     * readable source is registered as a view before the query binds, so a source named like a
-     * DuckDB catalog view still reads the source. A missing or unreadable source is a view over a
-     * dropped table, so a query that reads it fails to bind and gets the source's reason.
+     * Runs one SELECT over the file sources. File access is limited to the sources' files and the
+     * session's scratch folder for copies of DuckDB and SQLite files, and every readable source is
+     * registered as a view before the query binds, so a source named like a DuckDB catalog view
+     * still reads the source. A missing or unreadable source is a view over a dropped table, so a
+     * query that reads it fails to bind and gets the source's reason.
      */
     async query(
       sql: string,
       options: { sources: readonly string[]; missing: ReadonlySet<string>; limit: number },
     ): Promise<QueryResultRows & { sources: string[] }> {
       if (sql.replace(/[\s;]/g, "") === "") throw new QueryRejected("the query is empty");
-      const files = (
-        await Promise.all(
-          options.sources
-            .filter((name) => !options.missing.has(name))
-            .map((name) =>
-              resolve(name).then(
-                (r) => r.file,
-                () => undefined,
-              ),
+      const paths = await Promise.all(
+        options.sources
+          .filter((name) => !options.missing.has(name))
+          .map((name) =>
+            resolve(name).then(
+              (r) => sourcePaths(connection, r.source, r.file),
+              () => [],
             ),
-        )
-      ).filter((file) => file !== undefined);
+          ),
+      );
+      const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
       await connection.run(
-        `SET allowed_paths = [${files.map((f) => `'${f.replaceAll("'", "''")}'`).join(", ")}]`,
+        `SET allowed_paths = [${[...new Set(paths.flat())].map(text).join(", ")}]`,
+      );
+      const folders = [...new Set([scratch.dir, literalGlob(scratch.dir)])];
+      await connection.run(
+        `SET allowed_directories = [${folders.map((dir) => text(`${dir}${path.sep}`)).join(", ")}]`,
       );
       await lock(connection);
       const parsed = JSON.parse(
@@ -307,6 +310,7 @@ export async function openDataSession(options: {
     async close(): Promise<void> {
       connection.closeSync();
       instance.closeSync();
+      await scratch.remove();
     },
   };
 }
