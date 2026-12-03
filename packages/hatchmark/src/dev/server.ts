@@ -33,6 +33,7 @@ import {
   sourceNames,
 } from "../cli/commands/build.js";
 import {
+  appliedFilters,
   type DashboardData,
   type DashboardExecutor,
   planDashboard,
@@ -351,7 +352,27 @@ export async function startDevServer(
       const segmentsChanged = [
         ...new Set([...(project?.segments.keys() ?? []), ...next.segments.keys()]),
       ].some((name) => textOf(project?.segments, name) !== textOf(next.segments, name));
-      const nextLinks = pageLinks([...next.dashboards.values()]);
+      const nextPlans = new Map(
+        [...next.dashboards.keys()].map((name) => {
+          try {
+            return [name, planDashboard(next, name).plan];
+          } catch {
+            return [name, undefined];
+          }
+        }),
+      );
+      const nextLinks = pageLinks(
+        [...next.dashboards].map(([name, { spec }]) => {
+          const plan = nextPlans.get(name);
+          return {
+            name,
+            spec:
+              spec === undefined || plan === undefined
+                ? spec
+                : { filters: appliedFilters(spec.filters ?? [], plan) },
+          };
+        }),
+      );
       const linksToggled = (nextLinks === undefined) !== (links === undefined);
       const reloadAll = !settled || JSON.stringify(nextLinks) !== JSON.stringify(links);
       const recovering = !settled;
@@ -397,12 +418,7 @@ export async function startDevServer(
         runDiagnostics.delete(name);
       }
       for (const name of [...next.dashboards.keys()].sort()) {
-        let plan: ReturnType<typeof planDashboard>["plan"];
-        try {
-          plan = planDashboard(next, name).plan;
-        } catch {
-          plan = undefined;
-        }
+        const plan = nextPlans.get(name);
         const planKey = plan === undefined ? undefined : JSON.stringify(plan);
         const reads = new Set([
           ...(plan?.queries.flatMap((q) => [q.source, ...Object.keys(q.tables ?? {})]) ?? []),

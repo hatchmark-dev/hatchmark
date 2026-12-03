@@ -291,4 +291,46 @@ describe("asking about a page that reads no data", { timeout: 30_000 }, () => {
       await started.server.close();
     }
   });
+
+  it("leaves its period filter and a select it can't apply out of the links from other pages", async () => {
+    const period = [
+      "  - type: period",
+      "    id: window",
+      "    options: [last_30_days, last_12_months]",
+      "    default: last_12_months",
+    ];
+    const { root } = await build(
+      [],
+      [],
+      [
+        "filters:",
+        ...period,
+        "  - type: select",
+        "    id: region",
+        "    column: region",
+        ...noteDashboard,
+      ],
+    );
+    const sales = path.join(root, "dashboards/sales.yaml");
+    const salesYaml = await readFile(sales, "utf8");
+    expect(salesYaml).toContain("filters:\n  - type: select\n");
+    await writeFile(sales, salesYaml.replace("filters:\n", `filters:\n${period.join("\n")}\n`));
+    const links = (html: string) =>
+      JSON.parse(html.match(/data-hm-pages[^>]*>(.*?)<\/script>/)?.[1] ?? "null");
+    const expected = { monthly: [], sales: ["window", "region"] };
+
+    const out = path.join(root, "out");
+    expect((await cli(["build", "--json", "--out", out], root)).code).toBe(0);
+    expect(links(await readFile(path.join(out, "sales", "index.html"), "utf8"))).toEqual(expected);
+
+    const started = await startDevServer({ root, port: 0, host: "127.0.0.1", log: () => {} });
+    if ("report" in started) throw new Error(JSON.stringify(started.report));
+    try {
+      await started.server.idle();
+      const html = await (await fetch(new URL("/sales/", started.server.url))).text();
+      expect(links(html)).toEqual(expected);
+    } finally {
+      await started.server.close();
+    }
+  });
 });

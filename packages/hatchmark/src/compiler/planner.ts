@@ -9,6 +9,7 @@ import {
   blockTarget,
   type Comparison,
   type Dashboard,
+  type DashboardFilter,
   DEFAULT_PERIOD,
   type Filter,
   type GeographyId,
@@ -58,6 +59,7 @@ import {
   type PlanParam,
   type PlanResult,
   type QueryPlan,
+  readsNoData,
   type SnapshotPick,
   waterfallRows,
 } from "./plan.js";
@@ -1453,6 +1455,23 @@ export function unusedPeriods(file: SpecFile<"dashboard">): Diagnostic[] {
     help: `remove the ${what}, or add a block that reads data`,
     docs: docsCommand("HM4029"),
   }));
+}
+
+/**
+ * The filters of a dashboard that its page applies: a period filter only when a block reads data,
+ * and a select only when a block reads its column.
+ */
+export function appliedFilters(
+  filters: readonly DashboardFilter[],
+  plan: Pick<QueryPlan, "queries" | "horizons" | "params">,
+): DashboardFilter[] {
+  return filters.filter((filter) => {
+    if (filter.type === "period") return !readsNoData(plan);
+    if (filter.type !== "select") return true;
+    return plan.params.some(
+      (p) => p.kind === "select" && p.id === filter.id && p.sources.length > 0 && !p.crossfilter,
+    );
+  });
 }
 
 /** Plans one block; its queries carry the same ids as in planDashboard's plan. */
