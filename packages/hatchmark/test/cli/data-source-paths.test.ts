@@ -50,7 +50,11 @@ describe("data commands stop on the source paths check refuses", () => {
   it.each([
     ["a local * glob", "    type: csv\n    path: data/orders*.csv\n", "HM2016"],
     ["[ in a directory", "    type: csv\n    path: da[t]a/orders.csv\n", "HM2016"],
-    ["an upper-case S3:// scheme", "    type: csv\n    path: S3://bucket/x/*.csv\n", "HM2016"],
+    [
+      "an upper-case S3:// path without storage",
+      "    type: csv\n    path: S3://bucket/x/*.csv\n",
+      "HM3001",
+    ],
     ["a cloud path without storage", "    type: csv\n    path: s3://bucket/x/*.csv\n", "HM3001"],
     [
       "a duckdb file at an s3:// path",
@@ -81,21 +85,28 @@ describe("data commands stop on the source paths check refuses", () => {
 });
 
 describe("data commands keep cloud storage globs", () => {
-  it("does not refuse s3://…/*.csv with storage, and names the missing credential like check", async () => {
-    const source =
-      "    type: csv\n    path: s3://bucket/x/*.csv\n    storage:\n      key_id_env: HM_TEST_UNSET_KEY\n      secret_env: HM_TEST_UNSET_SECRET\n";
-    await withSource(source, async (p) => {
-      const codes = (await cli(["check", "--json"], p)).diagnostics.map((d) => d.code);
-      expect(codes).not.toContain("HM2016");
-      expect(codes).toContain("HM2047");
-      for (const argv of [describeOdd, queryOdd]) {
-        const result = await cli(argv, p);
-        expect(
-          result.diagnostics.map((d) => d.code),
-          argv.join(" "),
-        ).toEqual(["HM2047"]);
-      }
-      expect((await cli(describeOrders, p)).code).toBe(0);
-    });
-  });
+  it.each([
+    ["csv", "s3://bucket/x/*.csv"],
+    ["csv", "S3://bucket/x/*.csv"],
+    ["parquet", "S3://bucket/x/*.parquet"],
+    ["json", "S3://bucket/x/*.json"],
+  ])(
+    "does not refuse a %s source at %s with storage, and names the missing credential like check",
+    async (type, file) => {
+      const source = `    type: ${type}\n    path: ${file}\n    storage:\n      key_id_env: HM_TEST_UNSET_KEY\n      secret_env: HM_TEST_UNSET_SECRET\n`;
+      await withSource(source, async (p) => {
+        const codes = (await cli(["check", "--json"], p)).diagnostics.map((d) => d.code);
+        expect(codes).not.toContain("HM2016");
+        expect(codes).toContain("HM2047");
+        for (const argv of [describeOdd, queryOdd]) {
+          const result = await cli(argv, p);
+          expect(
+            result.diagnostics.map((d) => d.code),
+            argv.join(" "),
+          ).toEqual(["HM2047"]);
+        }
+        expect((await cli(describeOrders, p)).code).toBe(0);
+      });
+    },
+  );
 });
