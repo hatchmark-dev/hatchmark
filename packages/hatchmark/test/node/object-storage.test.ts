@@ -294,8 +294,9 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
       } as never);
       const own = (await readdir(stateTmp)).filter((n) => n !== "hatchmark-remote-killed");
       expect(own).toHaveLength(1);
-      expect((await readdir(path.join(stateTmp, own[0] as string))).sort()).toEqual([
-        "heartbeat",
+      const folder = path.join(stateTmp, own[0] as string);
+      expect((await readdir(folder)).sort()).toEqual(["copies", "heartbeat"]);
+      expect((await readdir(path.join(folder, "copies"))).sort()).toEqual([
         "s.parquet",
         "s.parquet.json",
       ]);

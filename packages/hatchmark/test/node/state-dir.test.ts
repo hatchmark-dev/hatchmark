@@ -236,10 +236,9 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
       await store.copy("sales", { type: "postgres", env: "HM_DB_URL", table } as never);
       const own = (await readdir(stateTmp)).filter((n) => n !== "hatchmark-db-killed");
       expect(own).toHaveLength(1);
-      expect((await readdir(path.join(stateTmp, own[0] as string))).sort()).toEqual([
-        "heartbeat",
-        "sales.parquet",
-      ]);
+      const folder = path.join(stateTmp, own[0] as string);
+      expect((await readdir(folder)).sort()).toEqual(["copies", "heartbeat"]);
+      expect(await readdir(path.join(folder, "copies"))).toEqual(["sales.parquet"]);
     } finally {
       await store.close();
     }

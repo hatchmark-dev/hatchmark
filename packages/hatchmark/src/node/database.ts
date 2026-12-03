@@ -1699,11 +1699,12 @@ export function createDatabaseStore(options: {
       });
       closed.catch(reject);
     });
-  const temporary = `.hatchmark/tmp/hatchmark-db-${randomUUID()}`;
-  let temporaryScratch: Promise<Scratch> | undefined;
+  const temporaryScratch = `.hatchmark/tmp/hatchmark-db-${randomUUID()}`;
+  const temporary = `${temporaryScratch}/copies`;
+  let ownedTemporary: Promise<Scratch> | undefined;
   const ownTemporary = () => {
-    temporaryScratch ??= ownScratch(absolute(temporary));
-    return temporaryScratch;
+    ownedTemporary ??= ownScratch(absolute(temporaryScratch), [absolute(temporary)]);
+    return ownedTemporary;
   };
   const absolute = (relative: string) => copyPath(root, state, relative);
   const dir = absolute(DATABASE_DIR);
@@ -1992,7 +1993,7 @@ export function createDatabaseStore(options: {
     async close() {
       for (const session of [...sessions]) await session.close();
       await remote.close();
-      await (await temporaryScratch?.catch(() => undefined))?.remove();
+      await (await ownedTemporary?.catch(() => undefined))?.remove();
     },
   };
   return store;

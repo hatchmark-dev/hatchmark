@@ -595,12 +595,13 @@ export function createRemoteStore(options: {
   const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const absolute = (relative: string) => copyPath(root, state, relative);
-  const temporary = `.hatchmark/tmp/hatchmark-remote-${randomUUID()}`;
+  const temporaryScratch = `.hatchmark/tmp/hatchmark-remote-${randomUUID()}`;
+  const temporary = `${temporaryScratch}/copies`;
   const fetched = new Map<string, Promise<DatabaseCopy>>();
-  let temporaryScratch: Promise<Scratch> | undefined;
+  let ownedTemporary: Promise<Scratch> | undefined;
   const ownTemporary = () => {
-    temporaryScratch ??= ownScratch(absolute(temporary));
-    return temporaryScratch;
+    ownedTemporary ??= ownScratch(absolute(temporaryScratch), [absolute(temporary)]);
+    return ownedTemporary;
   };
 
   const describe = async (file: string) => {
@@ -762,7 +763,7 @@ export function createRemoteStore(options: {
       return loading;
     },
     async close() {
-      await (await temporaryScratch?.catch(() => undefined))?.remove();
+      await (await ownedTemporary?.catch(() => undefined))?.remove();
     },
   };
 }
