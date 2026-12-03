@@ -296,7 +296,8 @@ function markOverflow(
           .filter((th) => getComputedStyle(th).left !== "auto")
           .map((th) => th.getBoundingClientRect().right - left),
       );
-      const step = Math.max(wrap.clientWidth - pinned, wrap.clientWidth / 2);
+      const open = wrap.clientWidth - pinned;
+      const step = open > 0 ? open : wrap.clientWidth / 2;
       const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       wrap.scrollBy({ left: step, behavior: smooth ? "smooth" : "auto" });
     },

@@ -497,9 +497,13 @@ describe("sideways scroll cue", () => {
         await page.close();
       });
 
-  it("steps one view past the pinned column, also when a grouped table pins its inner key (320px)", async () => {
-    for (const name of ["top", "subtotals"]) {
-      const page = await open(name, 320);
+  it("steps one view past the pinned column without skipping a column, also when a grouped table pins its inner key", async () => {
+    for (const [name, width] of [
+      ["top", 320],
+      ["subtotals", 320],
+      ["top", 200],
+    ] as const) {
+      const page = await open(name, width);
       await page.emulateMedia({ reducedMotion: "reduce" });
       const expected = await page.evaluate(() => {
         const wrap = document.querySelector(".hm-table-wrap") as HTMLElement;
@@ -507,12 +511,40 @@ describe("sideways scroll cue", () => {
           document.querySelector(".hm-table thead th")) as HTMLElement;
         return wrap.clientWidth - key.offsetWidth;
       });
-      expect(expected).toBeGreaterThan(100);
+      expect(expected).toBeGreaterThan(0);
       await page.click(".hm-more-cue");
       const moved = await page.$eval(".hm-table-wrap", (n) => n.scrollLeft);
       expect(Math.abs(moved - expected)).toBeLessThan(1);
       await page.close();
     }
+  });
+
+  it("leaves keyboard and screen reader users the named scroll region, reached by Tab and scrolled by arrow keys (390px)", async () => {
+    const page = await open("top", 390);
+    const title = await page.$eval(".hm-table h2", (h) => h.textContent?.trim() ?? "");
+    const region = page.locator(".hm-table-wrap");
+    const named = await region.evaluate((n) => ({
+      role: n.getAttribute("role"),
+      tab: (n as HTMLElement).tabIndex,
+      name: document.getElementById(n.getAttribute("aria-labelledby") ?? "")?.textContent?.trim(),
+    }));
+    expect(named).toEqual({ role: "region", tab: 0, name: title });
+    await page.locator(".hm-csv").focus();
+    await page.keyboard.press("Tab");
+    expect(await region.evaluate((n) => n === document.activeElement)).toBe(true);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(
+      () => (document.querySelector(".hm-table-wrap") as HTMLElement).scrollLeft > 0,
+    );
+    await page.locator(".hm-table-wrap").evaluate((n) => {
+      n.scrollLeft = 0;
+    });
+    await region.evaluate((n) => (n as HTMLElement).blur());
+    expect((await cue(page)).visible).toBe(true);
+    const tree = await page.locator("section.hm-table").ariaSnapshot();
+    await page.locator(".hm-more-cue").evaluate((n) => n.remove());
+    expect(await page.locator("section.hm-table").ariaSnapshot()).toBe(tree);
+    await page.close();
   });
 
   it("gets out of the way of keyboard focus in the table (390px)", async () => {
