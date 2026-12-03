@@ -15,6 +15,7 @@ import "../../src/geo/counties.js";
 
 const SWEEP = process.env.HM_SWEEP === "full";
 const N = SWEEP ? 20000 : 3000;
+const BUDGET = SWEEP ? 3_600_000 : 600_000;
 
 let seed = 12345;
 const rnd = () => {
@@ -595,7 +596,9 @@ const sourceOf = (c: Case): SqlSource => ({
   columns: RAW,
 });
 
-it("keys map regions as a per-row oracle says, for every dimension, filter and query shape", async () => {
+it("keys map regions as a per-row oracle says, for every dimension, filter and query shape", {
+  timeout: BUDGET,
+}, async () => {
   const diffs: string[] = [];
   for (const c of CASES) {
     const bindings = c.bindings ?? {};
@@ -612,9 +615,11 @@ it("keys map regions as a per-row oracle says, for every dimension, filter and q
     if (JSON.stringify(sorted(actual)) !== JSON.stringify(sorted(expected))) diffs.push(c.name);
   }
   expect(diffs).toEqual([]);
-}, 600_000);
+});
 
-it("keys map regions in batched and fanned queries as the per-row oracle does for each context", async () => {
+it("keys map regions in batched and fanned queries as the per-row oracle does for each context", {
+  timeout: BUDGET,
+}, async () => {
   const c: Case = {
     name: "map of st with a state filter",
     dimensions: [{ kind: "region", column: "st", geo: "us-states", unmatched: "keep" }],
@@ -643,4 +648,4 @@ it("keys map regions in batched and fanned queries as the per-row oracle does fo
       expect(sorted(mine)).toEqual(sorted(expected[i] ?? []));
     });
   }
-}, 600_000);
+});
