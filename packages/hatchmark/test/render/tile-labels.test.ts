@@ -4,6 +4,7 @@ import {
   DEFAULT_THEME,
   MAP_COLORS,
   onMapColor,
+  onTileColor,
 } from "@hatchmark/render/theme.js";
 import { describe, expect, it } from "vitest";
 
@@ -22,7 +23,18 @@ function over(top: string, base: string, opacity: number): string {
 
 describe("tile map labels", () => {
   for (const mode of ["light", "dark"] as const) {
-    it(`reach WCAG AA on every class fill in the ${mode} theme`, () => {
+    it(`reach 3:1 on every class fill, light wherever light reaches 3:1, in the ${mode} theme`, () => {
+      const light = DEFAULT_THEME.color.light.accentContrast;
+      for (const k of MAP_COLORS.filter((k) => k !== "land")) {
+        const fill = colorValue(DEFAULT_THEME, mode, k);
+        const ink = onTileColor(DEFAULT_THEME, mode, k);
+        expect(contrastRatio(fill, ink), `${k} ${fill}`).toBeGreaterThanOrEqual(3);
+        if (contrastRatio(fill, light) >= 3) expect(ink, `${k} ${fill}`).toBe(light);
+        else expect(ink, `${k} ${fill}`).toBe(onMapColor(DEFAULT_THEME, mode, k));
+      }
+    });
+
+    it(`heatmap and cohort labels reach WCAG AA on every class fill in the ${mode} theme`, () => {
       const short = MAP_COLORS.filter((k) => k !== "land").flatMap((k) => {
         const fill = colorValue(DEFAULT_THEME, mode, k);
         const ratio = contrastRatio(fill, onMapColor(DEFAULT_THEME, mode, k));
@@ -38,6 +50,14 @@ describe("tile map labels", () => {
       expect(contrastRatio(text, land)).toBeGreaterThanOrEqual(AA);
     });
   }
+
+  it("turn light on a mid-tone fill where the higher-contrast text would be dark", () => {
+    const light = DEFAULT_THEME.color.light.accentContrast;
+    const fill = colorValue(DEFAULT_THEME, "light", "seq5-3");
+    expect(onMapColor(DEFAULT_THEME, "light", "seq5-3")).not.toBe(light);
+    expect(contrastRatio(fill, light)).toBeGreaterThanOrEqual(3);
+    expect(onTileColor(DEFAULT_THEME, "light", "seq5-3")).toBe(light);
+  });
 
   it("pick the higher-contrast text, dark on light fills and light on dark fills", () => {
     const light = DEFAULT_THEME.color.light.accentContrast;

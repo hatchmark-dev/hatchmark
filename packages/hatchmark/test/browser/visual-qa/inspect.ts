@@ -45,7 +45,8 @@ const MARKS = "rect,circle,ellipse,path,line,polyline,polygon";
 
 function scopeOf(element: Element): string {
   const card = element.closest(".hm-card");
-  return `${element.closest("svg") ? "svg" : "html"} ${card ? card.className : "page"}`;
+  const tiles = element.closest(".hm-map-tiles") ? " hm-map-tiles" : "";
+  return `${element.closest("svg") ? "svg" : "html"} ${card ? card.className : "page"}${tiles}`;
 }
 
 const canvas = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;

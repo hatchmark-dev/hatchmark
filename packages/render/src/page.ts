@@ -102,7 +102,7 @@ import {
   MAP_COLORS,
   type Mode,
   modeRules,
-  onMapColor,
+  onTileColor,
   sizeCss,
   type Theme,
   type ThemeRoot,
@@ -1109,10 +1109,10 @@ function layoutGroupStyles(theme: Theme): string {
 function tileStyles(theme: Theme, root: ThemeRoot): string {
   const keys = MAP_COLORS.filter((k) => k !== "land");
   const vars = (mode: Mode) =>
-    keys.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
+    keys.map((k) => `--hm-tile-on-${k}:${onTileColor(theme, mode, k)}`).join(";");
   return [
     ...modeRules(root, vars("light"), vars("dark")),
-    keys.map((k) => `.hm-on-${k}{fill:var(--hm-on-${k})}`).join(""),
+    keys.map((k) => `.hm-tile-on-${k}{fill:var(--hm-tile-on-${k})}`).join(""),
   ].join("\n");
 }
 
