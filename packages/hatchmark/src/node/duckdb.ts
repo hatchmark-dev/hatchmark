@@ -1294,7 +1294,9 @@ const TABLELESS_SCANS = new Set([
  * The columns of the source's relation that DuckDB scans for the query, read from its physical
  * plan over empty tables of the same columns in a DuckDB instance of its own, where unused_columns
  * is the only optimizer: statistics propagation and filter pushdown can drop a column whose values
- * decide the result from a scan's projections. Undefined when the plan cannot be read.
+ * decide the result from a scan's projections. DuckDB's plan JSON splits a projected name at a
+ * newline, so a projection must name a column exactly and no column name may hold a newline.
+ * Undefined when the plan cannot be read.
  */
 async function scannedColumns(
   connection: DuckDBConnection,
@@ -1320,13 +1322,17 @@ async function scannedColumns(
     await explainer.run("SET lock_configuration = true");
     const tables = Object.entries(source.tables ?? {});
     const relations = [source.relation, ...tables.map(([, t]) => t.relation)];
+    const names: string[][] = [];
     for (const [i, relation] of relations.entries()) {
-      const described = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation}`);
-      const columns = described
-        .getRows()
-        .map((row) => `${quote(String(row[0]))} ${String(row[1])}`);
+      const described = (
+        await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation}`)
+      ).getRows();
+      names.push(described.map((row) => String(row[0])));
+      const columns = described.map((row) => `${quote(String(row[0]))} ${String(row[1])}`);
       await explainer.run(`CREATE TABLE __hm_scan_${i} (${columns.join(", ")})`);
     }
+    const own = names[0] ?? [];
+    if (own.some((n) => n.includes("\n"))) return undefined;
     const built = querySql(
       {
         ...source,
@@ -1382,7 +1388,7 @@ async function scannedColumns(
       }
       scans += 1;
     }
-    return scans > 0 ? read : undefined;
+    return scans > 0 && read.every((n) => own.includes(n)) ? read : undefined;
   } catch {
     return undefined;
   } finally {

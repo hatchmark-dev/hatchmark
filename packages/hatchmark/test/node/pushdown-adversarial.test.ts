@@ -1030,8 +1030,29 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
         ident(t),
     );
     tables.push("hm_sqlchar_u");
+    for (const [name, column] of Object.entries(AWKWARD)) {
+      await execute("DROP TABLE IF EXISTS " + name);
+      await execute(
+        "CREATE TABLE " +
+          name +
+          " AS SELECT id, k AS " +
+          ident(column) +
+          ", cust, amount, qty, at, day FROM " +
+          ident(t),
+      );
+      tables.push(name);
+    }
     return t;
   };
+  const AWKWARD = {
+    hm_sqlchar_nl: "k\nx",
+    hm_sqlchar_long: "code_" + "x".repeat(58),
+    hm_sqlchar_quote: 'k"q',
+  };
+  const charError = (column: string) =>
+    'HM2043 column "' +
+    column +
+    '" of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string';
 
   it('A26 a sql metric that reaches a "char" column stops, however its SQL reaches the column', async () => {
     const t = await sqlChar();
@@ -1069,6 +1090,11 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
       ["hm_sqlchar_u", "código", "sum(CASE WHEN código = ' ' THEN amount ELSE 0 END)"],
       ["hm_sqlchar_u", "código", "sum(CASE WHEN \"CÓDIGO\" = ' ' THEN amount ELSE 0 END)"],
       ["hm_sqlchar_u", "código", "count(DISTINCT hm_rows)"],
+      ...Object.entries(AWKWARD).flatMap(([table, column]): [string, string, string][] => [
+        [table, column, "count(DISTINCT " + ident(column) + ")"],
+        [table, column, "sum(amount) FILTER (WHERE " + ident(column) + " = ' ')"],
+        [table, column, "count(DISTINCT hm_rows)"],
+      ]),
     ];
     for (const [table, column, sql] of cases) {
       const decides = await spaceDecides(column, sql);
@@ -1078,12 +1104,17 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
         expect(
           errors(await dashboard(await project(sqlSpec(table, sql), read), "d", url)),
           read + " " + sql,
-        ).toEqual([
-          "HM2043 column " +
-            JSON.stringify(column) +
-            ' of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
-        ]);
+        ).toEqual([charError(column)]);
       }
+    }
+    expect(await spaceDecides("k\nx", "sum(amount)")).toBe(false);
+    for (const read of ["window", "aggregate"]) {
+      expect(
+        errors(
+          await dashboard(await project(sqlSpec("hm_sqlchar_nl", "sum(amount)"), read), "d", url),
+        ),
+        read + " a newline in a column name",
+      ).toEqual([charError("k\nx")]);
     }
   });
 
@@ -1091,6 +1122,8 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     const t = await sqlChar();
     const cases: [string, string, string][] = [
       [t, "sum(amount)", "sum(amount)"],
+      ["hm_sqlchar_long", "sum(amount)", "sum(amount)"],
+      ["hm_sqlchar_quote", "sum(amount)", "sum(amount)"],
       [
         t,
         "sum(CASE WHEN cust = 'k' THEN amount ELSE qty END)",
@@ -1110,7 +1143,13 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
       ],
     ];
     for (const [table, sql, postgres] of cases) {
-      expect(await spaceDecides(table === t ? "k" : "código", sql), "oracle " + sql).toBe(false);
+      const column =
+        table === t
+          ? "k"
+          : table === "hm_sqlchar_u"
+            ? "código"
+            : AWKWARD[table as keyof typeof AWKWARD];
+      expect(await spaceDecides(column, sql), "oracle " + sql).toBe(false);
       const [[expected]] = (await query(
         "SELECT (" + postgres + ")::float8 FROM " + ident(table),
       )) as [[number]];
