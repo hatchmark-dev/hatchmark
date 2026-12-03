@@ -230,6 +230,7 @@ const PERIODS: Period[] = [
   { asOf: "2026-12-02", range: "month_to_date" },
   { asOf: "latest_data", range: "last_complete_month" },
   { asOf: "2026-11-25", range: "last_30_days" },
+  { asOf: "2026-11-04", range: { start: "2026-03-05", end: "2026-10-14" } },
 ];
 
 const ALL_PROJECTS = [
@@ -239,7 +240,7 @@ const ALL_PROJECTS = [
 ];
 const SWEEP = process.env.HM_SWEEP === "full";
 const PROJECTS = SWEEP ? ALL_PROJECTS : ALL_PROJECTS.slice(0, 1);
-const CI_PERIODS = [0, 4, 7, 9];
+const CI_PERIODS = [0, 4, 7, 9, 10];
 
 function blockSpec(d: Def, pi: number) {
   return {
@@ -362,7 +363,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(removeProjects);
 
-type Ctx = { T: number; start: string; end: string; src: Record<string, Src> };
+type Ctx = { T: number; start: string; end: string; wholeDays: boolean; src: Record<string, Src> };
 
 function context(world: World, period: Period): Ctx {
   const hs = Object.values(world.src).map((s) => s.horizon);
@@ -378,11 +379,13 @@ function context(world: World, period: Period): Ctx {
       : local.slice(0, 10);
   };
   const tDay = dayOf(T);
-  const pageNext = addDays(dayOf(Math.min(T, Math.max(...hs))), 1);
+  const page = Math.min(T, Math.max(...hs));
+  const pageNext = addDays(dayOf(page), 1);
   const next = addDays(tDay, 1);
   const r = period.range;
   let start: string;
   let end = next;
+  let wholeDays = false;
   if (r === "last_30_days") start = addDays(tDay, -29);
   else if (typeof r === "object" && r !== null && "last" in r)
     start = addDays(tDay, -((r as { last: number }).last - 1));
@@ -394,12 +397,14 @@ function context(world: World, period: Period): Ctx {
     start = addMonths(end, -1);
   } else {
     const e = r as { start: string; end: string };
+    const lastComplete = localOf(page).slice(0, 10);
     start = e.start;
-    end = e.end < next ? e.end : next;
+    wholeDays = e.end > lastComplete;
+    end = [e.end, next, lastComplete].reduce((a, b) => (a < b ? a : b));
   }
   if (r !== "last_complete_month")
     end = pageNext <= start ? start : pageNext < end ? pageNext : end;
-  return { T, start, end, src: world.src };
+  return { T, start, end, wholeDays, src: world.src };
 }
 
 const horizonOf = (ctx: Ctx, metric: string) => Math.min(ctx.T, (ctx.src[metric] as Src).horizon);
@@ -459,7 +464,8 @@ function expected(ctx: Ctx, def: Def, g: Grain): Want {
       return { value: false };
     const from = clip && i === 0 && ctx.start > s ? ctx.start : s;
     if (from !== s && midnight(from) >= h) return { value: false };
-    const to = midnight(e) > h ? localOf(h) : e;
+    const cap = ctx.wholeDays ? Math.min(h, midnight(ctx.end)) : h;
+    const to = midnight(e) > cap ? (cap < h ? `${ctx.end}T00:00:00` : localOf(h)) : e;
     if (from === s && to === e) return { value: true };
     const atRow = src.kind === "ts" && h === src.horizon && to === localOf(h);
     const elapsed = Math.floor(((wall(to) - wall(from)) * 1e6) / (wall(e) - wall(s))) / 1e6;
