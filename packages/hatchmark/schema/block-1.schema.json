@@ -3533,7 +3533,7 @@
         },
         "asOf": {
           "type": "string",
-          "description": "The resolved end date of every window (latest_data resolved once per plan)."
+          "description": "The resolved end date of every window (latest_data resolved once per plan). Absent when no block on the page reads data, which also leaves out period.current, period.previous, asOfTime and periodFilter."
         },
         "asOfTime": {
           "type": "string",
@@ -3594,7 +3594,6 @@
         "name",
         "title",
         "project",
-        "asOf",
         "horizons",
         "period",
         "locale",

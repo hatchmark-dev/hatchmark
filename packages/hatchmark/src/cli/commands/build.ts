@@ -52,6 +52,7 @@ import {
   stateKey,
   symbolSizeDiagnostics,
   thresholdScaleDiagnostics,
+  unusedPeriods,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -432,12 +433,15 @@ export async function build(
   const maps = pages.flatMap(({ data: p }) => matchReports(p));
   const relative = path.relative(ctx.root, outDir);
   const outLabel = relative.startsWith("..") ? outDir : relative.split(path.sep).join("/") || ".";
-  const written = pages.map(({ data: p }) => ({
-    dashboard: p.name,
-    path: `${outLabel}/${p.name}/index.html`,
-    data_through: dataThrough(p).day,
-    blocks: blockDigests(p, look.theme),
-  }));
+  const written = pages.map(({ data: p }) => {
+    const through = dataThrough(p);
+    return {
+      dashboard: p.name,
+      path: `${outLabel}/${p.name}/index.html`,
+      ...(through === undefined ? {} : { data_through: through.day }),
+      blocks: blockDigests(p, look.theme),
+    };
+  });
   const json = {
     ...report,
     out_dir: outLabel,
@@ -1103,6 +1107,10 @@ export async function runAll(
       const result = await deps.runDashboard(crossed, name, executor, now);
       for (const d of result.diagnostics) add(d);
       if (result.data === undefined) continue;
+      const file = project.dashboards.get(name);
+      if (result.data.asOf === undefined && file !== undefined) {
+        for (const d of unusedPeriods(file)) add(d);
+      }
       const page = await periodPage(crossed, name, executor, result.data, now);
       for (const d of page.diagnostics) add(d);
       distinct.push(...page.distinct);

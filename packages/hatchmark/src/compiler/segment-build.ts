@@ -202,7 +202,9 @@ async function selectChoices(
   diagnostics: Diagnostic[];
 }> {
   const shown = base.selectFilters ?? [];
-  if (shown.length === 0) return { selects: [], mixed: [], unmatched: [], diagnostics: [] };
+  if (shown.length === 0 || base.asOf === undefined) {
+    return { selects: [], mixed: [], unmatched: [], diagnostics: [] };
+  }
   const { plan, diagnostics } = planDashboard(project, dashboard);
   if (plan === undefined) return { selects: [], mixed: [], unmatched: [], diagnostics };
   const file = project.dashboards.get(dashboard);

@@ -507,7 +507,12 @@ export async function runPeriodDataMany(
   const spec = project.dashboards.get(dashboard)?.spec;
   const filter = spec?.filters?.find((f) => f.type === "period");
   const config = project.config.spec;
-  if (spec === undefined || filter === undefined || config === undefined)
+  if (
+    spec === undefined ||
+    filter === undefined ||
+    config === undefined ||
+    pages.some(({ base }) => base.periodFilter === undefined)
+  )
     return pages.map(() => ({ diagnostics: [] }));
   const pending = pages.map(({ base }) => {
     const options = new Map<string, RangeSpec>();

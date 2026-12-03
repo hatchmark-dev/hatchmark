@@ -741,7 +741,7 @@ function zoomScript(
       name,
       title,
       project,
-      asOf,
+      ...(asOf === undefined ? {} : { asOf }),
       ...(asOfTime === undefined ? {} : { asOfTime }),
       horizons,
       period,
@@ -1674,7 +1674,12 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx = context(data, theme, options.geographies, options.nav ? NAV_LAYOUTS : undefined);
   const locale = data.locale;
-  const asOf = `<p class="hm-asof">Data through ${esc(formatThrough(data))}</p>`;
+  const through = formatThrough(data);
+  const asOf = through === undefined ? "" : `<p class="hm-asof">Data through ${esc(through)}</p>`;
+  const caption =
+    data.asOf === undefined
+      ? ""
+      : `<p class="hm-caption" data-hm-caption>${esc(periodCaption(data))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(
     (id) => options.assets.geo?.[id as GeographyId] ?? [],
   );
@@ -1710,7 +1715,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
     : "";
-  const header = `<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div><div class="hm-title"><h1>${esc(data.title)}</h1><p class="hm-caption" data-hm-caption>${esc(periodCaption(data))}</p>${note}</div></div>${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
+  const header = `<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div><div class="hm-title"><h1>${esc(data.title)}</h1>${caption}${note}</div></div>${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
   const embedded = [
     options.periods
       ? `<script type="application/json" data-hm-periods>${scriptJson(options.periods)}</script>`

@@ -107,13 +107,14 @@ async function answerUnfiltered(
     QUERY_DASHBOARD,
     page === undefined ? {} : { geographies },
   ).plan;
-  if (run.data === undefined || plan === undefined) return { diagnostics };
+  const asOf = run.data?.asOf;
+  if (run.data === undefined || asOf === undefined || plan === undefined) return { diagnostics };
   return {
     answer: toAnswer(
       { ...query, metrics: built.metrics ?? query.metrics },
       built.shape,
       built.blocks,
-      run.data,
+      { ...run.data, asOf },
       plan,
       built.citable ? built.page : [],
       built.project,

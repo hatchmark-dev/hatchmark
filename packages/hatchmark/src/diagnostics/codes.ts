@@ -568,7 +568,7 @@ export const CODES = {
   HM4011: {
     title: "nothing to resolve latest_data from",
     explanation:
-      'period.asOf is "latest_data" or "latest_common_data", which resolve to the newest or the oldest source horizon, but no source can vote: the dashboard\'s metrics have no time column, their time columns are empty, or every source says {through: as_of}. Set period.asOf to a date, or give a source a freshness rule with a column or a date. When nothing on the page reads data (every block is left out, or the page has none), no source is read, so a freshness rule cannot help: give the page a full fixed period, such as period: {asOf: 2026-01-31, range: last_12_months, compare: previous_period}, or add a block whose metric has a time column on a source with dates and without {through: as_of}.',
+      'period.asOf is "latest_data" or "latest_common_data", which resolve to the newest or the oldest source horizon, but no source can vote: the dashboard\'s metrics have no time column, their time columns are empty, or every source says {through: as_of}. Set period.asOf to a date, or give a source a freshness rule with a column or a date. A page on which no block reads data has no as-of date and builds without one (HM4029).',
   },
   HM4012: {
     title: "data after the build machine's clock",
@@ -604,6 +604,11 @@ export const CODES = {
     title: "select option matches no row",
     explanation:
       'A select filter with options offers exactly those values, and each one filters every block whose table has the column. An option that no row of the column holds, such as a value spelled differently in the data ("Euro Area" for "Euro area"), shows empty blocks when a reader picks it. Write each option as the column holds it, or remove it.',
+  },
+  HM4029: {
+    title: "period on a page that reads no data",
+    explanation:
+      'The page sets a period or a period filter, but no block on it reads data: it holds only text without metric references, or every block that reads data is left out. Such a page has no as-of date, so it builds without a period caption, a "Data through" line or a period control, and the period has no effect. Remove the period, or add a block that reads data.',
   },
   HM4014: {
     title: "partial bucket shown as complete",

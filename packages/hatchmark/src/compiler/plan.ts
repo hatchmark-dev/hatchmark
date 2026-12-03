@@ -601,6 +601,14 @@ export interface QueryExecutor {
   executeMany?(query: PlannedQuery, contexts: ExecutionContext[]): Promise<QueryResult[]>;
 }
 
+/**
+ * Whether a plan reads no data: no query, and no horizon another plan lends it to vote on an
+ * as-of date. Such a plan has no as-of date, and its DashboardData leaves asOf out.
+ */
+export function readsNoData(plan: Pick<QueryPlan, "queries" | "horizons">): boolean {
+  return plan.queries.length === 0 && plan.horizons.length === 0;
+}
+
 /** True when a measure of the query runs raw SQL, which may read the statement it runs in. */
 export function readsRawSql(query: PlannedQuery): boolean {
   return query.measures.some((m) =>

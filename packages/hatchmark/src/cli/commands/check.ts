@@ -11,10 +11,12 @@ import {
   missingAxisColumns,
   planDashboard,
   projectColumns,
+  readsNoData,
   repeatedRegionOptions,
   runDashboard,
   symbolSizeDiagnostics,
   thresholdScaleDiagnostics,
+  unusedPeriods,
 } from "../../compiler/index.js";
 import {
   createReport,
@@ -122,6 +124,7 @@ export async function check(
     diagnostics.push(
       ...planned.diagnostics.filter((d) => LEFT_OUT_CODES.has(d.code) && selected(d.file)),
       ...(planned.plan === undefined ? [] : missingAxisColumns(project, name, planned.plan)),
+      ...(planned.plan !== undefined && readsNoData(planned.plan) ? unusedPeriods(file) : []),
     );
   }
 

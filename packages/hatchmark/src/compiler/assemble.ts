@@ -110,7 +110,7 @@ import type {
   QueryPlan,
   QueryResult,
 } from "./plan.js";
-import { waterfallRows } from "./plan.js";
+import { readsNoData, waterfallRows } from "./plan.js";
 import { tableGroupingSets } from "./planner.js";
 import { elapsedShare, flowTarget, pointTarget, targetBuckets } from "./targets.js";
 import {
@@ -3638,9 +3638,10 @@ export function assembleWith(
     }),
   );
 
-  const named = namedWindows(period.range, period.compare, context);
-  const current = span(named.current, context.timezone);
-  const previous = span(named.previous, context.timezone);
+  const dated = !readsNoData(plan);
+  const named = dated ? namedWindows(period.range, period.compare, context) : undefined;
+  const current = span(named?.current, context.timezone);
+  const previous = span(named?.previous, context.timezone);
   const through = asOfTime(context, plan);
   const data: DashboardData = {
     version: DASHBOARD_DATA_VERSION,
@@ -3648,7 +3649,7 @@ export function assembleWith(
     title: spec.title,
     ...(spec.description === undefined ? {} : { description: spec.description }),
     project: config.name,
-    asOf: context.asOf,
+    ...(dated ? { asOf: context.asOf } : {}),
     ...(through === undefined ? {} : { asOfTime: through }),
     horizons: context.horizons ?? [],
     period: {
@@ -3663,7 +3664,7 @@ export function assembleWith(
     timezone: plan.timezone,
     anchors: plan.anchors,
     ...grainFilter(spec.filters, plan),
-    ...periodFilter(spec.filters, plan, context, period.range),
+    ...(dated ? periodFilter(spec.filters, plan, context, period.range) : {}),
     ...segmentFilter(plan, context),
     ...selectFilters(spec.filters, plan, context, file?.report !== undefined),
     metrics,

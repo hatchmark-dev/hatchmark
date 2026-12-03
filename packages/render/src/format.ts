@@ -397,7 +397,12 @@ function monthToDate(span: DateSpan): boolean {
  * A span as a phone shows it: "12 months to Oct 30, 2026" or "30 days to Oct 30, 2026" when it
  * trails the as-of date, otherwise as formatSpan.
  */
-export function formatTrailingSpan(span: DateSpan, asOf: string, locale: string): string {
+export function formatTrailingSpan(
+  span: DateSpan,
+  asOf: string | undefined,
+  locale: string,
+): string {
+  if (asOf === undefined) return formatSpan(span, locale);
   const last = addDays(parseDate(span.end), -1);
   const lag = daysFrom(last, parseDate(asOf));
   if (lag !== 0 && lag !== 1) return formatSpan(span, locale);
@@ -470,12 +475,14 @@ export const formatDate = (date: string, locale: string): string =>
 /**
  * What a page's data runs through (RFC 0001 section 6.6): the as-of date, or the date the data
  * ends on when that is earlier, with the time in the project time zone when the data ends partway
- * through that day, such as "Oct 31, 2026, 6:54 PM EDT".
+ * through that day, such as "Oct 31, 2026, 6:54 PM EDT". Undefined for a page that reads no data.
  */
 export function formatThrough(
   data: Pick<DashboardData, "asOf" | "asOfTime" | "locale" | "timezone">,
-): string {
-  const { day, at } = dataThrough(data);
+): string | undefined {
+  const through = dataThrough(data);
+  if (through === undefined) return undefined;
+  const { day, at } = through;
   if (at === undefined) return formatDate(day, data.locale);
   const time = dateFormat(data.locale, {
     hour: "numeric",
@@ -488,12 +495,15 @@ export function formatThrough(
 
 /**
  * The local day a page's data runs through, and the instant it stops at when that is partway
- * through the day.
+ * through the day. Undefined for a page that reads no data.
  */
-export function dataThrough(data: Pick<DashboardData, "asOf" | "asOfTime" | "timezone">): {
-  day: string;
-  at?: Date;
-} {
+export function dataThrough(data: Pick<DashboardData, "asOf" | "asOfTime" | "timezone">):
+  | {
+      day: string;
+      at?: Date;
+    }
+  | undefined {
+  if (data.asOf === undefined) return undefined;
   if (data.asOfTime === undefined) return { day: data.asOf };
   const at = new Date(`${data.asOfTime.slice(0, 19)}Z`);
   const part = (type: Intl.DateTimeFormatPartTypes) =>

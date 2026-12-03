@@ -61,6 +61,10 @@ Every block reads the same window. Without `period`, a dashboard uses
 `{ asOf: latest_data, range: last_12_months, compare: previous_period }`. Windows are calendar dates
 in the project time zone; [numbers.md](numbers.md#time) has the exact rules.
 
+A page on which no block reads data, such as text-only notes or a report whose every block is left
+out, has no as-of date: it builds without a period caption, a "Data through" line or a period
+control, and a `period` or period filter on it has no effect (HM4029).
+
 ### asOf
 
 - **Type:** `latest_data`, `latest_common_data` or a date `YYYY-MM-DD`
@@ -390,6 +394,7 @@ values in those blocks (`limit`), drop a header filter, or move blocks to anothe
 | HM4025 | More than 256 filter combinations; build stops.                                        |
 | HM4026 | More than 16 filter combinations.                                                      |
 | HM4028 | A select option that no row of the column holds.                                       |
+| HM4029 | A `period` or period filter on a page on which no block reads data.                    |
 | HM4041 | A metric can't be added up over a custom range.                                        |
 | HM4098 | A number default on a text column that YAML reads other than written.                  |
 | HM5002 | The page is over 3 MB.                                                                 |
