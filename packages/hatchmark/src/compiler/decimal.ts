@@ -1,11 +1,17 @@
-/** The nearest number to a DECIMAL given as its unscaled integer (value × 10^scale) and its scale. */
-export function decimalNumber(unscaled: bigint, scale: number): number {
+/**
+ * The exact text of a DECIMAL given as its unscaled integer (value × 10^scale) and its scale, with
+ * every digit of the scale, as DuckDB casts it to VARCHAR: 1.500 for DECIMAL(4,3).
+ */
+export function decimalText(unscaled: bigint, scale: number): string {
   const negative = unscaled < 0n;
   const digits = (negative ? -unscaled : unscaled).toString().padStart(scale + 1, "0");
   const point = digits.length - scale;
-  return Number(
-    `${negative ? "-" : ""}${digits.slice(0, point)}${scale > 0 ? `.${digits.slice(point)}` : ""}`,
-  );
+  return `${negative ? "-" : ""}${digits.slice(0, point)}${scale > 0 ? `.${digits.slice(point)}` : ""}`;
+}
+
+/** The nearest number to a DECIMAL given as its unscaled integer (value × 10^scale) and its scale. */
+export function decimalNumber(unscaled: bigint, scale: number): number {
+  return Number(decimalText(unscaled, scale));
 }
 
 /**

@@ -80,6 +80,7 @@ import type {
   RangeSpec,
   ResolvedGrain,
 } from "../spec/index.js";
+import { compareNumerals } from "../spec/select-default.js";
 import { fitTier, textFits } from "../spec/text-fit.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
@@ -162,6 +163,8 @@ interface IndexedQuery {
   query: PlannedQuery;
   rows: Map<string, unknown[]>;
   keys: Map<number, Key[][]>;
+  /** By dimension: whether its column holds numbers, some of them exact text such as a wide DECIMAL. */
+  numeric: boolean[];
   components: Map<string, number>;
   empty: Record<string, number | null>;
   others: Map<string, Record<string, number | null>>;
@@ -243,6 +246,7 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
   return {
     query,
     rows,
+    numeric: result.columns.slice(0, dims).map((c) => c.type === "number"),
     keys,
     components,
     empty: result.empty ?? {},
@@ -327,10 +331,14 @@ export function textComparer(locale: string, order?: readonly string[]): Compare
   return new Intl.Collator(supported ? locale : "en-US", { numeric: true }).compare;
 }
 
-function compareKey(a: Key, b: Key, compareText: CompareText): number {
+function compareKey(a: Key, b: Key, compareText: CompareText, numeric = false): number {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
+  if (numeric && typeof a !== "boolean" && typeof b !== "boolean") {
+    const order = compareNumerals(String(a), String(b));
+    if (order) return order;
+  }
   const ta = TYPE_RANK[typeof a as keyof typeof TYPE_RANK];
   const tb = TYPE_RANK[typeof b as keyof typeof TYPE_RANK];
   if (ta !== tb) return ta - tb;
@@ -340,9 +348,14 @@ function compareKey(a: Key, b: Key, compareText: CompareText): number {
   return a < b ? -1 : 1;
 }
 
-function compareKeys(a: readonly Key[], b: readonly Key[], compareText: CompareText): number {
+function compareKeys(
+  a: readonly Key[],
+  b: readonly Key[],
+  compareText: CompareText,
+  numeric: readonly boolean[] = [],
+): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const c = compareKey(a[i] ?? null, b[i] ?? null, compareText);
+    const c = compareKey(a[i] ?? null, b[i] ?? null, compareText, numeric[i]);
     if (c !== 0) return c;
   }
   return 0;
@@ -353,9 +366,12 @@ function compareKeyOrdered(
   b: Key,
   order: "asc" | "desc",
   compareText: CompareText,
+  numeric = false,
 ): number {
   if (a === null || b === null) return compareKey(a, b, compareText);
-  return order === "asc" ? compareKey(a, b, compareText) : compareKey(b, a, compareText);
+  return order === "asc"
+    ? compareKey(a, b, compareText, numeric)
+    : compareKey(b, a, compareText, numeric);
 }
 
 function compareValues(a: Value, b: Value, order: "asc" | "desc"): number {
@@ -763,7 +779,14 @@ class Assembler {
         seen.set(JSON.stringify(keys), keys);
       }
     }
-    return [...seen.values()].sort((a, b) => compareKeys(a, b, this.compareText));
+    const numeric = this.numeric(expressions);
+    return [...seen.values()].sort((a, b) => compareKeys(a, b, this.compareText, numeric));
+  }
+
+  /** By dimension of the expressions' first query: whether it holds numbers (IndexedQuery.numeric). */
+  numeric(expressions: (MeasureExpression | undefined)[]): boolean[] {
+    const id = expressions.flatMap((e) => (e ? refs(e) : []))[0];
+    return (id === undefined ? undefined : this.queries.get(id)?.numeric) ?? [];
   }
 
   timeAxis(expressions: (MeasureExpression | undefined)[], grain: ResolvedGrain): TimeAxis {
@@ -819,7 +842,8 @@ class Assembler {
       .map((value) => ({ value, total: total(value) }))
       .sort(
         (a, b) =>
-          compareValues(a.total, b.total, "desc") || compareKey(a.value, b.value, this.compareText),
+          compareValues(a.total, b.total, "desc") ||
+          compareKey(a.value, b.value, this.compareText, this.numeric([expression])[splitAt]),
       );
     const used = new Set<string>();
     return ordered.map(({ value }) => {
@@ -1740,14 +1764,16 @@ class Assembler {
       split
         ? this.evaluate(plan.measures[sort.by], 1, [c, null])
         : this.evaluate(plan.measures[sort.by], 0, [c]);
+    const numeric = this.numeric(expressions)[0];
     const sorted =
       sort.by === column || plan.measures[sort.by] === undefined
-        ? categories.sort((a, b) => compareKeyOrdered(a, b, sort.order, this.compareText))
+        ? categories.sort((a, b) => compareKeyOrdered(a, b, sort.order, this.compareText, numeric))
         : categories
             .map((c) => ({ c, v: value(c) }))
             .sort(
               (a, b) =>
-                compareValues(a.v, b.v, sort.order) || compareKey(a.c, b.c, this.compareText),
+                compareValues(a.v, b.v, sort.order) ||
+                compareKey(a.c, b.c, this.compareText, numeric),
             )
             .map(({ c }) => c);
     const shown = block.limit === undefined ? sorted : sorted.slice(0, block.limit);
@@ -1842,7 +1868,8 @@ class Assembler {
       .map((value) => ({ value, total: over(value) }))
       .sort(
         (x, y) =>
-          compareValues(x.total, y.total, "desc") || compareKey(x.value, y.value, this.compareText),
+          compareValues(x.total, y.total, "desc") ||
+          compareKey(x.value, y.value, this.compareText, this.numeric(expressions)[dims]),
       )
       .map(({ value }) => value);
     const leaves = (e: MeasureExpression | undefined): { queryId: string; metric: string }[] =>
@@ -2810,6 +2837,7 @@ class Assembler {
 
     const sort = block.sort ?? { by: block.metrics[0] ?? "", order: "desc" as const };
     const column = block.by.indexOf(sort.by);
+    const numeric = this.numeric(filled.map((m) => plan.measures[m]));
     const order = (a: TableRow, b: TableRow): number =>
       (column >= 0
         ? compareKeyOrdered(
@@ -2817,9 +2845,10 @@ class Assembler {
             b.keys[column] ?? null,
             sort.order,
             this.compareText,
+            numeric[column],
           )
         : compareValues(a.values[sort.by] ?? null, b.values[sort.by] ?? null, sort.order)) ||
-      compareKeys(a.keys, b.keys, this.compareText);
+      compareKeys(a.keys, b.keys, this.compareText, numeric);
     const cut = (members: TableRow[], parent: readonly Key[]): TableRow[] => {
       const sorted = members.sort(order);
       if (block.limit === undefined || sorted.length <= block.limit) return sorted;

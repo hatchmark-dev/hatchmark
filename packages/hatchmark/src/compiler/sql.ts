@@ -5,8 +5,10 @@ import {
   keyComparison,
   parseTemporal,
   sameColumn,
+  typeKind,
   WEEKDAYS,
 } from "../spec/index.js";
+import { exactNumberType, representable } from "../spec/select-default.js";
 import { canonicalJson } from "./hash.js";
 import { formatInstant, parseInstant } from "./instants.js";
 import { segmentValues, selectValues } from "./params.js";
@@ -137,6 +139,28 @@ function naiveZone(source: SqlSource, sql: Sql): string {
   return source.timezone === undefined ? "'UTC'" : sql.bind(source.timezone);
 }
 
+const DECIMAL_TYPE = /^DECIMAL\((\d+),\s*(\d+)\)$/;
+
+function exactValue(type: string, value: string | number | boolean): value is string | number {
+  return exactNumberType(type) && typeof value !== "boolean";
+}
+
+/**
+ * The value an integer or DECIMAL column holds for a number or numeral: DuckDB's cast of it to the
+ * column's type, or NULL when DuckDB reads no number or the column cannot hold it without rounding.
+ */
+function heldNumber(type: string, value: string | number, sql: Sql): string {
+  if (
+    !DECIMAL_TYPE.test(type) &&
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    Math.abs(value) < 2 ** 63
+  )
+    return sql.bind(value);
+  if (!representable(type, String(value))) return `CAST(NULL AS ${type})`;
+  return `TRY_CAST(${sql.bind(String(value))} AS ${type})`;
+}
+
 function sides(
   source: SqlSource,
   name: string,
@@ -145,6 +169,9 @@ function sides(
   sql: Sql,
 ): [string, string] {
   const { name: actual, type } = column(source, name);
+  if (DECIMAL_TYPE.test(type) && typeof value !== "boolean" && representable(type, String(value))) {
+    return [quote(actual), `TRY_CAST(${sql.bind(String(value))} AS ${type})`];
+  }
   if (type !== "DATE" && !isTimestamp(type)) return [quote(actual), sql.bind(value)];
   const parsed = typeof value === "string" ? parseTemporal(value) : undefined;
   if (parsed === undefined) {
@@ -177,10 +204,28 @@ function anyEqual(
 ): string {
   return `(${values
     .map((v) => {
+      const { name: actual, type } = column(source, name);
+      if (exactValue(type, v)) return `${quote(actual)} = ${heldNumber(type, v, sql)}`;
       const [left, right] = sides(source, name, v, context, sql);
       return `${left} = ${right}`;
     })
     .join(" OR ")})`;
+}
+
+/**
+ * Whether a column equals any of the values a select filter or a pick binds, compared the way its
+ * choices are read: an ENUM column as its text, which also matches a value outside the ENUM.
+ */
+function pickEqual(
+  source: SqlSource,
+  name: string,
+  values: (string | number | boolean)[],
+  context: ExecutionContext,
+  sql: Sql,
+): string {
+  const { name: actual, type } = column(source, name);
+  if (!type.toUpperCase().startsWith("ENUM")) return anyEqual(source, name, values, context, sql);
+  return `(${values.map((v) => `CAST(${quote(actual)} AS VARCHAR) = ${sql.bind(String(v))}`).join(" OR ")})`;
 }
 
 function chosen(
@@ -189,7 +234,7 @@ function chosen(
   bindings: Parameters<typeof selectValues>[1],
 ): (string | number | boolean)[] {
   const values = selectValues(param, bindings);
-  return column(source, param.column).type === "VARCHAR" ? values.map(String) : values;
+  return typeKind(column(source, param.column).type) === "text" ? values.map(String) : values;
 }
 
 function sameRegion(
@@ -215,7 +260,7 @@ function sameRegion(
       : [`${keyOf(geo)} IN (${[...ids].map((id) => sql.bind(id)).join(", ")})`];
   });
   const raw = values.filter((v) => !matched.has(v));
-  if (raw.length > 0) parts.push(anyEqual(source, name, raw, context, sql));
+  if (raw.length > 0) parts.push(pickEqual(source, name, raw, context, sql));
   return `(${parts.join(" OR ")})`;
 }
 
@@ -254,10 +299,18 @@ function filterSql(source: SqlSource, filter: Filter, context: ExecutionContext,
       return filter.op === "in_table" ? match : `NOT ${match}`;
     }
     case "neq": {
+      const { type } = column(source, filter.column);
+      if (exactValue(type, filter.value)) {
+        const held = heldNumber(type, filter.value, sql);
+        return `(${held} IS NULL OR ${q} IS DISTINCT FROM ${held})`;
+      }
       const [left, right] = sides(source, filter.column, filter.value, context, sql);
       return `${left} IS DISTINCT FROM ${right}`;
     }
     default: {
+      const { type } = column(source, filter.column);
+      if (filter.op === "eq" && exactValue(type, filter.value))
+        return `${q} = ${heldNumber(type, filter.value, sql)}`;
       const [left, right] = sides(source, filter.column, filter.value, context, sql);
       return `${left} ${OPERATORS[filter.op]} ${right}`;
     }
@@ -348,8 +401,14 @@ function dimensionSql(
   const { name, type } = column(source, dimension.column);
   const q = quote(name);
   if (dimension.kind === "region") return regionKey(dimension.geo, name);
-  if (type === "VARCHAR" || type === "BOOLEAN" || type === "DATE" || NUMERIC.test(type)) return q;
-  if (type.startsWith("DECIMAL")) return `CAST(${q} AS DOUBLE)`;
+  if (
+    type === "VARCHAR" ||
+    type === "BOOLEAN" ||
+    type === "DATE" ||
+    NUMERIC.test(type) ||
+    type.startsWith("DECIMAL")
+  )
+    return q;
   if (isTimestamp(type)) {
     return `strftime(${localTime(source, name, context.timezone, sql)}, '%Y-%m-%d %H:%M:%S')`;
   }
@@ -624,7 +683,7 @@ function builtQuery(
     if (values.length === 0) continue;
     bound.push(
       param.geos === undefined
-        ? anyEqual(source, param.column, values, context, sql)
+        ? pickEqual(source, param.column, values, context, sql)
         : sameRegion(source, param.column, param.geos, values, context, sql, (geo) =>
             regionKey(geo, param.column),
           ),
@@ -635,7 +694,11 @@ function builtQuery(
   if (query.noRows) where.push("FALSE");
   if (query.among !== undefined) {
     const on = query.among.dimensions.map((d) => dimensionSql(source, d, context, sql, regionKey));
-    const equal = (expression: string, value: AmongKey) =>
+    const numberTypes = query.among.dimensions.map((d) => {
+      const type = d.kind === "column" ? column(source, d.column).type : undefined;
+      return type !== undefined && exactNumberType(type) ? type : "DOUBLE";
+    });
+    const equal = (expression: string, value: AmongKey, i: number) =>
       value === null
         ? `${expression} IS NULL`
         : typeof value === "object"
@@ -644,9 +707,9 @@ function builtQuery(
             : `(isinf(${expression}) AND ${expression} ${value.double === "Infinity" ? ">" : "<"} 0)`
           : typeof value === "string"
             ? `CAST(${expression} AS VARCHAR) = ${sql.bind(value)}`
-            : `${expression} = CAST(${sql.bind(String(value))} AS ${typeof value === "number" ? "DOUBLE" : "BOOLEAN"})`;
+            : `${expression} = CAST(${sql.bind(String(value))} AS ${typeof value === "number" ? numberTypes[i] : "BOOLEAN"})`;
     const rows = query.among.rows.map(
-      (row) => `(${row.map((v, i) => equal(on[i] ?? "NULL", v)).join(" AND ")})`,
+      (row) => `(${row.map((v, i) => equal(on[i] ?? "NULL", v, i)).join(" AND ")})`,
     );
     where.push(rows.length === 0 ? "FALSE" : `(${rows.join(" OR ")})`);
   }
@@ -694,7 +757,7 @@ function builtQuery(
     const param = fanParam;
     const cases = fan.contexts.map(
       (at, i) =>
-        `WHEN ${anyEqual(source, param.column, fanValues[i] ?? [], at, sql)} THEN ${fan.offset + i}`,
+        `WHEN ${pickEqual(source, param.column, fanValues[i] ?? [], at, sql)} THEN ${fan.offset + i}`,
     );
     dims.push(`, CASE ${cases.join(" ")} END AS ${fanRef}`);
     where.push(`${fanRef} IS NOT NULL`);
@@ -710,7 +773,7 @@ function builtQuery(
         values.length === 0
           ? "TRUE"
           : param.geos === undefined
-            ? anyEqual(source, param.column, values, at, sql)
+            ? pickEqual(source, param.column, values, at, sql)
             : sameRegion(source, param.column, param.geos, values, at, sql, keyOf);
       return `(${fanRef} = ${fan.offset + i} AND ${on})`;
     });

@@ -4,7 +4,7 @@ import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "./units.js";
 
 export type { Anchors, ResolvedGrain } from "@hatchmark/render/spec-types.js";
 
-export { foldColumn, hasColumn, sameColumn } from "./columns.js";
+export { foldColumn, hasColumn, sameColumn, typeKind } from "./columns.js";
 export {
   grainKey,
   grainUnit,

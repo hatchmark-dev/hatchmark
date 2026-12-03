@@ -757,9 +757,12 @@ function typedSources(project: Project, axisSchemas: boolean): Set<string> {
   }
   for (const d of project.dashboards.values()) {
     for (const filter of d.spec?.filters ?? []) {
-      if (filter.type !== "select" || filter.default === undefined) continue;
-      const defaults = Array.isArray(filter.default) ? filter.default : [filter.default];
-      if (!defaults.some((value) => typeof value === "number")) continue;
+      if (filter.type !== "select") continue;
+      const written = [
+        ...(filter.default === undefined ? [] : [filter.default].flat()),
+        ...(filter.options ?? []),
+      ];
+      if (!written.some((value) => typeof value === "number")) continue;
       for (const source of having(filter.column)) out.add(source);
     }
   }
