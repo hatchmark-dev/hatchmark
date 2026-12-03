@@ -239,11 +239,10 @@ describe("insets the data never names", () => {
         sources: { s: { type: "csv", path: "s.csv" } },
       },
       "s.csv": "n,region\n1,CA\n2,TX\n",
-      "adjustment.csv": "amount\n7\n",
       "dashboards/a.yaml": { title: "A", period, blocks: [block] },
       "dashboards/b.yaml": { title: "B", period, blocks: [block] },
     });
-    const adjustment = path.join(root, "adjustment.csv");
+    const adjustment = path.join(root, "s.csv");
     await mkdir(path.join(root, "metrics"), { recursive: true });
     await writeFile(
       path.join(root, "metrics", "adjusted.yaml"),
@@ -252,7 +251,7 @@ describe("insets the data never names", () => {
           table: "s",
           type: "sql",
           additive: false,
-          sql: `count(*) * 0 + (SELECT sum(amount) FROM read_csv_auto('${adjustment.replaceAll("'", "''")}'))`,
+          sql: `count(*) * 0 + (SELECT sum(n) FROM read_csv_auto('${adjustment.replaceAll("'", "''")}'))`,
         }),
       ),
     );
@@ -264,7 +263,7 @@ describe("insets the data never names", () => {
       {
         createExecutor: createDuckDbExecutor,
         runDashboard: async (p, name, executor, now) => {
-          if (name === "b") await writeFile(adjustment, "amount\n9\n");
+          if (name === "b") await writeFile(adjustment, "n,region\n1,CA\n2,TX\n6,NY\n");
           return runDashboard(p, name, executor, now);
         },
       },
@@ -273,7 +272,7 @@ describe("insets the data never names", () => {
       createDatabaseStore({ root, env: {} }),
     );
     expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(built.pages.map((p) => (p.data.blocks[0] as KpiData).value)).toEqual([7, 9]);
+    expect(built.pages.map((p) => (p.data.blocks[0] as KpiData).value)).toEqual([3, 9]);
   });
 
   it("works on france-regions and japan-prefectures", async () => {

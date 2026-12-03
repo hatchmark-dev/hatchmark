@@ -54,6 +54,7 @@ import {
   type DatabaseSource,
   type FileSource,
   type Filter,
+  GLOB_CHARACTERS,
   isDatabaseSource,
   isFileSource,
   isRemoteSource,
@@ -225,12 +226,17 @@ export async function createDuckDbExecutor(options: {
   }
   const sourceFile = (source: FileSource) =>
     path.join(options.root, ...normalizePath(source.path).split("/"));
-  const access: Access = {
-    paths: Object.values(options.config.sources).flatMap((s) =>
-      isFileSource(s) && !isRemoteSource(s) ? [sourceFile(s)] : [],
-    ),
-    directories: [scratch],
-  };
+  const access: Access = { paths: [], directories: [scratch] };
+  for (const source of Object.values(options.config.sources)) {
+    if (!isFileSource(source) || isRemoteSource(source)) continue;
+    const file = sourceFile(source);
+    access.paths.push(file);
+    if (!GLOB_CHARACTERS.test(file)) continue;
+    const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
+      hm_path: file,
+    });
+    access.paths.push(...listed.getRows().map((row) => String(row[0])));
+  }
   let staged = 0;
   const stage = async (file: string) => {
     await beat();
