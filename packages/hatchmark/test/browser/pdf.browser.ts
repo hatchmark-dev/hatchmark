@@ -400,15 +400,15 @@ describe("hatchmark render to PDF", () => {
     expect((await cli(["sales", "--out", first])).code).toBe(0);
     expect((await cli(["sales", "--out", second])).code).toBe(0);
     const bytes = await readFile(first);
-    const difference = pdfDifference(bytes, await readFile(second));
-    if (difference !== undefined) {
+    const other = await readFile(second);
+    if (!bytes.equals(other)) {
       const kept = fileURLToPath(
         new URL("../../../../test-results/visual-qa/pdf-same-bytes/", import.meta.url),
       );
       await mkdir(kept, { recursive: true });
       await copyFile(first, path.join(kept, "first.pdf"));
       await copyFile(second, path.join(kept, "second.pdf"));
-      expect.fail(`the two PDFs differ; both are in ${kept}\n${difference}`);
+      expect.fail(`the two PDFs differ; both are in ${kept}\n${pdfDifference(bytes, other)}`);
     }
     expect(bytes.toString("latin1")).toContain("/CreationDate (D:20261031000000+00'00')");
   });

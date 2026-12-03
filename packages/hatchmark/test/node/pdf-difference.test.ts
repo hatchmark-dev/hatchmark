@@ -37,4 +37,40 @@ describe("pdfDifference", () => {
     expect(text).toContain("/ID [<aa> <aa>]");
     expect(text).toContain("/ID [<bb> <bb>]");
   });
+
+  it("diagnoses an object whose number is thousands of digits long", () => {
+    const garbled = (content: string) =>
+      Buffer.from(
+        `%PDF-1.4\n${"9".repeat(32768)} 0 obj\n<</Length 1>>\nstream\n${content}\nendstream\nendobj\n%%EOF\n`,
+      );
+    const text = pdfDifference(garbled("a"), garbled("b"));
+    expect(text).toContain("sizes 32830 and 32830 bytes; first difference at byte 32805");
+    expect(text).toContain(`in object ${"9".repeat(40)}: <</Length 1>>`);
+    expect(text).toContain("decoded stream: 1 and 1 bytes; first difference at byte 0");
+  });
+
+  it("finds the object when its generation number differs", () => {
+    const header = "%PDF-1.4\n2 0 obj\n<<>>\nendobj\n%%EOF\n";
+    const text = pdfDifference(
+      Buffer.from(header),
+      Buffer.from(header.replace("2 0 obj", "2 1 obj")),
+    );
+    expect(text).toContain("in object 2 0: <<>>");
+    expect(text).toContain("the second file has object 2 1 here");
+  });
+
+  it("says the dictionaries differ when only a stream's dictionary changed", () => {
+    const content = deflateSync("BT ET");
+    const withFoo = (foo: number) =>
+      Buffer.concat([
+        Buffer.from(
+          `%PDF-1.4\n2 0 obj\n<</Length ${content.length} /Filter /FlateDecode /Foo ${foo}>>\nstream\n`,
+        ),
+        content,
+        Buffer.from("\nendstream\nendobj\n%%EOF\n"),
+      ]);
+    const text = pdfDifference(withFoo(111), withFoo(222));
+    expect(text).toContain("the dictionaries differ");
+    expect(text).not.toContain("compressed bytes");
+  });
 });
