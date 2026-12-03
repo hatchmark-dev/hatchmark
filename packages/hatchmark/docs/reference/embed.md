@@ -73,7 +73,8 @@ once their boundaries load.
 
 ## Types
 
-`/api/v1/types.d.ts` holds the build's blocks as TypeScript. Saved anywhere your app compiles, it
+`/api/v1/types.d.ts` holds the build's blocks as TypeScript, except those of a dashboard on which
+no block reads data, which have no payload. Saved anywhere your app compiles, it
 types `block`, `period` and `filters` on `HatchmarkChart`, `useHatchmarkBlock` and `fetchBlock`, and
 `block` on `<hatchmark-chart>`, so a name the build doesn't have fails to compile:
 

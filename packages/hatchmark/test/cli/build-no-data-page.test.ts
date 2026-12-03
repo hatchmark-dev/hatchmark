@@ -1,8 +1,13 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterEach, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
+import { startDevServer } from "../../src/dev/server.js";
+import { createHatchmarkServer } from "../../src/mcp/index.js";
+import { nodeMcpHost } from "../../src/node/index.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -81,6 +86,8 @@ async function build(frontMatter: string[], body: string[], yaml?: string[]) {
       .filter((d) => d.file === file || d.file === undefined)
       .map((d) => [d.code, d.severity, d.file, d.message]),
     checked: checked.filter((d) => d.code === "HM4029").map((d) => [d.code, d.file, d.message]),
+    defaults: checked.filter((d) => d.code === "HM4040" && d.file === file).map((d) => d.message),
+    root,
     page,
     html: page ? await readFile(path.join(out, "monthly", "index.html"), "utf8") : "",
   };
@@ -118,6 +125,7 @@ describe("a page that reads no data", { timeout: 30_000 }, () => {
     const built = await build([], ["Methodology notes only."]);
     expect(built.found).toEqual([]);
     expect(built.checked).toEqual([]);
+    expect(built.defaults.filter((m) => m.includes("default period"))).toEqual([]);
     expectUndated(built);
     expect(built.html).toContain("Methodology notes only.");
   });
@@ -174,8 +182,90 @@ describe("a page that reads no data", { timeout: 30_000 }, () => {
     const timed = await build([], ["Notes.", "", ...kpi("revenue")]);
     expect(timed.code).toBe(0);
     expect(timed.found).toEqual([]);
+    expect(timed.defaults.filter((m) => m.includes("default period"))).toHaveLength(1);
     expect(timed.page?.data_through).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(timed.html).toContain("Data through");
     expect(timed.html).toContain("data-hm-caption");
+  });
+});
+
+const noteDashboard = [
+  "blocks:",
+  "  - type: text",
+  "    id: note",
+  "    markdown: Methodology notes only.",
+];
+const noAnswer = [
+  "HM4032",
+  "error",
+  'block "note" reads no data, so it has no numbers to answer with',
+];
+
+describe("asking about a page that reads no data", { timeout: 30_000 }, () => {
+  it("fails the CLI query with HM4032 rather than answer without an as-of date", async () => {
+    const { root } = await build([], [], noteDashboard);
+    const asked = await cli(
+      ["query", "--json", "--query", JSON.stringify({ dashboard: "monthly", block: "note" })],
+      root,
+    );
+    const report = asked.json();
+    expect(asked.code).not.toBe(0);
+    expect(report.ok).toBe(false);
+    expect(report).not.toHaveProperty("provenance");
+    expect((report.diagnostics as Found[]).map((d) => [d.code, d.severity, d.message])).toEqual([
+      noAnswer,
+    ]);
+  });
+
+  it("fails the MCP query_metric tool with HM4032", async () => {
+    const { root } = await build([], [], noteDashboard);
+    const [client, server] = InMemoryTransport.createLinkedPair();
+    const handle = serveStdio(() => createHatchmarkServer(nodeMcpHost(root, {})), {
+      transport: server,
+    });
+    const c = new Client(
+      { name: "test", version: "1" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
+    try {
+      await c.connect(client);
+      const result = (await c.callTool({
+        name: "query_metric",
+        arguments: { dashboard: "monthly", block: "note" },
+      })) as { isError?: boolean; structuredContent?: { diagnostics?: Found[] } };
+      expect(result.isError).toBe(true);
+      expect(
+        (result.structuredContent?.diagnostics ?? []).map((d) => [d.code, d.severity, d.message]),
+      ).toEqual([noAnswer]);
+    } finally {
+      await c.close();
+      await handle.close();
+    }
+  });
+
+  it("warns in hatchmark dev, as in check and build, that a period on it has no effect", async () => {
+    const { root } = await build(
+      [],
+      [],
+      [
+        "period: { asOf: latest_data, range: last_12_months, compare: previous_period }",
+        ...noteDashboard,
+      ],
+    );
+    const logs: string[] = [];
+    const started = await startDevServer({
+      root,
+      port: 0,
+      host: "127.0.0.1",
+      log: (text) => logs.push(text),
+    });
+    if ("report" in started) throw new Error(JSON.stringify(started.report));
+    try {
+      await started.server.idle();
+      expect(logs.join("")).toContain("warning[HM4029]");
+      expect(logs.join("")).toContain("dashboards/monthly.yaml");
+    } finally {
+      await started.server.close();
+    }
   });
 });

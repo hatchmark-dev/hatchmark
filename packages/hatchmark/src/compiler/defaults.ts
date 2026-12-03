@@ -20,12 +20,14 @@ import {
   type TimeGrain,
   timeNature,
 } from "../spec/index.js";
-import { shownGrain } from "./planner.js";
+import { readsNoData } from "./plan.js";
+import { planDashboard, shownGrain } from "./planner.js";
 import { bucketStart, NAMED, resolveRange } from "./windows.js";
 
 /**
  * HM4040 notes for the business-definition defaults a project relies on (RFC 0001 section 3.11):
- * one per definition, naming the default and the option that changes it.
+ * one per definition, naming the default and the option that changes it. A dashboard on which no
+ * block reads data has no as-of date, so it gets no note for the default period.
  */
 export function explainDefaults(project: Project): Diagnostic[] {
   const out: Diagnostic[] = [];
@@ -35,10 +37,11 @@ export function explainDefaults(project: Project): Diagnostic[] {
   const metrics = new Map<string, Metric>();
   for (const [name, file] of project.metrics) if (file.spec) metrics.set(name, file.spec);
   const targets = new Set<string>();
-  for (const file of project.dashboards.values()) {
+  for (const [name, file] of project.dashboards) {
     const dashboard = file.spec;
     if (dashboard === undefined) continue;
-    if (dashboard.period === undefined) {
+    const plan = dashboard.period === undefined ? planDashboard(project, name).plan : undefined;
+    if (dashboard.period === undefined && !(plan !== undefined && readsNoData(plan))) {
       out.push(
         note(
           file,

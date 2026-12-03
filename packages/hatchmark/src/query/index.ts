@@ -1,5 +1,5 @@
 import { type DashboardExecutor, planDashboard, runDashboard } from "../compiler/index.js";
-import type { Diagnostic } from "../diagnostics/index.js";
+import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { SpecDocument } from "../diagnostics/yaml.js";
 import type { Project } from "../spec/index.js";
 import { issuesToDiagnostics } from "../spec/zod-diagnostics.js";
@@ -107,8 +107,25 @@ async function answerUnfiltered(
     QUERY_DASHBOARD,
     page === undefined ? {} : { geographies },
   ).plan;
-  const asOf = run.data?.asOf;
-  if (run.data === undefined || asOf === undefined || plan === undefined) return { diagnostics };
+  if (run.data === undefined || plan === undefined) return { diagnostics };
+  const { asOf } = run.data;
+  if (asOf === undefined) {
+    return {
+      diagnostics: [
+        ...diagnostics,
+        {
+          code: "HM4032",
+          severity: "error",
+          message:
+            query.block === undefined
+              ? "the query reads no data, so it has no numbers to answer with"
+              : `block "${query.block}" reads no data, so it has no numbers to answer with`,
+          help: "ask about a metric, or about a block that shows one",
+          docs: docsCommand("HM4032"),
+        },
+      ],
+    };
+  }
   return {
     answer: toAnswer(
       { ...query, metrics: built.metrics ?? query.metrics },

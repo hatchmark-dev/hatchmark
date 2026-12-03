@@ -241,7 +241,8 @@ The block brings its own metrics, grain and groups, so `metrics`, `grain`, `by`,
 `limit` are HM3007 beside it. `range`, `as_of`, `compare`, `filters` and `segments` read the
 block as the page would under them. A range the page's period filter offers, a filter that picks
 values a page select offers, and segments the page's segment control offers read the page with
-that pick, as a reader would see it; `segments: []` clears the selection.
+that pick, as a reader would see it; `segments: []` clears the selection. A block that reads no
+data, such as a text block without metric references, has no answer: the query fails with HM4032.
 
 ```sh
 hatchmark query --query '{"dashboard":"revenue","block":"waterfall_5"}'

@@ -37,6 +37,7 @@ import {
   type DashboardExecutor,
   planDashboard,
   runDashboard,
+  unusedPeriods,
 } from "../compiler/index.js";
 import {
   createReport,
@@ -433,8 +434,10 @@ export async function startDevServer(
           runDiagnostics.set(name, result.diagnostics);
           continue;
         }
+        const file = next.dashboards.get(name);
+        const unused = result.data.asOf === undefined && file ? unusedPeriods(file) : [];
         const period = await periodPage(crossed, name, executor, result.data, now);
-        runDiagnostics.set(name, [...result.diagnostics, ...period.diagnostics]);
+        runDiagnostics.set(name, [...result.diagnostics, ...unused, ...period.diagnostics]);
         const rendered = render(period.page);
         pages.set(name, rendered);
         const cards = page === undefined ? undefined : diffPages(page, rendered);

@@ -610,6 +610,11 @@ export const CODES = {
     explanation:
       'The page sets a period or a period filter, but no block on it reads data: it holds only text without metric references, or every block that reads data is left out. Such a page has no as-of date, so it builds without a period caption, a "Data through" line or a period control, and the period has no effect. Remove the period, or add a block that reads data.',
   },
+  HM4032: {
+    title: "nothing to answer",
+    explanation:
+      "A query, from hatchmark query or the MCP server, asked about something that reads no data, such as a text block without metric references, or a block whose metrics are all left out (HM4023). It has no numbers and no as-of date, so there is no answer. Ask about a metric, or about a block that shows one.",
+  },
   HM4014: {
     title: "partial bucket shown as complete",
     explanation:
