@@ -34,17 +34,7 @@ interface Known {
   reason: string;
 }
 
-const KNOWN: Known[] = [
-  {
-    page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
-    viewports: ["1440", "390"],
-    rule: "contrast",
-    scope: /^(svg|html) hm-card hm-scatter$/,
-    text: /^series colour c[2357] #[0-9a-f]{6}$/,
-    atLeast: 2.1,
-    reason: "categorical colours c2 (dark), c3, c5 and c7 sit at 2.2-2.8:1 against the card",
-  },
-];
+const KNOWN: Known[] = [];
 
 const tolerated = (k: Known, page: string, viewport: string, f: Finding) =>
   k.page.test(page) &&
@@ -394,7 +384,15 @@ describe("the checker itself", () => {
       measure,
       scope,
     });
-    const [palette] = KNOWN as [Known];
+    const palette: Known = {
+      page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
+      viewports: ["1440", "390"],
+      rule: "contrast",
+      scope: /^(svg|html) hm-card hm-scatter$/,
+      text: /^series colour c[2357] #[0-9a-f]{6}$/,
+      atLeast: 2.1,
+      reason: "a sample entry",
+    };
     const scatter = "gallery/scatter-color-other";
     const dots = "svg hm-card hm-scatter";
     expect(
@@ -412,11 +410,12 @@ describe("the checker itself", () => {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     try {
       await page.setContent(
-        `<style>:root{--hm-c1:#5d7bdc;--hm-c2:#cccccc;--hm-c3:#c8c8c8}body{margin:20px;background:#fff;font:12px sans-serif}button{font:inherit;border:0;background:none;margin-right:12px}button:focus-visible{outline:2px solid #222;outline-offset:2px}button.pale:focus-visible{outline-color:#ccc}</style>
+        `<style>:root{--hm-c1:#5d7bdc;--hm-c2:#cccccc;--hm-c3:#c8c8c8;--hm-c4:#06848d;--hm-c5:#06848c;--hm-c6:#06848b;--hm-c7:#dde9f5}body{margin:20px;background:#fff;font:12px sans-serif}button{font:inherit;border:0;background:none;margin-right:12px}button:focus-visible{outline:2px solid #222;outline-offset:2px}button.pale:focus-visible{outline-color:#ccc}</style>
 <div><button>Focus</button><button class="pale">Focus</button></div>
 <svg width="200" height="100" style="display:block"><path d="M20 20 H140" fill="none" stroke="var(--hm-c2)" stroke-width="2"/></svg>
 <svg width="200" height="100" style="display:block"><path d="M20 10 V80" fill="none" stroke="var(--hm-c3)" stroke-width="2"/></svg>
-<svg width="200" height="60" style="display:block"><rect x="10" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.8"/><rect x="80" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.5"/></svg>`,
+<svg width="200" height="60" style="display:block"><rect x="10" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.8"/><rect x="80" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.5"/></svg>
+<svg width="200" height="40" style="display:block"><circle cx="20" cy="20" r="10" fill="var(--hm-c4)" fill-opacity="0.7" stroke="var(--hm-c4)"/><circle cx="60" cy="20" r="10" fill="var(--hm-c5)" fill-opacity="0.7" stroke="#fff"/><circle cx="100" cy="20" r="10" fill="var(--hm-c6)" fill-opacity="0.7" stroke="rgba(6,132,139,.4)"/><rect x="130" y="10" width="20" height="20" fill="#d9e6f2" stroke="var(--hm-c7)"/></svg>`,
       );
       await page.addScriptTag({ content: script });
       const { findings } = await scan(page);
@@ -424,6 +423,10 @@ describe("the checker itself", () => {
       expect(findings.filter((f) => f.text === "series colour c3 #c8c8c8")).toHaveLength(1);
       const blue = findings.find((f) => f.text === "series colour c1 #5d7bdc");
       expect(blue?.measure).toBeLessThan(2);
+      expect(findings.filter((f) => f.text.startsWith("series colour c4"))).toHaveLength(0);
+      expect(findings.filter((f) => f.text === "series colour c5 #06848c")).toHaveLength(1);
+      expect(findings.filter((f) => f.text === "series colour c6 #06848b")).toHaveLength(1);
+      expect(findings.filter((f) => f.text.startsWith("series colour c7"))).toHaveLength(0);
       expect(
         findings.filter((f) => f.text === "focus ring on Focus").map((f) => f.measure),
       ).toHaveLength(1);
