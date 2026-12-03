@@ -5,24 +5,6 @@ import type { PlannedQuery, QueryPlan } from "./plan.js";
 import { planDashboard } from "./planner.js";
 
 /**
- * A source's column names as its reader exposes them, or undefined when they are unknown. A CSV
- * header with a blank, padded or repeated name is unknown unless the host read the source's types,
- * because the reader renames such columns.
- */
-function readColumns(project: Project, source: string): string[] | undefined {
-  const typed = project.columnTypes.get(source);
-  if (typed !== undefined) return typed.map((c) => c.name);
-  const names = project.columns.get(source);
-  if (names === undefined || project.config.spec?.sources[source]?.type !== "csv") return names;
-  const folded = names.map(foldColumn);
-  const renamed = names.some(
-    (name, i) =>
-      name.trim() === "" || name.trim() !== name || folded.indexOf(folded[i] ?? "") !== i,
-  );
-  return renamed ? undefined : names;
-}
-
-/**
  * HM2018 for each by or split column of a planned block that a source the block queries grouped by
  * it does not have, such as one side of a ratio across two sources. Blocks the planner leaves out
  * run no query, so they are not checked.
@@ -67,7 +49,7 @@ export function missingAxisColumns(
       return [...grouped]
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .flatMap(([source, metrics]): Diagnostic[] => {
-          const columns = readColumns(project, source);
+          const columns = project.columnTypes.get(source)?.map((c) => c.name);
           if (
             columns === undefined ||
             columns.some((c) => foldColumn(c) === foldColumn(axis.column))

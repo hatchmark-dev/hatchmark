@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -151,6 +154,29 @@ describe("by columns the planner does not check against the raw header", () => {
     const { root } = await single({ "data/a.csv": `${[header, ...rows].join("\n")}\n` }, [
       { type: "bar", id: "b", metrics: ["a"], by },
     ]);
+    for (const result of [await checkProject(root), await buildProject(root)]) {
+      expect(missing(result.report)).toEqual([]);
+      expect(result.code).toBe(0);
+    }
+  });
+
+  it.each([
+    ["a gzipped CSV", "data/a.csv.gz", (rows: string) => gzipSync(rows)],
+    ["a CSV with a preamble line", "data/a.csv", (rows: string) => `Generated report\n${rows}`],
+  ])("builds a bar by a column the reader finds in %s", async (_, file, write) => {
+    const { root } = await single(
+      {
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "axes",
+          timezone: "UTC",
+          sources: { a: { type: "csv", path: file }, b: { type: "csv", path: "data/b.csv" } },
+        },
+        "metrics/a.yaml": metric({ type: "aggregate", table: "a", aggregate: "count" }),
+      },
+      [{ type: "bar", id: "b", metrics: ["a"], by: "region" }],
+    );
+    await writeFile(path.join(root, file), write("region,amount\nWest,10\nEast,40\nEast,20\n"));
     for (const result of [await checkProject(root), await buildProject(root)]) {
       expect(missing(result.report)).toEqual([]);
       expect(result.code).toBe(0);

@@ -36,6 +36,7 @@ import {
   faviconProblem,
   looksLikeFavicon,
 } from "./favicon.js";
+import { dashboardDependencies } from "./graph.js";
 import { type Metric, metricSchema } from "./metric.js";
 import { REPORT_EXTENSION, readReport } from "./report.js";
 import { type Segment, segmentSchema } from "./segment.js";
@@ -301,7 +302,8 @@ export interface ProjectHost {
   /**
    * Optional: the column names and types of a source as the host's query engine reads it, with the
    * source's reader options; undefined when it cannot tell. Read only for sources whose columns an
-   * in_table or not_in_table filter compares, or that have a column a block groups by.
+   * in_table or not_in_table filter compares, that have a column a block groups by, or that a
+   * dashboard with a by or split block reads.
    */
   columnTypes?(
     file: string,
@@ -732,6 +734,15 @@ function typedSources(project: Project): Set<string> {
     ),
   );
   for (const column of categories) for (const source of having(column)) out.add(source);
+  for (const d of project.dashboards.values()) {
+    const grouped = leafBlocks(d.spec?.blocks ?? []).some(
+      ({ block }) =>
+        ("by" in block && block.by !== undefined) ||
+        ("split" in block && block.split !== undefined),
+    );
+    if (grouped)
+      for (const source of dashboardDependencies(project, d.name).sources) out.add(source);
+  }
   for (const d of project.dashboards.values()) {
     for (const filter of d.spec?.filters ?? []) {
       if (filter.type !== "select" || filter.default === undefined) continue;
