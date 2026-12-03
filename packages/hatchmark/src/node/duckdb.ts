@@ -492,14 +492,7 @@ export async function createDuckDbExecutor(options: {
         return { text: `-- runs in PostgreSQL\n${pushed.text}`, params: {} };
       }
       const plan = await planned(query);
-      const configured = options.config.sources[query.source];
-      if (plan.poisoned && isDatabaseSource(configured)) {
-        const [[rows]] = (
-          await plan.on.runAndReadAll(`SELECT count(*) FROM ${plan.source.relation}`)
-        ).getRows() as [[bigint]];
-        if (rows === 0n) {
-          await (databases as DatabaseStore).verify(query.source, configured, textUse(query));
-        }
+      if (plan.poisoned) {
         await guarded(plan, (on, source) => execute(on, source, query, context));
       }
       const { text, params } = querySql(plan.source, query, context);

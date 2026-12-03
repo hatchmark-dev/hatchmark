@@ -1248,13 +1248,15 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
-  it('A30 check --sql stops a sql metric on a "char" source with no rows', async () => {
+  it('A30 check --sql and build agree on a sql metric over a "char" source', async () => {
     const empty = await make("hm_sqlchar_empty", base('"char"', "text"), "");
     for (const read of ["window", "aggregate"]) {
-      const root = await project(sqlSpec(empty, "sum(amount)"), read);
-      const checked = await cliRun(root, ["check", "--sql"], url);
-      expect(checked.out, read).toContain("HM2043");
-      expect(errors(await dashboard(root, "d", url)), read).toEqual([]);
+      for (const sql of ["sum(amount)", "count(DISTINCT k)"]) {
+        const root = await project(sqlSpec(empty, sql), read);
+        const checked = await cliRun(root, ["check", "--sql"], url);
+        expect(checked.code, read + " " + sql + " " + checked.out).toBe(0);
+        expect(errors(await dashboard(root, "d", url)), read + " " + sql).toEqual([]);
+      }
     }
     const t = await sqlChar();
     for (const read of ["window", "aggregate"]) {
