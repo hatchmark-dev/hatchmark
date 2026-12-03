@@ -769,7 +769,7 @@ async function expected(s: MapSpec, w: Win, d: Dash): Promise<Expected> {
   }
   return {
     regions,
-    total,
+    total: w.end <= w.start ? null : total,
     additive: b === undefined && (LEAF[a] as { additive: boolean }).additive,
     match,
     allKeys,
@@ -963,9 +963,8 @@ describe("map numbers against an independent DuckDB oracle", () => {
     const { start: first, end: last } = span as { start: string; end: string };
     const daysTo = (d: string) =>
       (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / DAY;
-    const starts = daysTo(localDate(Math.min(...Object.values(HORIZON))));
     for (let i = 0; i < (SWEEP ? 20 : 0); i++) {
-      const offset = Math.floor(rand() * starts);
+      const offset = Math.floor(rand() * daysTo(last));
       const start = addDays(first, offset);
       windows.push({
         start,
