@@ -33,9 +33,10 @@ compare: previous_year
 
 ### Match the question
 
-A KPI shows its metric over the page's whole window: under the default `last_12_months` it is a
-12-month total. When readers ask how the latest week went, give the page that window, so the card
-reads the last complete week against the week before:
+A KPI computes its metric over the page's whole range: under the default `last_12_months` a sum
+is a 12-month total, and an average or a ratio is its value across those 12 months. When readers
+ask how the latest week went, give the page that range, so the card reads the last complete week
+against the week before:
 
 ```yaml
 period:
@@ -47,8 +48,11 @@ blocks:
     metric: revenue
 ```
 
-Every block reads the same window, so keep a long trend on its own page. When a page keeps a long
-window, name it in the title, so the number reads right without the subtitle:
+Every time-aware block reads the page's range, so keep a long trend on its own page. A chart's
+buckets can move its edges: a weekly chart starts on the first day of the week that holds the
+range's first day, unless the block sets `edges: clip` (see
+[how Hatchmark computes numbers](../reference/numbers.md#time)). When a page keeps a long range,
+name it in the title, so the number reads right without the subtitle:
 
 ```yaml
 type: kpi

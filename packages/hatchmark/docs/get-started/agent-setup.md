@@ -119,8 +119,8 @@ It lists the columns, their types, null and distinct counts and time ranges. Its
 Follow the installed skill (`.claude/skills/hatchmark/SKILL.md` or `.agents/skills/hatchmark/SKILL.md`)
 to write the metrics and a dashboard for what the user asked; its `references/metrics.md` and
 `references/dashboards.md` have short examples. A chart over time is a `line` block with a
-`grain` such as `week` (`hatchmark docs line`). A KPI shows its metric over the page's whole window,
-so match the window to the question: for "how did last week go", give the page
+`grain` such as `week` (`hatchmark docs line`). A KPI computes its metric over the page's whole
+range (a sum under `last_12_months` is a 12-month total), so match the range to the question: for "how did last week go", give the page
 `range: { last_complete: week }` and keep the long trend on another page; when a page keeps
 `last_12_months`, name that window in the KPI `title` (`hatchmark docs kpi#match-the-question`).
 Trust `hatchmark docs` over memory:

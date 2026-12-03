@@ -85,6 +85,27 @@ describe("golden example pages", () => {
     );
   });
 
+  it("the sample dashboard page with page navigation", () => {
+    goldenPage(
+      "pages/sales.nav.jsonl",
+      renderDashboardPage(SALES, {
+        assets: ASSETS,
+        sources: ["orders.csv"],
+        nav: {
+          current: "sales",
+          groups: [
+            {
+              links: [
+                { name: "sales", label: "Sales overview" },
+                { name: "trends", label: "Trends" },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+  });
+
   for (const locale of ["de-DE", "ja-JP"]) {
     it(`the global-sales example page in ${locale}`, () => {
       const data = { ...(GLOBAL_SALES as DashboardData), locale };
