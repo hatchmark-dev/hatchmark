@@ -179,13 +179,16 @@ export function isLocalGlob(source: FileSource): boolean {
   return GLOB_CHARACTERS.test(source.path) && !isRemotePath(source.path);
 }
 
-const sourcePath = z.union([
-  relativePath,
-  z.string().regex(REMOTE_URL, {
-    error:
-      'must be a path inside the project, or an object or glob in cloud storage such as "s3://bucket/orders/*.parquet" (s3, gcs or azure)',
-  }),
-]);
+const sourcePath = z.preprocess(
+  (p) => (typeof p === "string" ? p.replace(/^[A-Za-z0-9]+(?=:\/\/)/, (s) => s.toLowerCase()) : p),
+  z.union([
+    relativePath,
+    z.string().regex(REMOTE_URL, {
+      error:
+        'must be a path inside the project, or an object or glob in cloud storage such as "s3://bucket/orders/*.parquet" (s3, gcs or azure)',
+    }),
+  ]),
+);
 
 /** Where an S3 source with credentials: ambient may find credentials on the machine. */
 export const AWS_CREDENTIAL_SOURCES = ["env", "web_identity", "container", "instance"] as const;
