@@ -1,5 +1,5 @@
 import { constants, rmSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,6 +15,7 @@ import {
   type DuckDBValue,
   HUGEINT,
   INTEGER,
+  StatementType,
   VARCHAR,
 } from "@duckdb/node-api";
 import { decimalNumber, decimalText, numberUnscaled } from "../compiler/decimal.js";
@@ -241,7 +242,7 @@ export async function createDuckDbExecutor(options: {
   const stage = async (file: string) => {
     await beat();
     const target = path.join(scratch, `copy-${staged++}.parquet`);
-    await copyFile(file, target, constants.COPYFILE_FICLONE);
+    await link(file, target).catch(() => copyFile(file, target, constants.COPYFILE_FICLONE));
     return target;
   };
   await confine(connection, access);
@@ -1558,6 +1559,7 @@ interface Plan {
 }
 
 async function run(connection: DuckDBConnection, built: BuiltQuery) {
+  if (built.serial) await oneSelect(connection, built.text);
   const threads = built.serial
     ? (await connection.runAndReadAll("SELECT current_setting('threads')")).getRows()[0]?.[0]
     : undefined;
@@ -1568,6 +1570,17 @@ async function run(connection: DuckDBConnection, built: BuiltQuery) {
     .finally(() =>
       built.serial ? connection.run(`SET threads = ${Number(threads ?? 1)}`) : undefined,
     );
+}
+
+async function oneSelect(connection: DuckDBConnection, text: string): Promise<void> {
+  const statements = await connection.extractStatements(text);
+  const type = statements.count === 1 ? (await statements.prepare(0)).statementType : undefined;
+  if (type === StatementType.SELECT) return;
+  throw new DatabaseError(
+    "HM2015",
+    "a sql metric ends the query Hatchmark builds around it and runs SQL statements of its own",
+    "write the sql metric as one SQL expression, such as sum(amount) - sum(refund)",
+  );
 }
 
 function resultOf(

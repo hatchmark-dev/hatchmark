@@ -179,7 +179,7 @@ export const CODES = {
   HM2015: {
     title: "data cannot be queried",
     explanation:
-      "Running a dashboard's queries failed: a data file cannot be read, a column a metric names is not in the data, a time column is not a date or timestamp, a filter is bound to a value it cannot take, an exact decimal sum needs more than DuckDB's 38 digits, latest_data found no dates because the time columns are empty, or a sql metric reads a file, URL or database that is not one of the project's sources, such as with read_csv, postgres_scan or sqlite_scan. The message carries the cause. Fix the data or the metric, or set period.asOf to a fixed date.",
+      "Running a dashboard's queries failed: a data file cannot be read, a column a metric names is not in the data, a time column is not a date or timestamp, a filter is bound to a value it cannot take, an exact decimal sum needs more than DuckDB's 38 digits, latest_data found no dates because the time columns are empty, or a sql metric reads a file, URL or database that is not one of the project's sources, such as with read_csv, postgres_scan or sqlite_scan, or runs SQL statements of its own. The message carries the cause. Fix the data or the metric, or set period.asOf to a fixed date.",
   },
   HM2016: {
     title: "glob characters in a source path",

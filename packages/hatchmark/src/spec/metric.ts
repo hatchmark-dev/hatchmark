@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { columnName, currencyCode, customIssue, identifier, scalar, schemaRef } from "./common.js";
+import { sqlExpressionProblem } from "./sql-expression.js";
 
 const comparisonFilter = z.strictObject({
   column: columnName,
@@ -385,6 +386,11 @@ const sqlMetric = z
               'sql must not contain "$hm_p": it is the reserved prefix of the parameters Hatchmark binds',
             ),
           );
+          return;
+        }
+        const problem = sqlExpressionProblem(text);
+        if (problem !== undefined) {
+          ctx.addIssue(customIssue("HM3005", [], `sql must be one SQL expression: ${problem}`));
         }
       })
       .meta({
