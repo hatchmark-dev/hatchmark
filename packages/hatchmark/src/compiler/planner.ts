@@ -9,6 +9,7 @@ import {
   blockTarget,
   type Comparison,
   type Dashboard,
+  type DashboardFilter,
   DEFAULT_PERIOD,
   type Filter,
   type GeographyId,
@@ -45,6 +46,7 @@ import { planHorizons, type TimeColumn } from "./horizons.js";
 import { paramsForQuery, resolveParams } from "./params.js";
 import {
   type BlockPlan,
+  bindsSelect,
   type Compiler,
   type MeasureComponent,
   type MeasureExpression,
@@ -58,6 +60,7 @@ import {
   type PlanParam,
   type PlanResult,
   type QueryPlan,
+  readsNoData,
   type SnapshotPick,
   waterfallRows,
 } from "./plan.js";
@@ -1453,6 +1456,21 @@ export function unusedPeriods(file: SpecFile<"dashboard">): Diagnostic[] {
     help: `remove the ${what}, or add a block that reads data`,
     docs: docsCommand("HM4029"),
   }));
+}
+
+/**
+ * The filters of a dashboard that its page applies: a period filter only when a block reads data,
+ * and a select only when a query of the plan binds it.
+ */
+export function appliedFilters(
+  filters: readonly DashboardFilter[],
+  plan: Pick<QueryPlan, "queries" | "horizons">,
+): DashboardFilter[] {
+  return filters.filter((filter) => {
+    if (filter.type === "period") return !readsNoData(plan);
+    if (filter.type !== "select") return true;
+    return bindsSelect(plan, filter.id);
+  });
 }
 
 /** Plans one block; its queries carry the same ids as in planDashboard's plan. */

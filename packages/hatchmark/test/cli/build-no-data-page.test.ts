@@ -291,4 +291,93 @@ describe("asking about a page that reads no data", { timeout: 30_000 }, () => {
       await started.server.close();
     }
   });
+
+  it.each([
+    ["only a text block", [], []],
+    ["a text block and a KPI it leaves out", ["  - type: kpi", "    metric: revenue_30d"], []],
+    [
+      "a KPI it leaves out and one on a source without the select's column",
+      ["  - type: kpi", "    metric: visits", "  - type: kpi", "    metric: revenue_30d"],
+      ["window"],
+    ],
+  ])(
+    "links to a page with %s carry only the filters it applies",
+    async (_case, blocks, monthly) => {
+      const period = [
+        "  - type: period",
+        "    id: window",
+        "    options: [last_30_days, last_12_months]",
+        "    default: last_12_months",
+      ];
+      const { root } = await build(
+        [],
+        [],
+        [
+          "filters:",
+          ...period,
+          "  - type: select",
+          "    id: region",
+          "    column: region",
+          ...noteDashboard,
+          ...blocks,
+        ],
+      );
+      const config = path.join(root, "hatchmark.yaml");
+      const configYaml = await readFile(config, "utf8");
+      expect(configYaml).toMatch(/^sources:\n/m);
+      await writeFile(
+        config,
+        configYaml.replace(
+          /^sources:\n/m,
+          "sources:\n  visits:\n    type: csv\n    path: data/visits.csv\n",
+        ),
+      );
+      await writeFile(
+        path.join(root, "data/visits.csv"),
+        "visited_on,page\n2026-01-05,home\n2026-01-06,pricing\n",
+      );
+      await writeFile(
+        path.join(root, "metrics/visits.yaml"),
+        [
+          "label: Visits",
+          "type: aggregate",
+          "table: visits",
+          "aggregate: count",
+          "time: visited_on",
+          "format: { type: number }",
+          "better: up",
+          "",
+        ].join("\n"),
+      );
+      const sales = path.join(root, "dashboards/sales.yaml");
+      const salesYaml = await readFile(sales, "utf8");
+      expect(salesYaml).toContain("filters:\n  - type: select\n");
+      await writeFile(sales, salesYaml.replace("filters:\n", `filters:\n${period.join("\n")}\n`));
+      const links = (html: string) =>
+        JSON.parse(html.match(/data-hm-pages[^>]*>(.*?)<\/script>/)?.[1] ?? "null");
+      const expected = { monthly, sales: ["window", "region"] };
+
+      const hasSelect = (html: string) => /<div class="hm-select[ "]/.test(html);
+
+      const out = path.join(root, "out");
+      expect((await cli(["build", "--json", "--out", out], root)).code).toBe(0);
+      const built = (page: string) => readFile(path.join(out, page, "index.html"), "utf8");
+      expect(links(await built("sales"))).toEqual(expected);
+      expect(hasSelect(await built("sales"))).toBe(true);
+      expect(hasSelect(await built("monthly"))).toBe(false);
+
+      const started = await startDevServer({ root, port: 0, host: "127.0.0.1", log: () => {} });
+      if ("report" in started) throw new Error(JSON.stringify(started.report));
+      try {
+        await started.server.idle();
+        const served = async (page: string) =>
+          (await fetch(new URL(`/${page}/`, started.server.url))).text();
+        expect(links(await served("sales"))).toEqual(expected);
+        expect(hasSelect(await served("sales"))).toBe(true);
+        expect(hasSelect(await served("monthly"))).toBe(false);
+      } finally {
+        await started.server.close();
+      }
+    },
+  );
 });

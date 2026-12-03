@@ -611,6 +611,11 @@ export function readsNoData(plan: Pick<QueryPlan, "queries" | "horizons">): bool
   return plan.queries.length === 0 && plan.horizons.length === 0;
 }
 
+/** Whether a query of the plan binds the select filter id, so the page applies it. */
+export function bindsSelect(plan: Pick<QueryPlan, "queries">, id: string): boolean {
+  return plan.queries.some((q) => q.params.some((p) => p.kind === "select" && p.id === id));
+}
+
 /** True when a measure of the query runs raw SQL, which may read the statement it runs in. */
 export function readsRawSql(query: PlannedQuery): boolean {
   return query.measures.some((m) =>

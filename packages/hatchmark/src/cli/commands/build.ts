@@ -29,6 +29,7 @@ import {
 } from "@hatchmark/render/index.js";
 import { zoomable } from "@hatchmark/render/zoom.js";
 import {
+  appliedFilters,
   blockReach,
   type CombineData,
   type DashboardData,
@@ -39,6 +40,7 @@ import {
   PAGE_BUDGET,
   type PeriodData,
   pageWeight,
+  planDashboard,
   projectColumns,
   reusingResults,
   runCrossfilterStates,
@@ -350,7 +352,17 @@ export async function build(
   }
   const sources = sourceNames(config);
   const links = pageLinks(
-    pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
+    pages.map(({ data }) => {
+      const spec = project.dashboards.get(data.name)?.spec;
+      const plan = planDashboard(project, data.name).plan;
+      return {
+        name: data.name,
+        spec:
+          spec === undefined || plan === undefined
+            ? spec
+            : { filters: appliedFilters(spec.filters ?? [], plan) },
+      };
+    }),
   );
   const nav = siteNav(project);
   const manifest: SplitManifest = {
