@@ -25,6 +25,85 @@ INSERT INTO t VALUES
 const PERIOD = { asOf: "2026-06-30", range: "all_time", compare: "none" };
 const RANGE = { start: "2026-06-01", end: "2026-07-01" };
 
+const RADIX = [
+  "0x10",
+  "0X10",
+  "0b10000",
+  "0b1",
+  "0x1_0",
+  "0x10e1",
+  "-0x10",
+  "+0x10",
+  "0x_10",
+  "0x10_",
+  "0o7",
+  "0x1.8",
+  " 0x10 ",
+  "0x80000000",
+  "0x0",
+  "0b1e1",
+  "0x8000000000000000",
+  "0x7fffffff",
+];
+
+const ODD = [
+  "2",
+  "+2",
+  " 2 ",
+  "2.0",
+  "2E0",
+  "2e+0",
+  "20e-1",
+  "002",
+  "-0",
+  "0",
+  "\t2\t",
+  "\n2",
+  "2 ",
+  "2.5",
+  "2.50",
+  "1_0",
+  "1__0",
+  "_1",
+  "1_",
+  "1._5",
+  "1.5_0",
+  "1_0.5",
+  "+-2",
+  "--2",
+  "2e",
+  "e2",
+  ".",
+  "-.",
+  "1.e1",
+  "1.",
+  ".5",
+  "0e0",
+  "1e1_0",
+  "1,0",
+  "inf",
+  "nan",
+  "",
+  " ",
+  "abc",
+  "4",
+  "8.000",
+  "128e0",
+  "2147483648",
+  "9223372036854775808",
+  "9007199254740993",
+  "9007199254740993.0",
+  "9007199254740993.5",
+  "1e2",
+  "2.55",
+  "999.9",
+  "999.95",
+  "99999",
+  "1e3",
+];
+
+const EXTRA = process.env.HM_SWEEP === "full" ? [...RADIX, ...ODD] : RADIX;
+
 const SPELLINGS: Record<
   string,
   { type: string; scale: number; precision?: number; values: string[] }
@@ -60,6 +139,7 @@ const SPELLINGS: Record<
       "nan",
       "abc",
       "2.5000000000000000001",
+      ...EXTRA,
     ],
   },
   big: {
@@ -109,6 +189,7 @@ const SPELLINGS: Record<
       "9.007199254740993e15",
       "9223372036854775808",
       "2,5",
+      ...EXTRA,
     ],
   },
   n: {
@@ -131,6 +212,7 @@ const SPELLINGS: Record<
       "1.6e1",
       "2147483648",
       "inf",
+      ...EXTRA,
     ],
   },
 };
@@ -242,11 +324,11 @@ async function query(root: string, asked: unknown) {
   return JSON.parse(stdout) as { values?: { value: number }[]; diagnostics?: unknown };
 }
 
-describe("a quoted number selects rows exactly when DuckDB reads it and the column holds it without rounding", {
+describe("a quoted number selects rows exactly when DuckDB reads it and the column holds it without rounding (HM_SWEEP=full for every odd spelling)", {
   timeout: 300_000,
 }, () => {
   for (const column of Object.keys(SPELLINGS)) {
-    const values = SPELLINGS[column]?.values ?? [];
+    const values = [...new Set(SPELLINGS[column]?.values ?? [])];
 
     it(`answers eq and neq query filters on ${column} for every spelling`, async () => {
       const root = await project({
@@ -287,18 +369,21 @@ describe("a quoted number selects rows exactly when DuckDB reads it and the colu
     });
 
     it(`flags exactly the options on ${column} that select no row, with HM4028`, async () => {
-      const listed = values.filter((value) => value !== "");
-      const { code, diagnostics, segments } = await build({ column, options: listed });
-      expect(code, JSON.stringify(diagnostics)).toBe(0);
-      const none: string[] = [];
-      for (const value of listed) {
-        const want = await expected(column, value);
-        if (want === 0) none.push(value);
-        expect(opened(segments, value) ?? 0, JSON.stringify(value)).toBe(want);
+      const usable = values.filter((value) => value.trim() !== "");
+      for (let at = 0; at < usable.length; at += 40) {
+        const listed = usable.slice(at, at + 40);
+        const { code, diagnostics, segments } = await build({ column, options: listed });
+        expect(code, JSON.stringify(diagnostics)).toBe(0);
+        const none: string[] = [];
+        for (const value of listed) {
+          const want = await expected(column, value);
+          if (want === 0) none.push(value);
+          expect(opened(segments, value) ?? 0, JSON.stringify(value)).toBe(want);
+        }
+        expect(
+          diagnostics.map((d) => [d.code, listed[Number(d.pointer?.split("/").pop())]]),
+        ).toEqual(none.map((value) => ["HM4028", value]));
       }
-      expect(diagnostics.map((d) => [d.code, listed[Number(d.pointer?.split("/").pop())]])).toEqual(
-        none.map((value) => ["HM4028", value]),
-      );
     });
   }
 });
