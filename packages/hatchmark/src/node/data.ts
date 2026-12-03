@@ -1,3 +1,5 @@
+import { constants } from "node:fs";
+import { copyFile, link } from "node:fs/promises";
 import path from "node:path";
 import {
   type DuckDBConnection,
@@ -23,8 +25,8 @@ import {
   type ProjectConfig,
 } from "../spec/index.js";
 import { DatabaseError, type DatabaseStore } from "./database.js";
-import { type LoadedSource, loadSource, openScratch, sourcePaths } from "./duckdb.js";
-import { openableSource } from "./inside.js";
+import { type LoadedSource, loadSource, openScratch } from "./duckdb.js";
+import { type StagedSources, stagedSources } from "./staged.js";
 import { copyPath, literalGlob } from "./state.js";
 
 export type ColumnKind = "time" | "number" | "boolean" | "text" | "other";
@@ -128,6 +130,8 @@ export async function openDataSession(options: {
   root: string;
   config: ProjectConfig;
   databases?: DatabaseStore;
+  /** The copies that queries read local file sources from; copies of its own when absent. */
+  staged?: StagedSources;
 }) {
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
@@ -135,9 +139,17 @@ export async function openDataSession(options: {
   await connection.run("SET preserve_insertion_order = true");
   const state = options.databases?.state ?? path.join(options.root, ".hatchmark");
   const scratch = await openScratch({ config: options.config, state, sweep: state });
+  const staged = options.staged ?? stagedSources(path.join(scratch.dir, "sources"));
+  let linked = 0;
   const loaded = new Map<string, LoadedSource>();
   const resolved = new Map<string, Promise<{ file: string; source: FileSource }>>();
   const absolute = (file: string) => path.join(options.root, ...normalizePath(file).split("/"));
+  const stage = async (file: string) => {
+    await scratch.beat();
+    const target = path.join(scratch.dir, `copy-${linked++}.parquet`);
+    await link(file, target).catch(() => copyFile(file, target, constants.COPYFILE_FICLONE));
+    return target;
+  };
   const resolve = (name: string) => {
     const existing = resolved.get(name);
     if (existing) return existing;
@@ -146,8 +158,8 @@ export async function openDataSession(options: {
       isDatabaseSource(source) || isRemoteSource(source)
         ? options.databases === undefined
           ? Promise.reject(new SourceReadError(`database source "${name}" needs a database store`))
-          : options.databases.copy(name, source).then((copy) => ({
-              file: copyPath(options.root, state, copy.file),
+          : options.databases.copy(name, source).then(async (copy) => ({
+              file: await stage(copyPath(options.root, state, copy.file)),
               source: {
                 type: "parquet" as const,
                 path: copy.file,
@@ -156,8 +168,10 @@ export async function openDataSession(options: {
             }))
         : (async () => {
             const file = absolute((source as FileSource).path);
-            await openableSource(options.root, source as FileSource, file);
-            return { file, source: source as FileSource };
+            return {
+              file: await staged.copy(options.root, source as FileSource, file),
+              source: source as FileSource,
+            };
           })();
     resolved.set(name, resolving);
     return resolving;
@@ -230,21 +244,10 @@ export async function openDataSession(options: {
       options: { sources: readonly string[]; missing: ReadonlySet<string>; limit: number },
     ): Promise<QueryResultRows & { sources: string[] }> {
       if (sql.replace(/[\s;]/g, "") === "") throw new QueryRejected("the query is empty");
-      const paths = await Promise.all(
-        options.sources
-          .filter((name) => !options.missing.has(name))
-          .map((name) =>
-            resolve(name).then(
-              (r) => sourcePaths(connection, r.source, r.file),
-              () => [],
-            ),
-          ),
-      );
       const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
-      await connection.run(
-        `SET allowed_paths = [${[...new Set(paths.flat())].map(text).join(", ")}]`,
-      );
-      const folders = [...new Set([scratch.dir, literalGlob(scratch.dir)])];
+      const folders = [
+        ...new Set([scratch.dir, staged.dir].flatMap((dir) => [dir, literalGlob(dir)])),
+      ];
       await connection.run(
         `SET allowed_directories = [${folders.map((dir) => text(`${dir}${path.sep}`)).join(", ")}]`,
       );

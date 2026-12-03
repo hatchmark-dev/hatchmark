@@ -110,9 +110,9 @@ better: up
 - `$hm_p` is reserved for Hatchmark's parameters, anywhere in `sql` (HM3005).
 - `sql` is one expression, so check stops a `;`, a `)` without its `(`, an unclosed quote or
   comment, and a `--` comment on the last line (HM3005).
-- `sql` reads only the project's sources. A function that opens another file, URL or database,
-  such as `read_csv`, `postgres_scan` or `sqlite_scan`, stops the build (HM2015); add that data
-  to `sources` instead.
+- `sql` reads only the project's sources, through the table it names. A function that opens a
+  file, URL or database, such as `read_csv`, `postgres_scan` or `sqlite_scan`, stops the build
+  (HM2015), even for a source's own file; add that data to `sources` instead.
 
 ## formula
 

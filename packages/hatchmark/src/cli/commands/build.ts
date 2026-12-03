@@ -66,6 +66,7 @@ import {
   createDuckDbExecutor,
   type DatabaseStore,
   nodeProjectHost,
+  type StagedSources,
   stateDir,
 } from "../../node/index.js";
 import { apiFiles } from "../../serve/api-files.js";
@@ -127,6 +128,7 @@ export interface BuildDeps {
     databases?: DatabaseStore;
     state?: string;
     snapshot?: boolean;
+    staged?: StagedSources;
   }): Promise<DashboardExecutor & { close(): Promise<void> }>;
   runDashboard: typeof runDashboard;
 }

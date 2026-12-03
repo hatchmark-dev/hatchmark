@@ -74,6 +74,7 @@ import {
 import { openableSource } from "./inside.js";
 import { installExtension, networkSettings } from "./network.js";
 import { ownScratch, removeAbandonedScratch, type Scratch } from "./scratch.js";
+import { type StagedSources, stagedSources } from "./staged.js";
 import { copyPath, literalGlob } from "./state.js";
 
 // @duckdb/node-api decodes every string value with one shared TextDecoder, whose default strips a
@@ -174,6 +175,11 @@ export async function createDuckDbExecutor(options: {
   state?: string;
   /** root is a snapshot of the data files that the build makes, and copies into after this starts. */
   snapshot?: boolean;
+  /**
+   * The copies that SQL reads local file sources from, kept across executors by a long-lived
+   * owner; copies of this executor's own inside its scratch when absent. Unused with snapshot.
+   */
+  staged?: StagedSources;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
@@ -209,7 +215,12 @@ export async function createDuckDbExecutor(options: {
   }
   const sourceFile = (source: FileSource) =>
     path.join(options.root, ...normalizePath(source.path).split("/"));
-  const owned = options.snapshot ? [scratch, options.root] : [scratch];
+  const localCopies = options.snapshot
+    ? undefined
+    : (options.staged ?? stagedSources(path.join(scratch, "sources")));
+  const owned = options.snapshot
+    ? [scratch, options.root]
+    : [scratch, ...(options.staged === undefined ? [] : [options.staged.dir])];
   const access: Access = {
     paths: [],
     directories: [...new Set(owned.flatMap((dir) => [dir, literalGlob(dir)]))],
@@ -222,8 +233,8 @@ export async function createDuckDbExecutor(options: {
       () => undefined,
       (refusal: unknown) => refusal,
     );
-    if (error === undefined) access.paths.push(...paths);
-    else refused.push({ paths, error });
+    if (error !== undefined) refused.push({ paths, error });
+    else if (options.snapshot) access.paths.push(...paths);
   }
   let staged = 0;
   const stage = async (file: string) => {
@@ -272,8 +283,14 @@ export async function createDuckDbExecutor(options: {
           );
         })
       : beat()
-          .then(() => openableSource(options.root, source, sourceFile(source)))
-          .then(() => loadSource(into, name, source, sourceFile(source), { copies: scratch }));
+          .then(() =>
+            localCopies === undefined
+              ? openableSource(options.root, source, sourceFile(source)).then(() =>
+                  sourceFile(source),
+                )
+              : localCopies.copy(options.root, source, sourceFile(source)),
+          )
+          .then((file) => loadSource(into, name, source, file, { copies: scratch }));
   };
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);
@@ -1558,6 +1575,18 @@ export async function openScratch(options: {
         .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
     : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
   return ownScratch(dir, options.dirs);
+}
+
+/**
+ * Copies of local file sources for a dev server or MCP host to share across the executors and data
+ * sessions it opens; close removes them.
+ */
+export async function openStagedSources(options: {
+  config: ProjectConfig;
+  state: string;
+}): Promise<StagedSources> {
+  const scratch = await openScratch({ ...options, sweep: options.state });
+  return stagedSources(scratch.dir, () => scratch.remove());
 }
 
 /** The files and directories a confined connection may still read. */
