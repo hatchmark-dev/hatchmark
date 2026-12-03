@@ -2,7 +2,7 @@ import { type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PlannedQuery } from "../../src/compiler/index.js";
 import { printSql, querySql, type SqlSource } from "../../src/compiler/index.js";
-import { type GeoId, matchRegion } from "../../src/geo/aliases.js";
+import { type GeoId, matchRegion, regionKeySql } from "../../src/geo/aliases.js";
 
 const DOUBLES = [6, 6.0001, -6, 0, -0, 48, 36, 1e21, Number.NaN, null, 66, 11, 72, 840];
 const TEXTS = [
@@ -202,7 +202,7 @@ describe("region keys resolved once per distinct value", () => {
     ]);
     const { text } = querySql(source, q.query, q.context);
     expect(text.match(/strip_accents/g)).toHaveLength(2);
-    expect(text.match(/MAP \{/g)).toHaveLength(2);
+    expect(text.match(/"__hm_aliases"/g)).toHaveLength(2);
     const keyed = [
       ...text.matchAll(/AS MATERIALIZED \(SELECT "hm_v".*?FROM \(SELECT DISTINCT /gs),
     ].join("");
@@ -236,7 +236,7 @@ describe("region keys resolved once per distinct value", () => {
     const perRow: string[] = [];
     const walk = (node: Node) => {
       const info = JSON.stringify(node.extra_info ?? "");
-      if (/strip_accents|map_extract/.test(info) && readsRows(node)) perRow.push(node.name);
+      if (/strip_accents|__hm_alias/.test(info) && readsRows(node)) perRow.push(node.name);
       node.children.forEach(walk);
     };
     for (const root of JSON.parse(String(plan)) as Node[]) walk(root);
@@ -289,6 +289,20 @@ describe("region keys resolved once per distinct value", () => {
       ["TX", 7],
       [null, 5],
     ]);
+  });
+
+  it("matches region keys byte for byte whatever the column's collation", async () => {
+    const values = ["三重", "三重\u200b", "三重\u00ad", "Mie", "MIE\u200b", null];
+    await connection.run("CREATE TABLE collated_keys (i INTEGER, v VARCHAR COLLATE en_US)");
+    await connection.run(
+      `INSERT INTO collated_keys VALUES ${values.map((v, i) => `(${i}, ${v === null ? "NULL" : `'${v}'`})`).join(", ")}`,
+    );
+    const read = await connection.runAndReadAll(
+      `SELECT ${regionKeySql("japan-prefectures", "v")} FROM collated_keys ORDER BY i`,
+    );
+    const want = values.map((v) => idOf("japan-prefectures", v));
+    expect(want).toEqual(["JP-24", null, null, "JP-24", "JP-24", null]);
+    expect(read.getRows().map(([id]) => (id === null ? null : String(id)))).toEqual(want);
   });
 
   it("leaves the columns a raw SQL metric sees as the source has them", async () => {
