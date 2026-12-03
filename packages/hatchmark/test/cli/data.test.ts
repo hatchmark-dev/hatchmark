@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -11,7 +12,7 @@ import type { ProjectConfig } from "../../src/spec/index.js";
 let root = "";
 let project = "";
 
-async function cli(argv: string[], cwd = project) {
+async function cli(argv: string[], cwd = project, env: Record<string, string> = {}) {
   let stdout = "";
   const code = await run(argv, {
     stdout: (t) => {
@@ -19,7 +20,7 @@ async function cli(argv: string[], cwd = project) {
     },
     stderr: () => {},
     cwd,
-    env: {},
+    env,
     stdoutIsTTY: false,
     isAgent: async () => false,
   });
@@ -555,6 +556,83 @@ describe("hatchmark data errors", () => {
     for (const limit of ["0", "-1", "1.5", "10001", "x"]) {
       const result = await cli(["data", "query", "SELECT 1", "--limit", limit]);
       expect(result.json().diagnostics[0].code, limit).toBe("HM0002");
+    }
+  });
+});
+
+describe("data commands and source paths with glob characters", () => {
+  it.each([
+    ["*", "data/orders*.csv"],
+    ["?", "data/orders?.csv"],
+    ["[", "data/orders[1].csv"],
+  ])("stop a local %s path with the HM2016 that check reports", async (_, glob) => {
+    await withProject(async (p) => {
+      await copyFile(path.join(p, "data/orders.csv"), path.join(p, "data/orders1.csv"));
+      const config = await readFile(path.join(p, "hatchmark.yaml"), "utf8");
+      await writeFile(
+        path.join(p, "hatchmark.yaml"),
+        config.replace("path: data/orders.csv", `path: "${glob}"`),
+      );
+      const checked = await cli(["check"], p);
+      const expected = checked
+        .json()
+        .diagnostics.filter((d: { code: string }) => d.code === "HM2016")
+        .map(({ suggest: _, ...d }: { suggest?: string }) => d);
+      expect(expected).toMatchObject([
+        { code: "HM2016", file: "hatchmark.yaml", pointer: "/sources/orders/path" },
+      ]);
+      for (const argv of [
+        ["data", "describe", "orders"],
+        ["data", "query", "SELECT count(*) FROM orders"],
+        ["data", "query", "SELECT 1"],
+      ]) {
+        const result = await cli(argv, p);
+        expect(result.json().diagnostics, argv.join(" ")).toEqual(expected);
+        expect(result.code, argv.join(" ")).toBe(checked.code);
+      }
+    });
+  });
+
+  it("keeps the glob in a cloud storage path", async () => {
+    const requests: string[] = [];
+    const server = createServer((req, res) => {
+      requests.push(req.url ?? "");
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    try {
+      await withProject(async (p) => {
+        const config = await readFile(path.join(p, "hatchmark.yaml"), "utf8");
+        await writeFile(
+          path.join(p, "hatchmark.yaml"),
+          config.replace(
+            "sources:\n",
+            [
+              "sources:",
+              "  remote:",
+              "    type: parquet",
+              '    path: "s3://hm-bucket/issues/*.parquet"',
+              "    storage:",
+              "      key_id_env: HM_KEY_ID",
+              "      secret_env: HM_SECRET",
+              `      endpoint: "127.0.0.1:${port}"`,
+              "      url_style: path",
+              "      use_ssl: false",
+              "",
+            ].join("\n"),
+          ),
+        );
+        const env = { HM_KEY_ID: "id", HM_SECRET: "secret" };
+        const described = await cli(["data", "describe", "remote"], p, env);
+        const codes = described.json().diagnostics.map((d: { code: string }) => d.code);
+        expect(codes).not.toContain("HM2016");
+        expect(requests.some((url) => url.startsWith("/hm-bucket"))).toBe(true);
+        expect((await cli(["data", "describe", "orders"], p, env)).code).toBe(0);
+      });
+    } finally {
+      server.close();
     }
   });
 });
