@@ -606,7 +606,7 @@ export async function startDevServer(
         () => (links && name ? pageLinksScript(links, name) : ""),
       );
     } else if (name === undefined && nav.first !== undefined && config) {
-      html = renderRootPage(config.name, nav.first);
+      html = renderRootPage(config.name ?? "", nav.first);
     } else {
       html = statePage(
         pageAssets(name === undefined ? "" : pageRoot(name)),

@@ -1578,7 +1578,7 @@ function shareMeta(meta: { title: string; site: string; description?: string | u
   return [
     ...(description ? [tag("name", "description", description)] : []),
     tag("property", "og:type", "website"),
-    tag("property", "og:site_name", meta.site),
+    ...(meta.site ? [tag("property", "og:site_name", meta.site)] : []),
     tag("property", "og:title", meta.title),
     ...(description ? [tag("property", "og:description", description)] : []),
     tag("name", "twitter:card", "summary"),
@@ -1725,7 +1725,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
     : "";
-  const header = `<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div><div class="hm-title"><h1>${esc(data.title)}</h1>${caption}${note}</div></div>${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
+  const header = `<header class="hm-header"><div class="hm-titles">${data.project !== "" || options.logo !== undefined ? `<div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div>` : ""}<div class="hm-title"><h1>${esc(data.title)}</h1>${caption}${note}</div></div>${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
   const embedded = [
     options.periods
       ? `<script type="application/json" data-hm-periods>${scriptJson(options.periods)}</script>`
@@ -1740,7 +1740,9 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     ? ""
     : options.sources?.length
       ? `Source: ${options.sources.join(", ")}`
-      : `Source: ${data.project}`;
+      : data.project
+        ? `Source: ${data.project}`
+        : "";
   const updated =
     options.status === undefined
       ? ""
@@ -1764,7 +1766,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     : `<main class="hm-grid"${engine}>${renderBlocks(data.blocks, ctx)}</main>`;
   const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
-    `${data.title} \u00B7 ${data.project}`,
+    data.project ? `${data.title} \u00B7 ${data.project}` : data.title,
     `${pageHead(options.assets, theme, {
       ...blockFeatures(options.whole?.data ?? data),
       restricted: options.whole !== undefined,
@@ -1839,7 +1841,7 @@ export function renderRootPage(project: string, first: { name: string; title: st
 <meta name="generator" content="Hatchmark">
 <script>location.replace((location.protocol === "file:" ? ${JSON.stringify(`${href}index.html`)} : ${JSON.stringify(href)}) + location.search + location.hash);</script>
 <noscript><meta http-equiv="refresh" content="0; url=${esc(href)}index.html"></noscript>
-<title>${esc(project)}</title>
+<title>${esc(project || first.title)}</title>
 </head>
 <body>
 <p><a href="${esc(href)}index.html">${esc(first.title)}</a></p>
@@ -1875,12 +1877,15 @@ function navHtml(nav: PageNav, project: string, logo: string | undefined): strin
   const first = nav.groups[0]?.links[0]?.name ?? nav.current;
   const current = nav.groups.flatMap((g) => g.links).find((l) => l.name === nav.current);
   const brand = `${logo === undefined ? "" : logoHtml(logo)}<span class="hm-nav-name">${esc(project)}</span><span class="hm-nav-here" aria-hidden="true">${esc(current?.label ?? "")}</span>`;
-  const name = `<a class="hm-nav-project" href="${esc(pageRoot(nav.current) + pageHref(first))}">${brand}</a>`;
+  const named = project !== "" || logo !== undefined;
+  const name = named
+    ? `<a class="hm-nav-project" href="${esc(pageRoot(nav.current) + pageHref(first))}">${brand}</a>`
+    : "";
   const find = `<button type="button" class="hm-find" aria-haspopup="dialog" data-hm-find>${FIND_ICON}<span>Find a page</span><kbd hidden></kbd></button>`;
   const search = `<button type="button" class="hm-nav-menu" aria-label="Find a page" aria-haspopup="dialog" data-hm-find>${SEARCH_ICON}</button>`;
   const menu = `<button type="button" class="hm-nav-menu" aria-label="Pages" aria-controls="hm-sheet" aria-expanded="false" data-hm-sheet-open>${MENU_ICON}</button>`;
   const sidebar = `<nav class="hm-nav" aria-label="Pages" data-hm-nav>${name}${find}${search}${menu}<div class="hm-nav-list">${navList(nav, "hm-nav")}</div></nav>`;
-  const sheet = `<dialog class="hm-sheet" id="hm-sheet" aria-label="Pages"><div class="hm-sheet-head"><p class="hm-nav-project">${brand}</p>${search}<button type="button" class="hm-nav-menu" aria-label="Close" data-hm-sheet-close>${CLOSE_ICON}</button></div><nav aria-label="Pages" class="hm-sheet-list">${navList(nav, "hm-sheet")}</nav></dialog>`;
+  const sheet = `<dialog class="hm-sheet" id="hm-sheet" aria-label="Pages"><div class="hm-sheet-head">${named ? `<p class="hm-nav-project">${brand}</p>` : ""}${search}<button type="button" class="hm-nav-menu" aria-label="Close" data-hm-sheet-close>${CLOSE_ICON}</button></div><nav aria-label="Pages" class="hm-sheet-list">${navList(nav, "hm-sheet")}</nav></dialog>`;
   return `<a class="hm-skip" href="#hm-content">Skip to content</a>${sidebar}${sheet}`;
 }
 
@@ -1910,7 +1915,7 @@ function navStyles(theme: Theme): string {
     `.hm-nav-menu,.hm-sheet{display:none}#hm-content:focus{outline:none}`,
     `@media ${s}{.hm-shell{display:grid;grid-template-columns:${NAV_WIDTH}px minmax(0,1fr)}.hm-shell>.hm-root{width:100%}.hm-nav{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;overflow-y:auto;padding:20px 12px 24px;border-right:1px solid var(--hm-border)}.hm-nav .hm-nav-project{margin-bottom:12px}.hm-page>.hm-header .hm-brand{display:none}`,
     `.hm-find{display:flex;gap:8px;width:100%;height:32px;margin:0 0 16px;padding:0 8px 0 10px;font:inherit;font-size:13px;line-height:18px;text-align:left;background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${r.control}px}.hm-find:hover{color:var(--hm-text);border-color:var(--hm-border-strong)}.hm-find span{flex:1}.hm-find kbd{font:inherit;font-size:12px;color:var(--hm-text-subtle)}.hm-find:focus-visible{outline:2px solid var(--hm-focus);outline-offset:-2px}}`,
-    `@media ${narrow}{:root{--hm-bar-l:16px;--hm-bar-r:4px}.hm-nav,.hm-sheet-head{display:flex;align-items:center;gap:4px;box-sizing:border-box;flex-shrink:0;height:${BAR_HEIGHT}px;padding:0 var(--hm-bar-r) 0 var(--hm-bar-l);background:var(--hm-page);border-bottom:1px solid var(--hm-border)}.hm-nav{position:sticky;top:0;z-index:20}.hm-nav-list{display:none}.hm-page>.hm-header .hm-brand{display:none}`,
+    `@media ${narrow}{:root{--hm-bar-l:16px;--hm-bar-r:4px}.hm-nav,.hm-sheet-head{display:flex;align-items:center;gap:4px;box-sizing:border-box;flex-shrink:0;height:${BAR_HEIGHT}px;padding:0 var(--hm-bar-r) 0 var(--hm-bar-l);background:var(--hm-page);border-bottom:1px solid var(--hm-border)}.hm-nav{position:sticky;top:0;z-index:20}.hm-nav-list{display:none}.hm-page>.hm-header .hm-brand{display:none}.hm-nav-menu[data-hm-find]{margin-left:auto}`,
     `.hm-nav .hm-nav-project,.hm-sheet-head .hm-nav-project{flex:1;min-width:0;margin:0;padding:0;font-size:16px;line-height:24px}`,
     `[data-hm-scrolled] .hm-nav-project.hm-nav-project{display:grid;grid-template-columns:minmax(0,1fr);gap:0}[data-hm-scrolled] .hm-nav-project .hm-logo{display:none}[data-hm-scrolled] .hm-nav-name{font-size:12px;line-height:16px;font-weight:500;color:var(--hm-text-muted)}[data-hm-scrolled] .hm-nav-here{display:block;font-size:14px;line-height:20px;font-weight:600}@keyframes hm-rise{from{opacity:0;transform:translateY(4px)}}@keyframes hm-back{from{opacity:0;transform:translateY(-4px)}}`,
     `.hm-nav-menu{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;padding:0;color:var(--hm-text);background:transparent;border:0;border-radius:${r.control}px;cursor:pointer}.hm-nav-menu:active{background:var(--hm-border)}.hm-sheet-head{position:relative;z-index:1}`,

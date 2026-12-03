@@ -40,8 +40,9 @@ this page or in the skill says `hatchmark`, run `npx -y hatchmark`.
 
 ## 3. Ask for the data source
 
-Ask the user which data to use, and wait for the answer before creating anything. If their
-directory already holds a data file, name it in the question:
+Ask the user which data to use, and wait for the answer before creating anything. Ask in the same
+question what the project is called, unless their request already says. If their directory
+already holds a data file, name it in the question:
 
 - **A CSV, Parquet or JSON file**: get its path.
 - **A DuckDB or SQLite file**: get its path and the table or view to read.
@@ -64,8 +65,12 @@ step 5.
 Otherwise create one. For the user's own data, start empty:
 
 ```sh
-hatchmark init <dir> --template minimal --json
+hatchmark init <dir> --template minimal --name "<project name>" --json
 ```
+
+`--name` is what the user calls the project, such as `Acme sales`; pages show it above each
+title. Take it from the user's request, or ask with the data question in step 3. Never pass the
+directory name. Without `--name` the project has no name and pages lead with their own title.
 
 For the sample data, drop `--template minimal`: the sample project has US orders in
 `data/orders.csv`, four metrics and a `sales` dashboard with a weekly revenue chart, and its source
@@ -114,7 +119,11 @@ It lists the columns, their types, null and distinct counts and time ranges. Its
 Follow the installed skill (`.claude/skills/hatchmark/SKILL.md` or `.agents/skills/hatchmark/SKILL.md`)
 to write the metrics and a dashboard for what the user asked; its `references/metrics.md` and
 `references/dashboards.md` have short examples. A chart over time is a `line` block with a
-`grain` such as `week` (`hatchmark docs line`). Trust `hatchmark docs` over memory:
+`grain` such as `week` (`hatchmark docs line`). A KPI shows its metric over the page's whole window,
+so match the window to the question: for "how did last week go", give the page
+`range: { last_complete: week }` and keep the long trend on another page; when a page keeps
+`last_12_months`, name that window in the KPI `title` (`hatchmark docs kpi#match-the-question`).
+Trust `hatchmark docs` over memory:
 `hatchmark docs --search "<words>"` finds a section. With the sample data, the `sales` dashboard
 already exists.
 

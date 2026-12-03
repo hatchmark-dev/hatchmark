@@ -12,6 +12,11 @@ Full reference: `hatchmark docs dashboards`. Schema: `hatchmark schema dashboard
   `hatchmark docs table`.
 - Blocks name metrics by file name; `by` and `split` name source columns.
 - A block `title` states the finding; Hatchmark adds a subtitle that says what is measured.
+- Match the headline to the question. A KPI shows its metric over the page's whole window, so under
+  `last_12_months` it is a 12-month total. When the user asks about the latest week or month, give
+  that page `range: { last_complete: week }` (or `month`) with `compare: previous_period`, so the
+  KPIs read "last complete week against the week before", and put the long trend on its own page.
+  When the page keeps a long window, say so in the KPI `title`, such as "Revenue, last 12 months".
 
 ```yaml
 title: Sales overview

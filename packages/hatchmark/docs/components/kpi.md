@@ -31,6 +31,31 @@ metric: revenue
 compare: previous_year
 ```
 
+### Match the question
+
+A KPI shows its metric over the page's whole window: under the default `last_12_months` it is a
+12-month total. When readers ask how the latest week went, give the page that window, so the card
+reads the last complete week against the week before:
+
+```yaml
+period:
+  asOf: latest_data
+  range: { last_complete: week }
+  compare: previous_period
+blocks:
+  - type: kpi
+    metric: revenue
+```
+
+Every block reads the same window, so keep a long trend on its own page. When a page keeps a long
+window, name it in the title, so the number reads right without the subtitle:
+
+```yaml
+type: kpi
+metric: revenue
+title: Revenue, last 12 months
+```
+
 ### A strip of KPIs
 
 Consecutive KPIs share one card and line up their figures.

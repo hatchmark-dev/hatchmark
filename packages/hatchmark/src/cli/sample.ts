@@ -132,7 +132,7 @@ interface WeekInfo {
   firstDay: number;
 }
 
-export function sampleConfig(name: string, withData: boolean): ProjectConfig {
+export function sampleConfig(name: string | undefined, withData: boolean): ProjectConfig {
   const locale: Intl.Locale & { getWeekInfo?: () => WeekInfo; weekInfo?: WeekInfo } =
     new Intl.Locale(PROJECT_DEFAULTS.locale);
   // Node 22 has only the older weekInfo accessor; newer runtimes replace it with getWeekInfo().
@@ -140,7 +140,7 @@ export function sampleConfig(name: string, withData: boolean): ProjectConfig {
   return {
     $schema: SCHEMA("project", 0),
     ...PROJECT_DEFAULTS,
-    name,
+    ...(name === undefined ? {} : { name }),
     anchors: { week: WEEKDAYS[firstDay - 1] as (typeof WEEKDAYS)[number] },
     sources: withData
       ? { orders: { type: "csv", path: "data/orders.csv", freshness: { column: "ordered_at" } } }
@@ -272,6 +272,7 @@ export function agentsBlock(version: string): string {
     '- Look at the data before writing a metric: `hatchmark data describe <source> --json` lists columns, types, nulls and time ranges; `hatchmark data query "<sql>" --json` runs a read-only SELECT over the sources.',
     "- Setup or upgrade steps: `hatchmark docs agent-setup`.",
     "- One file per thing: `metrics/<name>.yaml` and `dashboards/<name>.yaml`; the file name is the name. Settings live in `hatchmark.yaml`.",
+    "- `name` in `hatchmark.yaml` is what the user calls the project, shown above each page title; leave it out rather than use the directory name.",
     "- Run `hatchmark check --json` after every edit and fix every error before you finish. `hatchmark explain <code>` explains a code.",
     "- Commands never prompt an agent. Exit codes: 0 ok, 1 errors in files, 2 usage or config, 3 environment, 4 internal bug.",
     "- When Hatchmark lacks something the user needs, offer to suggest it with `hatchmark suggest`. Write `--title` and `--body` yourself from what the user wants, never copied from project files or data, and run it without `--yes` to get a preview. Show the user the preview and run it with `--yes` only after they agree. Fill `--email` only with an address the user gave for this purpose.",
