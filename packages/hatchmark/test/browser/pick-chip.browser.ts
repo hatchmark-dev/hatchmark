@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, type BrowserType, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,10 +13,14 @@ const BLOCKS = [
 ];
 const WIDTHS = [1440, 1280, 1024, 900, 768, 600, 390];
 
-let root: string;
+const LONG =
+  " long category label created to test the reserved maximum width of a selection with a long name";
 
-beforeAll(async () => {
-  root = await writeExample(
+let root: string;
+let long: string;
+
+const write = () =>
+  writeExample(
     {},
     {
       plain: { title: "Plain", period: PERIOD, blocks: BLOCKS },
@@ -36,7 +41,21 @@ beforeAll(async () => {
       },
     },
   );
-  expect((await buildProject(root)).code).toBe(0);
+
+beforeAll(async () => {
+  root = await write();
+  long = await write();
+  const orders = path.join(long, "data", "orders.csv");
+  const [head = "", ...rows] = (await readFile(orders, "utf8")).trimEnd().split("\n");
+  const country = head.split(",").indexOf("country");
+  const renamed = rows.map((row) =>
+    row
+      .split(",")
+      .map((cell, i) => (i === country ? cell + LONG : cell))
+      .join(","),
+  );
+  await writeFile(orders, `${[head, ...renamed].join("\n")}\n`);
+  for (const project of [root, long]) expect((await buildProject(project)).code).toBe(0);
 });
 
 afterAll(async () => {
@@ -46,15 +65,22 @@ afterAll(async () => {
 const settled = (page: Page) =>
   page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
 
-const layout = (page: Page) =>
-  page.evaluate(() =>
-    [".hm-titles", "main.hm-grid", ".hm-header-side > :not(.hm-picks)"].flatMap((selector) =>
-      [...document.querySelectorAll(selector)].map((e) => {
-        const r = e.getBoundingClientRect();
-        return [selector, r.left, r.top, r.width, r.height].join(" ");
-      }),
-    ),
-  );
+const layout = (page: Page, gridGrows: boolean) =>
+  page.evaluate((gridGrows) => {
+    const side = document.querySelector(".hm-header-side")?.getBoundingClientRect();
+    const header = document.querySelector(".hm-header")?.getBoundingClientRect();
+    return [
+      ...[".hm-titles", "main.hm-grid", ".hm-header-side > :not(.hm-picks)"].flatMap((selector) =>
+        [...document.querySelectorAll(selector)].map((e) => {
+          const r = e.getBoundingClientRect();
+          const height = gridGrows && selector === "main.hm-grid" ? "" : r.height;
+          return [selector, r.left, r.top, r.width, height].join(" ");
+        }),
+      ),
+      `scroll width ${document.documentElement.scrollWidth}`,
+      `side past header ${side && header ? Math.max(0, side.right - header.right) : 0}`,
+    ];
+  }, gridGrows);
 
 describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as const))(
   "the pick chip in the page header in %s",
@@ -67,8 +93,14 @@ describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as cons
       await browser?.close();
     });
 
-    for (const name of ["plain", "filtered"]) {
-      it(`never moves the page when a pick is made or cleared: ${name}`, async () => {
+    for (const [name, labels] of [
+      ["plain", "short"],
+      ["filtered", "short"],
+      ["plain", "long"],
+      ["filtered", "long"],
+    ] as const) {
+      it(`never moves the page when a pick is made or cleared: ${name}, ${labels} labels`, async () => {
+        const project = labels === "long" ? long : root;
         for (const width of WIDTHS) {
           for (const touch of [false, true]) {
             const context = await browser.newContext({
@@ -76,30 +108,39 @@ describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as cons
               hasTouch: touch,
             });
             const page = await context.newPage();
-            await page.goto(`file://${path.join(root, "dist", name, "index.html")}`);
+            await page.goto(`file://${path.join(project, "dist", name, "index.html")}`);
             await settled(page);
             const at = `${width} px${touch ? ", touch" : ""}`;
-            const before = await layout(page);
+            const before = await layout(page, labels === "long");
             await page.locator(".hm-bar-list li").nth(1).locator(".hm-pick-b").click();
             await settled(page);
             const chip = page.locator("[data-hm-picks]");
             await expect.poll(() => chip.isVisible(), { message: at }).toBe(true);
-            expect(await layout(page), `picked at ${at}`).toEqual(before);
+            expect(await layout(page, labels === "long"), `picked at ${at}`).toEqual(before);
+            if (width > 390) {
+              expect((await chip.boundingBox())?.width, at).toBeLessThanOrEqual(240);
+            }
             await chip.locator(".hm-picks-clear").click();
             await settled(page);
             await expect.poll(() => chip.isVisible(), { message: at }).toBe(false);
-            expect(await layout(page), `cleared at ${at}`).toEqual(before);
+            expect(await layout(page, labels === "long"), `cleared at ${at}`).toEqual(before);
             await context.close();
           }
         }
       });
     }
 
-    for (const name of ["plain", "filtered"]) {
-      it(`keeps the header inside the page: ${name}`, async () => {
+    for (const [name, labels] of [
+      ["plain", "short"],
+      ["filtered", "short"],
+      ["plain", "long"],
+      ["filtered", "long"],
+    ] as const) {
+      it(`keeps the header inside the page: ${name}, ${labels} labels`, async () => {
+        const project = labels === "long" ? long : root;
         for (const width of WIDTHS) {
           const page = await browser.newPage({ viewport: { width, height: 900 } });
-          await page.goto(`file://${path.join(root, "dist", name, "index.html")}`);
+          await page.goto(`file://${path.join(project, "dist", name, "index.html")}`);
           await settled(page);
           const overflow = await page.evaluate(() => {
             const side = document.querySelector(".hm-header-side")?.getBoundingClientRect();
