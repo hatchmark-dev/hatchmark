@@ -1,4 +1,4 @@
-import type { TableData, TableRow } from "../src/compiler/dashboard-data.js";
+import type { TableData, TableRow } from "@hatchmark/render/compiler/dashboard-data.js";
 import { OCT, round } from "./fixtures.js";
 
 type Key = string | number | null;

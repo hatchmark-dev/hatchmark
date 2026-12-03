@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
+import { FONT_FILES, type FontWeight, textWidth } from "@hatchmark/render/index.js";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FONT_FILES, type FontWeight, textWidth } from "../../src/render/index.js";
 
 // Linux Chromium's default full hinting snaps every glyph advance to a whole pixel, unlike macOS
 // and most browsers, so these tests turn hinting off.

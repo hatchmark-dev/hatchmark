@@ -1,6 +1,7 @@
 import path from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
-import { VERSION } from "../version.js";
+import { VERSION } from "@hatchmark/render/version.js";
+import "../geo/counties.js";
 import { build, buildHelp } from "./commands/build.js";
 import { check, checkHelp } from "./commands/check.js";
 import { data, dataHelp } from "./commands/data.js";
@@ -91,7 +92,11 @@ const COMMANDS: Record<string, Command> = {
   },
   build: {
     help: buildHelp,
-    options: { out: { type: "string" }, "no-cache": { type: "boolean" } },
+    options: {
+      out: { type: "string" },
+      "no-cache": { type: "boolean" },
+      split: { type: "boolean" },
+    },
     run: (ctx, positionals, flags) =>
       positionals.length > 0
         ? usageError("HM0002", `unexpected argument "${positionals[0]}"`, {
@@ -100,6 +105,7 @@ const COMMANDS: Record<string, Command> = {
         : build(ctx, {
             ...(typeof flags.out === "string" ? { out: flags.out } : {}),
             cache: flags["no-cache"] !== true,
+            ...(flags.split === true ? { split: true } : {}),
           }),
   },
   render: {

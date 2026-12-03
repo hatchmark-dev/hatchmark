@@ -1,43 +1,3 @@
-import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { notDrawnIds } from "../geo/aliases.js";
-import type { Focus } from "../geo/focus.js";
-import { mapFocus } from "../geo/focus-presets.js";
-import { INSETS, insetOf } from "../geo/insets.js";
-import { formatValue } from "../render/format.js";
-import { DEFAULT_THEME } from "../render/theme.js";
-import { HEATMAP_DEFAULT_LIMIT } from "../spec/dashboard.js";
-import { mapCategory, proratedTargetNote } from "../spec/graph.js";
-import type {
-  Block,
-  Comparison,
-  DashboardFilter,
-  Metric,
-  Project,
-  RangeSpec,
-  ResolvedGrain,
-} from "../spec/index.js";
-import type { GroupLayout } from "../spec/layout.js";
-import { hasNav } from "../spec/nav.js";
-import {
-  plainNumbers,
-  proseText,
-  textMetrics,
-  textReferences,
-  titleReferences,
-} from "../spec/text.js";
-import { fitTier, textFits } from "../spec/text-fit.js";
-import {
-  BAR_LIST_DEFAULT_LIMIT,
-  blockId,
-  FACET_PANELS,
-  grainKey,
-  groupLayouts,
-  leafBlocks,
-  mapValues,
-  PIE_DEFAULT_LIMIT,
-  type PlacedBlock,
-  resolveGrain,
-} from "../spec/units.js";
 import {
   type BarData,
   type BarListData,
@@ -91,12 +51,52 @@ import {
   type TimeAxis,
   type Value,
   type WaterfallData,
-} from "./dashboard-data.js";
-import { decimalNumber } from "./decimal.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { classOf, mapScale } from "@hatchmark/render/compiler/map-scale.js";
+import { formatValue } from "@hatchmark/render/format.js";
+import type { Focus } from "@hatchmark/render/geo/focus.js";
+import { INSETS, insetOf } from "@hatchmark/render/geo/insets.js";
+import type { GroupLayout } from "@hatchmark/render/spec/layout.js";
+import { hasNav } from "@hatchmark/render/spec/nav.js";
+import {
+  plainNumbers,
+  proseText,
+  textMetrics,
+  textReferences,
+  titleReferences,
+} from "@hatchmark/render/spec/text.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { notDrawnIds } from "../geo/aliases.js";
+import { mapFocus } from "../geo/focus-presets.js";
+import { HEATMAP_DEFAULT_LIMIT } from "../spec/dashboard.js";
+import { mapCategory, proratedTargetNote } from "../spec/graph.js";
+import type {
+  Block,
+  Comparison,
+  DashboardFilter,
+  Metric,
+  Project,
+  RangeSpec,
+  ResolvedGrain,
+} from "../spec/index.js";
+import { fitTier, textFits } from "../spec/text-fit.js";
+import {
+  BAR_LIST_DEFAULT_LIMIT,
+  blockId,
+  FACET_PANELS,
+  grainKey,
+  groupLayouts,
+  leafBlocks,
+  mapValues,
+  PIE_DEFAULT_LIMIT,
+  type PlacedBlock,
+  resolveGrain,
+} from "../spec/units.js";
+import { cellUnscaled, decimalNumber, floatSum } from "./decimal.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
-import { classOf, mapScale } from "./map-scale.js";
 import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
@@ -110,6 +110,7 @@ import type {
   QueryPlan,
   QueryResult,
 } from "./plan.js";
+import { waterfallRows } from "./plan.js";
 import { tableGroupingSets } from "./planner.js";
 import { elapsedShare, flowTarget, pointTarget, targetBuckets } from "./targets.js";
 import {
@@ -168,6 +169,9 @@ interface IndexedQuery {
   nonFinite: Set<string>;
   merged: Set<string>;
   floats: Set<string>;
+  exact: Map<string, Exact>;
+  unrounded: Map<string, number>;
+  magnitudes: Map<string, number>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -203,6 +207,33 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     raw.set(key, [...(raw.get(key) ?? []), held]);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
+  const exact = new Map<string, Exact>();
+  for (const [name, scale] of Object.entries(result.decimals ?? {})) {
+    const column = components.get(name);
+    if (column === undefined) continue;
+    result.rows.forEach((row, i) => {
+      const value = row[column];
+      const unscaled = cellUnscaled(
+        typeof value === "number" ? value : null,
+        result.scaled?.[name]?.[i],
+        scale,
+      );
+      const key = rowKey(result.groupingSet?.[i] ?? 0, row.slice(0, dims).map(toKey));
+      if (unscaled !== null) exact.set(JSON.stringify([key, name]), { unscaled, scale });
+    });
+  }
+  const byCell = (columns: Record<string, (number | null)[]> | undefined) => {
+    const cells = new Map<string, number>();
+    for (const [name, values] of Object.entries(columns ?? {})) {
+      values.forEach((value, i) => {
+        const row = result.rows[i];
+        if (value === null || row === undefined) return;
+        const key = rowKey(result.groupingSet?.[i] ?? 0, row.slice(0, dims).map(toKey));
+        cells.set(JSON.stringify([key, name]), value);
+      });
+    }
+    return cells;
+  };
   const others = new Map(
     (result.others ?? []).map((o) => [
       JSON.stringify([o.set ?? 0, o.rows, o.window ?? null]),
@@ -220,10 +251,13 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     nonFinite,
     merged,
     floats: new Set(result.floats),
+    exact,
+    unrounded: byCell(result.unrounded),
+    magnitudes: byCell(result.magnitudes),
   };
 }
 
-function exactDecimal(value: number): { unscaled: bigint; scale: number } | undefined {
+function exactDecimal(value: number): Exact | undefined {
   if (Number.isSafeInteger(value)) return { unscaled: BigInt(value), scale: 0 };
   const parts = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
   if (parts === null) return undefined;
@@ -234,6 +268,38 @@ function exactDecimal(value: number): { unscaled: bigint; scale: number } | unde
   return scale >= 0
     ? { unscaled, scale }
     : { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
+}
+
+interface Exact {
+  unscaled: bigint;
+  scale: number;
+}
+
+function exactSum(
+  values: readonly { value: Value; exact: Exact | undefined; unrounded: number | undefined }[],
+): {
+  value: number;
+  exact: Exact | undefined;
+  magnitude: number;
+} {
+  const terms = values.filter(
+    (v): v is { value: number; exact: Exact | undefined; unrounded: number | undefined } =>
+      v.value !== null,
+  );
+  const exact = terms.map((t) => t.exact ?? exactDecimal(t.value));
+  if (terms.some((t) => t.unrounded !== undefined) || exact.some((e) => e === undefined)) {
+    const addends = terms.map((t) => t.unrounded ?? t.value);
+    const sum = floatSum(addends);
+    return {
+      value: Number.isFinite(sum) ? Number(sum.toPrecision(15)) : sum,
+      exact: undefined,
+      magnitude: addends.reduce((total, v) => total + Math.abs(v), 0),
+    };
+  }
+  const parts = exact as Exact[];
+  const scale = Math.max(0, ...parts.map((e) => e.scale));
+  const unscaled = parts.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n);
+  return { value: decimalNumber(unscaled, scale), exact: { unscaled, scale }, magnitude: 0 };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -2018,10 +2084,11 @@ class Assembler {
   }
 
   private waterfallGap(
-    terms: [number, MeasureExpression | undefined][],
-    balance: number,
+    terms: [number, MeasureExpression | undefined, Exact | undefined][],
+    magnitude: number,
   ): number | undefined {
-    const exact = terms.map(([value, expression]) => {
+    const exact = terms.map(([value, expression, known]) => {
+      if (known !== undefined) return known;
       if (expression !== undefined) {
         if (expression.op !== "ref") return undefined;
         const indexed = this.queries.get(expression.queryId);
@@ -2038,8 +2105,76 @@ class Assembler {
       return gap === 0n ? undefined : decimalNumber(gap, scale);
     }
     const gap = terms.reduce((sum, [value]) => sum + value, 0);
-    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), 0);
-    return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
+    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), magnitude);
+    return Math.abs(gap) > gross * 1e-12 ? gap : undefined;
+  }
+
+  private exactCell(
+    expression: MeasureExpression | undefined,
+    keys: readonly Key[],
+  ): Exact | undefined {
+    const cell = this.componentCell(expression, keys);
+    return cell?.indexed.exact.get(cell.id);
+  }
+
+  private unroundedCell(
+    expression: MeasureExpression | undefined,
+    keys: readonly Key[],
+  ): number | undefined {
+    const cell = this.componentCell(expression, keys);
+    return cell?.indexed.unrounded.get(cell.id);
+  }
+
+  private magnitudeCell(expression: MeasureExpression | undefined): number {
+    const cell = this.componentCell(expression, []);
+    return cell?.indexed.magnitudes.get(cell.id) ?? 0;
+  }
+
+  private componentCell(
+    expression: MeasureExpression | undefined,
+    keys: readonly Key[],
+  ): { indexed: IndexedQuery; id: string } | undefined {
+    if (expression?.op !== "ref") return undefined;
+    const indexed = this.queries.get(expression.queryId);
+    const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
+    if (indexed === undefined || measure?.combine.op !== "identity") return undefined;
+    return { indexed, id: JSON.stringify([rowKey(0, keys), measure.combine.component]) };
+  }
+
+  private firstDay(
+    block: Block & { type: "waterfall" },
+    daily: BlockPlan["daily"],
+  ):
+    | {
+        opening: number;
+        openingExact: Exact | undefined;
+        start: string;
+        steps: { value: number; exact: Exact | undefined; magnitude: number }[];
+      }
+    | undefined {
+    const balance = daily?.[block.metric];
+    const rows = daily?.[waterfallRows(block.metric)];
+    if (daily === undefined || balance === undefined || rows === undefined) return undefined;
+    const days = this.timeAxis([balance], { unit: "day" }).buckets;
+    const at = days.findIndex((d) => (this.evaluate(rows, 0, [d]) ?? 0) > 0);
+    const day = days[at];
+    const opening = day === undefined ? null : this.evaluate(balance, 0, [day]);
+    if (day === undefined || opening === null) return undefined;
+    const after = days.slice(at + 1);
+    return {
+      opening,
+      openingExact: this.exactCell(balance, [day]),
+      start: after[0] ?? day,
+      steps: block.steps.map((metric) =>
+        exactSum(
+          after.map((d) => ({
+            value: this.evaluate(daily[metric], 0, [d]),
+            exact: this.exactCell(daily[metric], [d]),
+            unrounded: this.unroundedCell(daily[metric], [d]),
+          })),
+        ),
+      ),
+    };
   }
 
   waterfall(block: Block & { type: "waterfall" }, plan: BlockPlan, common: Common): WaterfallData {
@@ -2049,23 +2184,54 @@ class Assembler {
     const emptyWindow = this.empty(closingExpression);
     const read = (expression: MeasureExpression | undefined) =>
       emptyWindow || this.empty(expression) ? null : this.evaluate(expression, 0, []);
-    const opening = bounds?.kind === "unbounded" ? 0 : read(openingExpression);
     const closing = read(closingExpression);
-    const steps = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const whole = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const openingRows = plan.previous?.[waterfallRows(block.metric)];
+    const late =
+      bounds?.kind === "bounded" &&
+      closing !== null &&
+      openingRows !== undefined &&
+      (read(openingRows) ?? 0) === 0
+        ? this.firstDay(block, plan.daily)
+        : undefined;
+    const opening = bounds?.kind === "unbounded" ? 0 : (late?.opening ?? read(openingExpression));
+    const startExpression = late ? plan.daily?.[block.metric] : openingExpression;
+    const steps = whole.map((s, i) => ({
+      metric: s.metric,
+      value: late && s.value !== null ? (late.steps[i]?.value ?? null) : s.value,
+    }));
+    const negate = (e: Exact | undefined) => e && { unscaled: -e.unscaled, scale: e.scale };
     const moved = steps.reduce((sum, s) => sum + (s.value ?? 0), 0);
     const unexplained =
       opening === null || closing === null
         ? undefined
         : this.waterfallGap(
             [
-              [closing, closingExpression],
-              [-opening, bounds?.kind === "unbounded" ? undefined : openingExpression],
-              ...steps.map((s, i): [number, MeasureExpression | undefined] => [
-                -(s.value ?? 0),
-                plan.measures[block.steps[i] as string],
-              ]),
+              [closing, closingExpression, this.exactCell(closingExpression, [])],
+              bounds?.kind === "unbounded"
+                ? [-opening, undefined, { unscaled: 0n, scale: 0 }]
+                : [
+                    -opening,
+                    startExpression,
+                    negate(late ? late.openingExact : this.exactCell(openingExpression, [])),
+                  ],
+              ...steps.map((s, i): [number, MeasureExpression | undefined, Exact | undefined] => {
+                const expression = plan.measures[block.steps[i] as string];
+                return [
+                  -(s.value ?? 0),
+                  expression,
+                  s.value === null
+                    ? { unscaled: 0n, scale: 0 }
+                    : negate(late ? late.steps[i]?.exact : this.exactCell(expression, [])),
+                ];
+              }),
             ],
-            Math.max(Math.abs(opening), Math.abs(closing)),
+            late
+              ? late.steps.reduce((total, s) => total + s.magnitude, 0)
+              : block.steps.reduce(
+                  (total, metric) => total + this.magnitudeCell(plan.measures[metric]),
+                  0,
+                ),
           );
     if (unexplained !== undefined && opening !== null && closing !== null) {
       const file = this.project.dashboards.get(this.plan.dashboard);
@@ -2089,7 +2255,8 @@ class Assembler {
         docs: docsCommand("HM4092"),
       });
     }
-    const window = span(bounds, this.context.timezone);
+    const spanned = span(bounds, this.context.timezone);
+    const window = spanned && late ? { ...spanned, start: late.start } : spanned;
     return {
       ...common,
       type: "waterfall",
@@ -2330,7 +2497,8 @@ class Assembler {
     const order = block.order ?? "desc";
     const limit = block.limit ?? BAR_LIST_DEFAULT_LIMIT;
     const emptyWindow = this.empty(expression);
-    const found = (emptyWindow ? [] : this.keys([expression], 0)).map((keys) => {
+    const members = plan.members?.[block.metric] ?? expression;
+    const found = (emptyWindow ? [] : this.keys([members], 0)).map((keys) => {
       const key = keys[0] ?? null;
       return {
         key,

@@ -1,6 +1,3 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
-import { type Block, checkReferences, groupLayouts, parseSpecFile } from "../../src/spec/index.js";
 import {
   columnsWidth,
   LAYOUTS,
@@ -12,7 +9,10 @@ import {
   nestBlocks,
   rowWidths,
   stripFits,
-} from "../../src/spec/layout.js";
+} from "@hatchmark/render/spec/layout.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { describe, expect, it } from "vitest";
+import { type Block, checkReferences, groupLayouts, parseSpecFile } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 import { DASHBOARD, projectFrom } from "./helpers.js";
 

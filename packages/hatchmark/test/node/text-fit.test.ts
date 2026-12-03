@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import * as page from "@hatchmark/render/page.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import type { Diagnostic } from "../../src/diagnostics/index.js";
-import * as page from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { TEXT_TOLERANCE, textFitHeight, textFits } from "../../src/spec/text-fit.js";
 import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";

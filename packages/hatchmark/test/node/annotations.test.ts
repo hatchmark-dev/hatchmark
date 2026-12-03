@@ -1,11 +1,11 @@
+import { placeNotes } from "@hatchmark/render/annotations.js";
+import type { LineData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderDashboardBlocks } from "@hatchmark/render/page.js";
 import { afterAll, describe, expect, it } from "vitest";
-import type { LineData } from "../../src/compiler/dashboard-data.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { runDashboard } from "../../src/compiler/run.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { placeNotes } from "../../src/render/annotations.js";
-import { renderDashboardBlocks } from "../../src/render/page.js";
 import { loadAt, removeProjects, writeExample } from "./fixture.js";
 
 afterAll(removeProjects);

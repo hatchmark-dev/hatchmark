@@ -7,7 +7,7 @@ import type {
   Series,
   TableData,
   TimeAxis,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import { Oracle } from "./fixture.js";
 
 export type Key = string | number | boolean | null;

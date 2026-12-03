@@ -255,22 +255,22 @@ a fresh agent that knows Hatchmark only from the installed CLI and `hatchmark do
 against the data rather than against what the agent says it did. The tasks and the graders live in
 [`bench/src/agent/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench/src/agent).
 
-### Results for 0.1
+### Results for 0.1.0
 
 Every model passed all six tasks on the first try in each of its 18 runs. The medians per run:
 
 | Model             | First-try success | `check` runs | CLI errors | Wall time | Output tokens |
 | ----------------- | ----------------- | ------------ | ---------- | --------- | ------------- |
-| Claude Sonnet 5.5 | 18 of 18          | 1            | 0          | 26 s      | 1,653         |
-| Claude Opus 5.5   | 18 of 18          | 1            | 0.5        | 44 s      | 3,042         |
-| GPT-6.2 Sol       | 18 of 18          | 1            | 0          | 1.1 min   | 1,455         |
+| Claude Sonnet 5.5 | 18 of 18          | 1            | 0          | 25 s      | 1,317         |
+| Claude Opus 5.5   | 18 of 18          | 1            | 0          | 42 s      | 2,546         |
+| GPT-6.2 Sol       | 18 of 18          | 1            | 0          | 55 s      | 1,263         |
 
-Three runs per task and model, 54 runs in all, at commit b1856e1 of the 0.1 release candidate, with a
-20,000-row orders dataset. The agent is a general-purpose coding agent with shell, file and web tools, run with each model in
+Three runs per task and model, 54 runs in all, with the `hatchmark` 0.1.0 package installed from npm and
+a 20,000-row orders dataset. The agent is a general-purpose coding agent with shell, file and web tools, run with each model in
 turn; its system prompt is its own, not Claude Code's or Codex's. No step in any run's transcript
 named a path into Hatchmark's source, tests or docs, or a GitHub file page of the repository. The raw results,
 with each run's log of where the agent got lost, are in
-[`bench/results/agent-0.1.json`](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/results/agent-0.1.json).
+[`bench/results/agent-0.1.0.json`](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/results/agent-0.1.0.json).
 
 ### The tasks
 
@@ -303,17 +303,67 @@ this directory. Revenue is the amount of paid orders."
 
 ### Where agents got lost
 
-- **Fixing a broken project** went the same way for every model: `HM2003` (unknown metric) and
-  `HM2010` (data file not found) on the first check, then `HM2018` (unknown column) once the path was
-  right.
-- **Setup** first checks sometimes flagged a metric written without `label`, `format` or `better`
-  (`HM3001`), or without the `time` column a weekly chart needs (`HM2005`), both fixed before the run
-  ended.
-- **Verifying their own work,** agents tried `hatchmark render --filter region=EMEA` before the
-  dashboard had a filter, and passed block positions (`--block 1`) where `explain` and `render` take
-  block ids.
+- **Fixing a broken project** started the same way for every model: `HM2003` (unknown metric) and
+  `HM2010` (data file not found) on the first check. The Claude models then saw `HM2018` (unknown
+  column) once the path was right; GPT-6.2 Sol fixed the column before its second check.
+- **Setup** went through in most runs. In one, the agent ran commands against a source named
+  `orders` before the project defined it, and its first check flagged the same (`HM2001`, unknown
+  source); it fixed both before the run ended.
+- **Verifying their own work,** agents passed block positions (`--block 2`) where `explain` takes
+  block ids, and once grouped a query by a column its metric's source doesn't expose (`HM2052`).
 - The docs agents read most were the topic list (`hatchmark docs`), the dashboards and metrics
   references, and the component page of the chart they were adding.
+
+### Compared with working without Hatchmark
+
+The same agent, models, data and machine ran every task a second time without Hatchmark, told to use
+any tools and libraries it liked except Hatchmark. In setup, both arms started from `orders.csv`
+alone. Only the five tasks that change an existing dashboard used a starting project, and without
+Hatchmark it was a plain project with the same overview (two KPIs and a monthly revenue
+line): a Node script that writes a static page with Chart.js 4.6.2. Both arms ran in the same
+session, interleaved, with three runs per task and model, and both prompts told the agent not to open
+apps or windows. Both arms were graded the same way: the built page is opened in headless Chromium
+and the numbers it shows, each read next to its own label, date or column, are compared with values
+computed from the CSV; a page with a script error fails, and so does a chart task whose chart draws
+nothing. In both arms a run counts as correct only when its page passes.
+
+| Model             | Arm               | Correct page | Wall time | Output tokens |
+| ----------------- | ----------------- | ------------ | --------- | ------------- |
+| Claude Sonnet 5.5 | Hatchmark         | 18 of 18     | 26 s      | 1,589         |
+| Claude Sonnet 5.5 | without Hatchmark | 18 of 18     | 24 s      | 2,110         |
+| Claude Opus 5.5   | Hatchmark         | 18 of 18     | 43 s      | 2,553         |
+| Claude Opus 5.5   | without Hatchmark | 18 of 18     | 46 s      | 4,732         |
+| GPT-6.2 Sol       | Hatchmark         | 18 of 18     | 54 s      | 1,310         |
+| GPT-6.2 Sol       | without Hatchmark | 17 of 17     | 2.0 min   | 4,738         |
+
+Both arms built correct pages. Without Hatchmark the agents wrote more, about 5.4 times as many
+output tokens to add the region filter (median 7,024 against 1,296). In setup, the Hatchmark arm's
+wall time includes the wait for the scripted reply, because the setup page tells the agent to ask
+which data to use: a median of 100 s, or 83 s without the wait, against 135 s without Hatchmark,
+where no agent asked. One run without Hatchmark (GPT-6.2 Sol, setup) read a page-design guide from
+the agent's environment, so it is left out of every number on this page, the judgments included.
+
+**How the pages compare.** Each pair of pages (same model, task and run) was captured at 1440 and
+390 px, labelled only A and B, and judged in both orders by Claude Opus 5.5 and GPT-6.2 Astra against
+a short rubric: numbers, layout, charts, mobile, polish and overall. Of the 211 judgments with an
+overall verdict, the Hatchmark page won 160 and the page without Hatchmark 51, mostly on charts (174)
+and mobile (167); one judgment came back without an overall verdict and is counted as missing. The page without Hatchmark won setup (18 of 32), where it led with last week's
+revenue and a full weekly table, and the country table (24 of 36), where Hatchmark's table cut a
+column at 390 px. The same judge picked the same page in both orders for 98 of the 105 pairs with
+both verdicts.
+
+| Task          | Hatchmark page won | Page without Hatchmark won |
+| ------------- | ------------------ | -------------------------- |
+| Setup         | 14                 | 18                         |
+| Refund KPI    | 28                 | 8                          |
+| Channel bars  | 36                 | 0                          |
+| Country table | 12                 | 24                         |
+| Region filter | 36                 | 0                          |
+| Fix check     | 34                 | 1 (and 1 missing)          |
+
+Every screenshot, run record and judgment is in
+[`bench/results/compare-0.1.0/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench/results/compare-0.1.0), so you can judge the pages
+yourself.
 
 ### Agent benchmark caveats
 
@@ -324,6 +374,8 @@ this directory. Revenue is the amount of paid orders."
 - **Three runs per cell** is enough to catch a broken path.
 - **Contamination detection sees only the transcript.** It flags steps that name the repository's
   source, tests or docs paths, or its GitHub file pages; a read that names none of them would pass.
+- **Judges see screenshots only,** so interactions such as the region filter are checked by the
+  grader, not the judges.
 
 ## Run it yourself
 

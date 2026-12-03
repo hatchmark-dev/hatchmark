@@ -4,12 +4,10 @@ import type {
   DashboardData,
   LineData,
   ScatterData,
-} from "../compiler/dashboard-data.js";
-import { isFaceted } from "../render/facet.js";
-import { textWidth } from "../render/measure.js";
-import { blockHeading, cardWidth, LAYOUTS, renderChartSvg } from "../render/page.js";
-import { readTitle, textContentHeight } from "../render/text.js";
-import { DEFAULT_THEME, hexPaint, type Theme } from "../render/theme.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { isFaceted } from "@hatchmark/render/facet.js";
+import { textWidth } from "@hatchmark/render/measure.js";
+import { blockHeading, cardWidth, LAYOUTS, renderChartSvg } from "@hatchmark/render/page.js";
 import {
   type GroupLayout,
   type HeightPreset,
@@ -17,7 +15,9 @@ import {
   layoutItems,
   NAV_LAYOUTS,
   nestBlocks,
-} from "./layout.js";
+} from "@hatchmark/render/spec/layout.js";
+import { readTitle, textContentHeight } from "@hatchmark/render/text.js";
+import { DEFAULT_THEME, hexPaint, type Theme } from "@hatchmark/render/theme.js";
 
 /** A layout tier a check measures at, and how its message names that width. */
 export interface CheckTier {

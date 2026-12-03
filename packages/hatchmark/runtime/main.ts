@@ -1,6 +1,4 @@
-import { pickHasRows } from "../src/compiler/pick-rows.js";
-import { readSegments } from "../src/compiler/state-patch.js";
-import { mountFind } from "./find.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import {
   cardKey,
   checkButton,
@@ -11,17 +9,8 @@ import {
   release,
   segmented,
   selectGrain,
-} from "./mount.js";
-import { mountNav } from "./nav.js";
-import { linkPages } from "./pages.js";
-import {
-  loadEngine,
-  mountPeriod,
-  type PeriodView,
-  writeBareParam,
-  writeParam,
-  writeParams,
-} from "./period-control.js";
+} from "@hatchmark/render/interact";
+import { loadEngine, type PeriodView } from "@hatchmark/render/interact/period-engine.js";
 import {
   crossKey,
   currentPick,
@@ -30,29 +19,42 @@ import {
   paintPicks,
   setPick,
   wirePicks,
-} from "./picks.js";
+} from "@hatchmark/render/interact/picks.js";
+import { writeBareParam, writeParam, writeParams } from "@hatchmark/render/interact/query.js";
+import { readZooms, settleZooms } from "@hatchmark/render/interact/zoom.js";
+import { pickHasRows } from "../src/compiler/pick-rows.js";
+import { mountFind } from "./find.js";
+import { mountNav } from "./nav.js";
+import { linkPages } from "./pages.js";
+import { mountPeriod } from "./period-control.js";
 import { mountSelect, type SelectHandle } from "./select.js";
-import { readZooms, settleZooms } from "./zoom.js";
 
 let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 
-function redraw(view: PeriodView): void {
-  const grid = document.querySelector<HTMLElement>("main");
-  if (!grid) return;
-  release(grid);
+function fillGrid(grid: HTMLElement, blocks: string): void {
   const bands = new Map(
     [...grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")].map((b) => [
       b.dataset.hmFilterBand,
       b,
     ]),
   );
+  grid.innerHTML = blocks;
+  for (const band of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
+    const live = bands.get(band.dataset.hmFilterBand);
+    if (live) band.replaceChildren(...live.childNodes);
+    const idle = new Set(band.dataset.hmIdle?.split(" "));
+    for (const control of band.querySelectorAll<HTMLElement>("[data-hm-select]"))
+      control.hidden = idle.has(control.dataset.hmSelect ?? "");
+  }
+}
+
+function redraw(view: PeriodView): void {
+  const grid = document.querySelector<HTMLElement>("main");
+  if (!grid) return;
+  release(grid);
   const focused = document.activeElement;
   const scrolled = window.scrollY;
-  grid.innerHTML = view.blocks;
-  for (const empty of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
-    const live = bands.get(empty.dataset.hmFilterBand);
-    if (live) empty.replaceWith(live);
-  }
+  fillGrid(grid, view.blocks);
   mount(grid);
   if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
   if (
@@ -471,6 +473,57 @@ declare global {
   }
 }
 
+interface SplitPage {
+  data: unknown;
+  order: unknown;
+  parts: { block: string; href: string }[];
+  engine: string;
+  geo: string[];
+  palette: string;
+}
+
+async function loadParts(): Promise<void> {
+  const script = document.querySelector("script[data-hm-split]");
+  const grid = document.querySelector<HTMLElement>("main");
+  if (!script?.textContent || !grid) return;
+  const split = JSON.parse(script.textContent) as SplitPage;
+  const periods = document.querySelector("script[data-hm-periods]");
+  const segments = document.querySelector("script[data-hm-segments]");
+  const page = {
+    data: split.data,
+    ...(periods?.textContent ? { periods: JSON.parse(periods.textContent) } : {}),
+    ...(segments?.textContent ? { segments: readSegments(JSON.parse(segments.textContent)) } : {}),
+  };
+  const fetched = Promise.all(
+    split.parts.map((part) =>
+      fetch(part.href)
+        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+        .catch(() => undefined),
+    ),
+  );
+  const engine = await loadEngine(split.engine, split.geo);
+  engine.look(split.palette);
+  const loaded = await fetched;
+  const refused = new Set(
+    split.parts.filter((_, i) => loaded[i] === undefined).map((p) => p.block),
+  );
+  const parts = loaded.filter(
+    (part, i) => part !== undefined && !refused.has(split.parts[i]?.block ?? ""),
+  );
+  const joined = engine.join({ page, order: split.order }, parts);
+  if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
+  if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
+  const ranges = JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
+  const { blocks, caption } = engine.render(joined.data, ranges);
+  fillGrid(grid, blocks);
+  const shown = document.querySelector("[data-hm-caption]");
+  if (shown) shown.textContent = caption;
+}
+
 window.hatchmark = { mount, release, refresh };
-start();
-linkPages();
+void loadParts()
+  .catch((error: unknown) => console.error(error))
+  .then(() => {
+    start();
+    linkPages();
+  });

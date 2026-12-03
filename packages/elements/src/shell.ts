@@ -1,6 +1,6 @@
 import { freshnessMessage } from "../../hatchmark/runtime/freshness.js";
-import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
-import { esc } from "../../hatchmark/src/render/svg.js";
+import type { BlockPayload } from "../../render/src/payload.js";
+import { esc } from "../../render/src/svg.js";
 import {
   type ColorKey,
   colorValue,
@@ -9,7 +9,7 @@ import {
   type Mode,
   modeRules,
   sizeCss,
-} from "../../hatchmark/src/render/theme.js";
+} from "../../render/src/theme.js";
 
 /** The space a chart holds while its payload loads, so the page does not jump when it arrives. */
 export const PLACEHOLDER_HEIGHT = 320;

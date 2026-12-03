@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
+
+import type { DashboardData, FunnelData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, FunnelData } from "../../src/compiler/dashboard-data.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 
 const WIDTHS = [1440, 1024, 390, 320];
 const UNBROKEN = "EnterpriseAnnualSubscriptionRenewalConfirmation";

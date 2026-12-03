@@ -2,11 +2,11 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { BarData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { BarData, DashboardData } from "../../src/compiler/dashboard-data.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 
 let browser: Browser;
 let dir: string;

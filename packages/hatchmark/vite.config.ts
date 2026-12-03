@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defaultClientConditions, defineConfig, type Plugin } from "vite";
 
 const PDFJS_FILES = ["build/pdf.min.mjs", "build/pdf.worker.min.mjs", "LICENSE"];
 
@@ -34,17 +34,7 @@ export default defineConfig(({ mode }) => {
   return {
     logLevel: "warn",
     plugins: entry === ENTRIES.main.entry ? [copyPdfjs()] : [],
-    resolve: {
-      alias:
-        entry === ENTRIES.periods.entry
-          ? [
-              {
-                find: /^\.\/us-counties\.js$/,
-                replacement: path.join(import.meta.dirname, "runtime/us-counties.ts"),
-              },
-            ]
-          : [],
-    },
+    resolve: { conditions: ["hatchmark-source", ...defaultClientConditions] },
     build: {
       outDir: "assets/runtime",
       emptyOutDir: entry === ENTRIES.main.entry,

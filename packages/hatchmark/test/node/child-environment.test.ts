@@ -140,6 +140,7 @@ describe("environments handed to child processes", () => {
       platform: "node",
       format: "esm",
       packages: "external",
+      alias: { "@hatchmark/render": path.join(here, "../../../render/src") },
       outfile: bundled,
       logLevel: "silent",
     });

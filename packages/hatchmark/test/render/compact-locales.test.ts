@@ -1,6 +1,6 @@
+import { formatValue, type NumberStyle, renderDashboardPage } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { SALES } from "../../gallery/variants.js";
-import { formatValue, type NumberStyle, renderDashboardPage } from "../../src/render/index.js";
 
 interface LocaleRules {
   decimal: string;

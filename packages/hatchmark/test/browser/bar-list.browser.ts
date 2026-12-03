@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
+
+import type { BarListData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { DEFAULT_THEME, pageStyles, renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { BarListData, DashboardData } from "../../src/compiler/dashboard-data.js";
-import { DEFAULT_THEME, pageStyles, renderDashboardPage } from "../../src/render/index.js";
 
 const WIDTHS = [1440, 1280, 1024, 900, 390];
 

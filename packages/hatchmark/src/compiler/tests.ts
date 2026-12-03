@@ -1,3 +1,4 @@
+import type { KpiData, TableData, Value } from "@hatchmark/render/compiler/dashboard-data.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import {
   CONFIG_FILE,
@@ -10,12 +11,12 @@ import {
   type Project,
   parseSpecFile,
   planningSources,
+  type RangeSpec,
   readSources,
   type SourceTest,
   type SpecFile,
   testsOfSource,
 } from "../spec/index.js";
-import type { KpiData, TableData, Value } from "./dashboard-data.js";
 import { type DashboardExecutor, runDashboard } from "./run.js";
 import { nextDay, previousDay, SUPPORTED_DATES } from "./windows.js";
 
@@ -164,9 +165,23 @@ function withoutSourceTests(project: Project, keep?: ReadonlySet<string>): Proje
   };
 }
 
-function withDashboard(project: Project, spec: Record<string, unknown>): Project {
+interface TestPeriod {
+  asOf: string;
+  range: RangeSpec;
+  compare: "none";
+}
+
+function withDashboard(
+  project: Project,
+  spec: Record<string, unknown>,
+  period?: TestPeriod,
+): Project {
   const parsed = parseSpecFile("dashboard", `dashboards/${DASHBOARD}.yaml`, JSON.stringify(spec));
-  return { ...project, dashboards: new Map([[DASHBOARD, parsed]]) };
+  const dashboard =
+    period === undefined || parsed.spec === undefined
+      ? parsed
+      : { ...parsed, spec: { ...parsed.spec, period } };
+  return { ...project, dashboards: new Map([[DASHBOARD, dashboard]]) };
 }
 
 async function readBlock(
@@ -282,7 +297,8 @@ function failure(
 
 /**
  * Runs test index of a metric through the same planner and executor as build: a one-block
- * dashboard over the test's window (flow), or ending with the day of at (point-in-time), a kpi block, or a table
+ * dashboard over the test's window (flow), read like a page's last N days so a window past the
+ * data reads up to its horizon, or ending with the day of at (point-in-time), a kpi block, or a table
  * block by the test's column. where and segments are added to every metric the tested metric
  * reads rows through, so both sides of a ratio or formula see them. The project and the executor
  * must read the test's data as withTestData(project, testData(...)) returns it.
@@ -315,11 +331,14 @@ export async function runMetricTest(
       : { id: BLOCK, type: "table", metrics: [metric], by: [test.by], limit: 1000 };
   const blocks = test.by === undefined ? [block] : [block, { id: TOTAL, type: "kpi", metric }];
   const filtered = testProject(project, metric, test.where ?? [], test.segments ?? []);
-  const run = withDashboard(filtered, {
-    title: metric,
-    period: { asOf: end, range: { start, end: nextDay(end) }, compare: "none" },
-    blocks,
-  });
+  const period: TestPeriod = { asOf: end, range: { start, end: nextDay(end) }, compare: "none" };
+  const run = withDashboard(
+    filtered,
+    { title: metric, period, blocks },
+    test.window === undefined
+      ? undefined
+      : { ...period, range: { last: daysThrough(start, end), unit: "day" } },
+  );
   const read = await readBlock(run, executor, now);
   const diagnostics = read.diagnostics.map((d) =>
     relocate(d, [`dashboards/${DASHBOARD}.yaml`], { file: base.file }),
@@ -437,6 +456,10 @@ export async function runMetricTest(
       ...notes,
     ],
   };
+}
+
+function daysThrough(start: string, end: string): number {
+  return Math.round((Date.parse(nextDay(end)) - Date.parse(start)) / 86_400_000);
 }
 
 function freeMetricName(project: Project): string {

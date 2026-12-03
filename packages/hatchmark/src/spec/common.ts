@@ -1,5 +1,8 @@
+import type { Anchors } from "@hatchmark/render/spec-types.js";
 import { z } from "zod";
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "./units.js";
+
+export type { Anchors, ResolvedGrain } from "@hatchmark/render/spec-types.js";
 
 export { foldColumn, hasColumn, sameColumn } from "./columns.js";
 export {
@@ -14,8 +17,14 @@ export {
 /** Metric, source, block and filter names: lowercase snake_case, so they are safe in SQL and URLs. */
 export const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]*$/;
 
-/** Dashboard and report names: the file name without .yaml, so lowercase letters, digits, _ and -. */
-export const DASHBOARD_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+/** A page's name with its folders, such as finance/close for dashboards/finance/close.yaml. */
+export const DASHBOARD_PATH_PATTERN = /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/;
+
+/** Folders whose URLs the server answers itself, so no page can live in them. */
+export const RESERVED_PAGE_FOLDERS = ["api/v1", "embed/v1"] as const;
+
+export const reservedPageFolder = (name: string): string | undefined =>
+  RESERVED_PAGE_FOLDERS.find((folder) => name === folder || name.startsWith(`${folder}/`));
 
 export const identifier = z
   .string()
@@ -59,19 +68,7 @@ export const monthDay = z
   })
   .meta({ description: 'Where a quarter or year bucket begins, such as "02-01".' });
 
-/** Where week, quarter and year buckets begin. */
-export interface Anchors {
-  week: Weekday;
-  quarter: string;
-  year: string;
-}
 export const DEFAULT_ANCHORS: Anchors = { week: "monday", quarter: "01-01", year: "01-01" };
-
-/** A grain with its anchor resolved: weeks by a weekday, quarters and years by a month-day. */
-export type ResolvedGrain =
-  | { unit: "day" | "month" }
-  | { unit: "week"; anchor: Weekday }
-  | { unit: "quarter" | "year"; anchor: string };
 
 export const grainSchema = z
   .union([

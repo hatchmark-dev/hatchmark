@@ -151,8 +151,9 @@ function anchored(unit: TimeGrain, anchors: Anchors): ResolvedGrain {
  *   A window of whole months (start and end on the 1st) shifted by months, quarters or years moves
  *   both ends and stays whole months. Any other window moves its first and last day, each keeping
  *   its day of the month clamped to the target month (Mar 31 minus a month is Feb 28/29), so it is
- *   never empty; day and week shifts keep its day count exactly, and a to-date range covers the
- *   same elapsed days of its bucket.
+ *   never empty, and a {shift} by months or quarters moves a first or last day at a month's end
+ *   to the target month's end (Feb 29 minus a month is Jan 31); day and week shifts keep its day count
+ *   exactly, and a to-date range covers the same elapsed days of its bucket.
  * - all_time is unbounded and has no comparison: undefined for any shift but "none".
  * - Throws a RangeError for a window that reaches outside SUPPORTED_DATES, current or shifted.
  */
@@ -182,10 +183,18 @@ export function resolveRange(
         : typeof shift === "object"
           ? moved(shift.shift.unit, shift.shift.by)
           : undefined;
+  const monthEnds =
+    typeof shift === "object" && (shift.shift.unit === "month" || shift.shift.unit === "quarter");
+  const lastDay = (last: Ymd, s: { unit: TimeGrain; n: number }) => {
+    const moved = addUnits(last, s.unit, s.n);
+    return monthEnds && last.d === daysInMonth(last.y, last.m)
+      ? { ...moved, d: daysInMonth(moved.y, moved.m) }
+      : moved;
+  };
   const move = (start: Ymd, end: Ymd, s: { unit: TimeGrain; n: number }) =>
     s.unit !== "day" && s.unit !== "week" && start.d === 1 && end.d === 1
       ? result(addUnits(start, s.unit, s.n), addUnits(end, s.unit, s.n))
-      : result(addUnits(start, s.unit, s.n), addDays(addUnits(addDays(end, -1), s.unit, s.n), 1));
+      : result(lastDay(start, s), addDays(lastDay(addDays(end, -1), s), 1));
 
   if ("start" in spec) {
     const start = parse(spec.start);
@@ -260,7 +269,12 @@ function wholeDays(
   if (horizon === undefined || tz === undefined || query.window.column === undefined)
     return horizon;
   const range = queryRange(query, context);
-  if (typeof range !== "object" || !("start" in range) || query.window.shift === "opening")
+  if (
+    typeof range !== "object" ||
+    !("start" in range) ||
+    query.window.shift === "opening" ||
+    query.window.shift === "before"
+  )
     return horizon;
   const own = resolveRange(range, query.window.shift, context.asOf, context.anchors);
   if (own?.kind !== "bounded" || horizon >= boundInstant(own.end, tz)) return horizon;
@@ -466,6 +480,10 @@ function endedWindow(
   const { window } = query;
   if (window.column === undefined) return { kind: "unbounded" };
   if (window.shift === "opening") return openingWindow(query, context, horizon);
+  if (window.shift === "before") {
+    const own = endedWindow({ ...query, window: { ...window, shift: "none" } }, context, horizon);
+    return own?.kind === "bounded" ? { kind: "unbounded", end: own.start } : undefined;
+  }
   const range = queryRange(query, context);
   const time = query.dimensions.find((d) => d.kind === "time");
   const grain = time?.kind === "time" && window.edges !== "clip" ? time.grain : undefined;
@@ -497,7 +515,9 @@ function rangeWindow(
   const base = resolveRange(range, "none", context.asOf, anchors);
   const spec = range === "all_time" ? undefined : typeof range === "string" ? NAMED[range] : range;
   const horizon = shift !== "none" && own !== undefined && own < page ? own : page;
-  const step = calendar ? shiftStep(shift, spec) : undefined;
+  const months =
+    typeof shift === "object" && (shift.shift.unit === "month" || shift.shift.unit === "quarter");
+  const step = calendar || months ? shiftStep(shift, spec) : undefined;
   if (spec !== undefined && "last_complete" in spec && base?.kind === "bounded") {
     const asOf =
       page >= boundInstant(base.end, tz)

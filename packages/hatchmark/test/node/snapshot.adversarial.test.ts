@@ -429,8 +429,7 @@ function spanWhere(c: Case, span: DateSpan | undefined, current: boolean): strin
   if (span === undefined) {
     if (c.range !== "all_time") return "FALSE";
     const asOf = c.asOf === "latest_data" ? "TRUE" : `d <= DATE ${lit(c.asOf)}`;
-    if (c.kind === "date") return asOf;
-    return `${asOf} AND i < timezone(${lit(c.tz)}, CAST((SELECT max(d) FROM v) AS TIMESTAMP))`;
+    return asOf;
   }
   const tz = lit(c.tz);
   const at = (wall: string) => {

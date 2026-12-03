@@ -28,6 +28,7 @@ import {
   networkSettings,
   operatorEnvironment,
 } from "./network.js";
+import { copyPath, stateDir } from "./state.js";
 
 const FORMAT = 1;
 
@@ -581,13 +582,16 @@ async function hiveColumns(
 export function createRemoteStore(options: {
   root: string;
   env: Readonly<Record<string, string | undefined>>;
+  /** The directory that stands in for .hatchmark in the project; from env when absent. */
+  state?: string;
   readOnly?: boolean;
   now?: () => Date;
 }): RemoteStore {
   const { root } = options;
+  const state = options.state ?? stateDir(root, options.env);
   const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
-  const absolute = (relative: string) => path.join(root, ...relative.split("/"));
+  const absolute = (relative: string) => copyPath(root, state, relative);
   const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;
   const fetched = new Map<string, Promise<DatabaseCopy>>();
   let wroteTemporary = false;

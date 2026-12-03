@@ -1,7 +1,6 @@
-import { describe, expect, it } from "vitest";
-import type { BarData, LineData, Series } from "../../src/compiler/dashboard-data.js";
-import { GROUP_STYLE } from "../../src/render/chart.js";
-import { chartRuntimeData, chartTable, describeChart } from "../../src/render/describe.js";
+import { GROUP_STYLE } from "@hatchmark/render/chart.js";
+import type { BarData, LineData, Series } from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData, chartTable, describeChart } from "@hatchmark/render/describe.js";
 import {
   colorValue,
   cssPaint,
@@ -12,8 +11,9 @@ import {
   renderChartSvg,
   seriesPaints,
   type Theme,
-} from "../../src/render/index.js";
-import { textWidth } from "../../src/render/measure.js";
+} from "@hatchmark/render/index.js";
+import { textWidth } from "@hatchmark/render/measure.js";
+import { describe, expect, it } from "vitest";
 import { GROUP_MAX_COUNT, GROUP_MAX_SIZE } from "../../src/spec/units.js";
 
 const steps = (prefix: string) => ["1", "2", "3"].map((s) => `#${prefix}000${s}`);

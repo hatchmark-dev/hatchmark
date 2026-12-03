@@ -14,6 +14,7 @@ import {
 import { installExtension, networkSettings, operatorEnvironment } from "./network.js";
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
+import { copyPath, shownPath, stateDir } from "./state.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -131,6 +132,13 @@ export interface DatabaseStore {
    * session sees one snapshot. Closed by its owner, or with the store.
    */
   session(name: string, source: DatabaseSource): Promise<DatabaseSession>;
+  /**
+   * The directory that holds the store's copies in place of .hatchmark in the project:
+   * HATCHMARK_STATE_DIR when set.
+   */
+  readonly state?: string;
+  /** The project directory the store's copies belong to. */
+  readonly root?: string;
   close(): Promise<void>;
 }
 
@@ -175,8 +183,13 @@ const maxAgeMs = (source: DatabaseSource): number | undefined => {
   return age.days * 86_400_000;
 };
 
-const PASSWORD_PARAM =
-  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)/gi;
+const PARAM_VALUE = String.raw`\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)`;
+const PASSWORD_PARAM = new RegExp(`\\b((?:password|passwd|pwd)${PARAM_VALUE}`, "gi");
+const SECRET_QUERY_KEYS = new Set(["password", "sslpassword", "oauth_client_secret"]);
+const SECRET_PARAM = new RegExp(
+  `\\b((?:password|passwd|pwd|sslpassword|oauth_client_secret)${PARAM_VALUE}`,
+  "gi",
+);
 
 function urlPassword(connection: string): string | undefined {
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
@@ -249,9 +262,10 @@ const LIBPQ_NEXT_KEYWORD = new RegExp(
 
 /**
  * The secret parts of a connection string: the whole string and any password in it, as the driver of
- * the source type reads it, or as any of them when the type is not given.
+ * the source type reads it.
  */
-export function secretsOf(connection: string, type?: DatabaseSource["type"]): string[] {
+export function secretsOf(connection: string, type: DatabaseSource["type"]): string[] {
+  if (type === undefined) throw new TypeError("secretsOf needs the database source type");
   const out = new Set<string>([connection]);
   const raw = urlPassword(connection);
   if (raw !== undefined) {
@@ -273,7 +287,8 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
       out.add(url.password);
       out.add(decodeURIComponent(url.password));
     }
-    for (const param of url.searchParams.getAll("password")) out.add(param);
+    for (const [key, param] of url.searchParams)
+      if (SECRET_QUERY_KEYS.has(key.toLowerCase())) out.add(param);
   } catch {}
   for (const pair of (/\?([^#]*)/.exec(connection)?.[1] ?? "").split("&")) {
     const equals = pair.indexOf("=");
@@ -281,7 +296,7 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
     try {
       key = decodeURIComponent(key);
     } catch {}
-    if (key.toLowerCase() !== "password") continue;
+    if (!SECRET_QUERY_KEYS.has(key.toLowerCase())) continue;
     const value = pair.slice(equals + 1);
     out.add(value);
     try {
@@ -302,11 +317,8 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
       out.add(value.slice(1, -1).replaceAll(q + q, q));
     }
   }
-  const semicolonDelimited =
-    type === "sqlserver" ||
-    (type === undefined &&
-      connection.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "").includes(";"));
-  for (const match of connection.matchAll(PASSWORD_PARAM)) {
+  const semicolonDelimited = type === "sqlserver";
+  for (const match of connection.matchAll(SECRET_PARAM)) {
     const value = match[2] ?? "";
     const whole = semicolonValues.get((match.index ?? 0) + (match[1] ?? "").length);
     const firstWordOfSpacedPassword =
@@ -321,7 +333,7 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
       semicolonDelimited && whole !== undefined && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
     if (semicolonEntry) continue;
     out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
-    if (type !== undefined && type !== "postgres") continue;
+    if (type !== "postgres") continue;
     const start = (match.index ?? 0) + (match[1] ?? "").length;
     const malformedForLibpq =
       value.startsWith('"') || !LIBPQ_NEXT_KEYWORD.test(connection.slice(start + value.length));
@@ -331,17 +343,21 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
   return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
 }
 
-/** Replaces the connection string and every password in a message with "***". */
+/**
+ * Replaces the connection string and every password in a message with "***", reading the connection
+ * string as the driver of the given source type does.
+ */
 export function redact(
   message: string,
   connection: string | undefined,
-  type?: DatabaseSource["type"],
+  type: DatabaseSource["type"],
 ): string {
+  if (type === undefined) throw new TypeError("redact needs the database source type");
   let out = message;
   if (connection !== undefined) {
     for (const secret of secretsOf(connection, type)) out = out.split(secret).join("***");
   }
-  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
+  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(SECRET_PARAM, "$1***");
 }
 
 /**
@@ -962,6 +978,10 @@ const isDeadlockVictim = (text: string) =>
  * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
  * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted. A SQL
  * Server deadlock victim reruns `use` on a new session, up to DEADLOCK_ATTEMPTS times in all.
+ * After ATTACH the session turns off extension autoinstall, autoload and community extensions and
+ * locks its configuration. Except for BigQuery it also turns external access off, so `use` reads
+ * no local file, loads no extension, and writes no file except the one `output` names. A BigQuery
+ * session keeps external access on, and turns the local file system off unless it writes `output`.
  */
 async function withDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
@@ -969,10 +989,11 @@ async function withDatabase<T>(
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
   rows = true,
+  output?: () => string,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await openDatabase(env, name, source, use, rows);
+      return await openDatabase(env, name, source, use, rows, output);
     } catch (error) {
       if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
@@ -986,6 +1007,7 @@ async function openDatabase<T>(
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
   rows: boolean,
+  output: (() => string) | undefined,
 ): Promise<T> {
   const secret = env[source.env];
   if (secret === undefined || secret === "") {
@@ -995,6 +1017,7 @@ async function openDatabase<T>(
       `set ${source.env} to ${CONNECTION_EXAMPLES[source.type]}`,
     );
   }
+  const writable = output?.();
   if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
     throw new DatabaseError(
@@ -1090,6 +1113,16 @@ async function openDatabase<T>(
     } finally {
       clearTimeout(timer);
     }
+    if (writable !== undefined)
+      await connection.run(`SET allowed_paths = [${stringLiteral(writable)}]`);
+    await connection.run("SET autoinstall_known_extensions = false");
+    await connection.run("SET autoload_known_extensions = false");
+    await connection.run("SET allow_community_extensions = false");
+    // The bigquery extension refuses every scan while enable_external_access is false.
+    if (source.type !== "bigquery") await connection.run("SET enable_external_access = false");
+    else if (writable === undefined)
+      await connection.run("SET disabled_filesystems = 'LocalFileSystem'");
+    await connection.run("SET lock_configuration = true");
     if (source.type === "sqlserver") await connection.run("BEGIN TRANSACTION");
     try {
       return await use(connection);
@@ -1141,13 +1174,13 @@ async function withPosthog<T>(
     if (error instanceof DatabaseError) {
       throw new DatabaseError(
         error.code,
-        redact(error.message, secret).trim(),
-        error.help === undefined ? undefined : redact(error.help, secret).trim(),
+        redact(error.message, secret, source.type).trim(),
+        error.help === undefined ? undefined : redact(error.help, secret, source.type).trim(),
       );
     }
     throw new DatabaseError(
       "HM2015",
-      redact(`database source "${name}": ${message(error)}`, secret).trim(),
+      redact(`database source "${name}": ${message(error)}`, secret, source.type).trim(),
     );
   } finally {
     connection.closeSync();
@@ -1596,19 +1629,23 @@ async function readHeader(file: string): Promise<Header | undefined> {
   }
 }
 
-/** A store of database copies for one project directory. env holds the connection strings. */
+/**
+ * A store of database copies for one project directory. env holds the connection strings and
+ * HATCHMARK_STATE_DIR, where the copies are kept when it is set.
+ */
 export function createDatabaseStore(options: {
   root: string;
   env: Readonly<Record<string, string | undefined>>;
   /** Fetch into .hatchmark/tmp and remove the copies on close, leaving the cache as it was. */
   readOnly?: boolean;
   now?: () => Date;
-}): DatabaseStore {
+}): DatabaseStore & { state: string; root: string } {
   const { root } = options;
+  const state = stateDir(root, options.env);
   const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const fetched = new Map<string, Promise<DatabaseCopy>>();
-  const remote = createRemoteStore(options);
+  const remote = createRemoteStore({ ...options, state });
   const sessions = new Set<DatabaseSession>();
   const openSession = (name: string, source: DatabaseSource) =>
     new Promise<DatabaseSession>((resolve, reject) => {
@@ -1660,8 +1697,8 @@ export function createDatabaseStore(options: {
     });
   const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
   let wroteTemporary = false;
-  const dir = path.join(root, ...DATABASE_DIR.split("/"));
-  const absolute = (relative: string) => path.join(root, ...relative.split("/"));
+  const absolute = (relative: string) => copyPath(root, state, relative);
+  const dir = absolute(DATABASE_DIR);
 
   const copiesOf = async (name: string) =>
     (await readdir(dir).catch(() => [] as string[])).filter(
@@ -1682,15 +1719,16 @@ export function createDatabaseStore(options: {
   };
 
   let secret: Promise<string> | undefined;
-  const keyFile = path.join(root, ".hatchmark", "copy-key");
+  const keyFile = path.join(state, "copy-key");
+  const shownKey = shownPath(root, keyFile);
   const readKey = async (): Promise<string | undefined> => {
     const text = await readFile(keyFile, "utf8").catch(() => undefined);
     if (text === undefined) return undefined;
     if (/^[0-9a-f]{64}$/.test(text)) return text;
     throw new DatabaseError(
       "HM2015",
-      "the key that names database copies, .hatchmark/copy-key, is damaged",
-      "delete .hatchmark/copy-key and .hatchmark/cache; the next command creates them again",
+      `the key that names database copies, ${shownKey}, is damaged`,
+      `delete ${shownKey} and ${shownPath(root, path.join(state, "cache"))}; the next command creates them again`,
     );
   };
   const keySecret = (): Promise<string> =>
@@ -1738,61 +1776,72 @@ export function createDatabaseStore(options: {
     name: string,
     source: DatabaseSource,
     { base, key, kept }: { base: string; key: string; kept: string[] | null },
-  ): Promise<DatabaseCopy> =>
-    withDatabase(env, name, source, async (connection) => {
-      const remote = await describeRemote(connection, name, source);
-      const copied = projected(kept, remote.columns);
-      const seen = described.get(name);
-      if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
-        throw new DatabaseError(
-          "HM2015",
-          `the columns of database source "${name}" changed while the command ran`,
-          "run the command again",
-        );
-      }
-      const header: Header = {
-        format: FORMAT,
-        key,
-        source: name,
-        select: selectOf(source),
-        stored_at: now().toISOString(),
-        columns: remote.columns,
-        decimals: remote.decimals,
-        texts: remote.texts,
-        ambiguous: remote.ambiguous,
-        chars: remote.chars,
-        padded: remote.padded,
-        base,
-        ...(copied !== undefined ? { copied } : {}),
-      };
-      const relative = options.readOnly
-        ? `${temporary}/${name}.parquet`
-        : `${DATABASE_DIR}/${name}.${key.slice(0, 32)}.parquet`;
-      const final = absolute(relative);
-      await mkdir(path.dirname(final), { recursive: true });
-      if (options.readOnly) wroteTemporary = true;
-      const fresh = `${final}.${randomUUID()}.tmp`;
-      const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
-      try {
-        await connection.run(
-          `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
-        );
-        await rm(`${final}${CHECKS}`, { force: true });
-        await rename(fresh, final);
-      } catch (error) {
-        await rm(fresh, { force: true });
-        throw error;
-      }
-      if (!options.readOnly) {
-        for (const other of await copiesOf(name)) {
-          const file = path.join(dir, other);
-          if (file === final) continue;
-          await rm(file, { force: true });
-          await rm(`${file}${CHECKS}`, { force: true });
+  ): Promise<DatabaseCopy> => {
+    const relative = options.readOnly
+      ? `${temporary}/${name}.parquet`
+      : `${DATABASE_DIR}/${name}.${key.slice(0, 32)}.parquet`;
+    const final = absolute(relative);
+    let fresh = "";
+    return withDatabase(
+      env,
+      name,
+      source,
+      async (connection) => {
+        const remote = await describeRemote(connection, name, source);
+        const copied = projected(kept, remote.columns);
+        const seen = described.get(name);
+        if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
+          throw new DatabaseError(
+            "HM2015",
+            `the columns of database source "${name}" changed while the command ran`,
+            "run the command again",
+          );
         }
-      }
-      return toCopy(relative, header, "database");
-    });
+        const header: Header = {
+          format: FORMAT,
+          key,
+          source: name,
+          select: selectOf(source),
+          stored_at: now().toISOString(),
+          columns: remote.columns,
+          decimals: remote.decimals,
+          texts: remote.texts,
+          ambiguous: remote.ambiguous,
+          chars: remote.chars,
+          padded: remote.padded,
+          base,
+          ...(copied !== undefined ? { copied } : {}),
+        };
+        await mkdir(path.dirname(final), { recursive: true });
+        if (options.readOnly) wroteTemporary = true;
+        const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
+        try {
+          await connection.run(
+            `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
+          );
+          await rm(`${final}${CHECKS}`, { force: true });
+          await rename(fresh, final);
+        } catch (error) {
+          await rm(fresh, { force: true });
+          throw error;
+        }
+        if (!options.readOnly) {
+          for (const other of await copiesOf(name)) {
+            const file = path.join(dir, other);
+            if (file === final) continue;
+            await rm(file, { force: true });
+            await rm(`${file}${CHECKS}`, { force: true });
+          }
+        }
+        return toCopy(relative, header, "database");
+      },
+      true,
+      () => {
+        fresh = `${final}.${randomUUID()}.tmp`;
+        return fresh;
+      },
+    );
+  };
 
   const usable = (name: string, source: DatabaseSource, copy: DatabaseCopy): DatabaseCopy => {
     checkAmbiguous(name, source, headers.get(copy.file)?.ambiguous ?? []);
@@ -1829,7 +1878,7 @@ export function createDatabaseStore(options: {
     return loaded;
   };
 
-  const store: DatabaseStore = {
+  const store: DatabaseStore & { state: string; root: string } = {
     project(columns) {
       projection = columns;
     },
@@ -1926,6 +1975,8 @@ export function createDatabaseStore(options: {
     session(name, source) {
       return openSession(name, source);
     },
+    state,
+    root,
     async close() {
       for (const session of [...sessions]) await session.close();
       await remote.close();

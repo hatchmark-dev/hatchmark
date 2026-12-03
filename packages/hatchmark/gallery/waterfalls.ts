@@ -1,4 +1,8 @@
-import type { DateSpan, MetricInfo, WaterfallData } from "../src/compiler/dashboard-data.js";
+import type {
+  DateSpan,
+  MetricInfo,
+  WaterfallData,
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import { dashboard, METRICS, span } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";
 

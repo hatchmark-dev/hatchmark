@@ -1,0 +1,2393 @@
+{
+  "format": 1,
+  "arm": "hatchmark",
+  "release": "0.1.0",
+  "cli": "0.1.0",
+  "rows": 20000,
+  "runs": [
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2917,
+      "costUsd": null,
+      "wallSeconds": 65,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 23
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2159,
+      "costUsd": null,
+      "wallSeconds": 97,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs agent-setup --format human"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs sources --format human"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs metrics --format human"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs dashboards --format human"
+        },
+        {
+          "step": 8,
+          "kind": "lookup",
+          "detail": "docs line --format human"
+        },
+        {
+          "step": 9,
+          "kind": "lookup",
+          "detail": "docs metrics#format --format human"
+        },
+        {
+          "step": 10,
+          "kind": "lookup",
+          "detail": "docs render --format human"
+        },
+        {
+          "step": 11,
+          "kind": "lookup",
+          "detail": "docs render#the-browser --format human"
+        }
+      ],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 10
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 4898,
+      "costUsd": null,
+      "wallSeconds": 76,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs agent-setup"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs line --format human"
+        },
+        {
+          "step": 9,
+          "kind": "lookup",
+          "detail": "explain revenue --json"
+        }
+      ],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 18
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2176,
+      "costUsd": null,
+      "wallSeconds": 30,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1409,
+      "costUsd": null,
+      "wallSeconds": 57,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 8,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 10,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1112,
+      "costUsd": null,
+      "wallSeconds": 21,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 3028,
+      "costUsd": null,
+      "wallSeconds": 43,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "explain --dashboard overview --block refund_rate"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 719,
+      "costUsd": null,
+      "wallSeconds": 37,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1538,
+      "costUsd": null,
+      "wallSeconds": 27,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/bar --format human"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs components/bar-list --format human"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1533,
+      "costUsd": null,
+      "wallSeconds": 29,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1254,
+      "costUsd": null,
+      "wallSeconds": 53,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/render --format human"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs reference/metrics --format human"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards --format human"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2567,
+      "costUsd": null,
+      "wallSeconds": 44,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/table --format human"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/metrics --format human"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "explain --dashboard overview --block top_countries --format human"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1296,
+      "costUsd": null,
+      "wallSeconds": 24,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 958,
+      "costUsd": null,
+      "wallSeconds": 49,
+      "checkRuns": 2,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs --search filter"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/build"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2031,
+      "costUsd": null,
+      "wallSeconds": 34,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1186,
+      "costUsd": null,
+      "wallSeconds": 26,
+      "checkRuns": 3,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 1,
+          "kind": "check-errors",
+          "detail": "HM2018"
+        },
+        {
+          "step": 2,
+          "kind": "command-failed",
+          "detail": "hatchmark build → source \"orders\" has no column \"amout\""
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 628,
+      "costUsd": null,
+      "wallSeconds": 30,
+      "checkRuns": 2,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/build"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 1,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2168,
+      "costUsd": null,
+      "wallSeconds": 32,
+      "checkRuns": 3,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "check-errors",
+          "detail": "HM2018"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 3387,
+      "costUsd": null,
+      "wallSeconds": 105,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 42
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2487,
+      "costUsd": null,
+      "wallSeconds": 155,
+      "checkRuns": 3,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs agent-setup"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs line"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs sources"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs dashboards#period"
+        },
+        {
+          "step": 9,
+          "kind": "lookup",
+          "detail": "docs render"
+        },
+        {
+          "step": 10,
+          "kind": "check-errors",
+          "detail": "HM3001"
+        },
+        {
+          "step": 14,
+          "kind": "lookup",
+          "detail": "explain --dashboard weekly_revenue --block weekly_revenue --json"
+        },
+        {
+          "step": 15,
+          "kind": "lookup",
+          "detail": "docs render#the-browser"
+        }
+      ],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 58
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 6902,
+      "costUsd": null,
+      "wallSeconds": 123,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs agent-setup"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs line"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs dashboards#period"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs --search partial week --json"
+        },
+        {
+          "step": 9,
+          "kind": "lookup",
+          "detail": "explain --dashboard weekly_revenue --block 3"
+        },
+        {
+          "step": 9,
+          "kind": "command-failed",
+          "detail": "hatchmark explain --dashboard weekly_revenue --block 3 → unknown block \"3\" in dashboard \"weekly_revenue\""
+        },
+        {
+          "step": 12,
+          "kind": "command-failed",
+          "detail": "hatchmark render weekly_revenue --block 3 --json → dashboard \"weekly_revenue\" has no block \"3\""
+        }
+      ],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 31
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2448,
+      "costUsd": null,
+      "wallSeconds": 40,
+      "checkRuns": 2,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1559,
+      "costUsd": null,
+      "wallSeconds": 61,
+      "checkRuns": 2,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs guides/define-metrics"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 9,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 12,
+          "kind": "check-errors",
+          "detail": "HM3001"
+        },
+        {
+          "step": 13,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2819,
+      "costUsd": null,
+      "wallSeconds": 43,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "explain --dashboard overview --block refund_rate"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1210,
+      "costUsd": null,
+      "wallSeconds": 20,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 799,
+      "costUsd": null,
+      "wallSeconds": 38,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2046,
+      "costUsd": null,
+      "wallSeconds": 35,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/bar-list"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1644,
+      "costUsd": null,
+      "wallSeconds": 23,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1394,
+      "costUsd": null,
+      "wallSeconds": 58,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 3116,
+      "costUsd": null,
+      "wallSeconds": 53,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "explain --dashboard overview --block top_countries"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1300,
+      "costUsd": null,
+      "wallSeconds": 24,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs guides/build-a-dashboard"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1138,
+      "costUsd": null,
+      "wallSeconds": 54,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/build"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1964,
+      "costUsd": null,
+      "wallSeconds": 42,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs --search filter --format human"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards#filters --format human"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards#select-filter --format human"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs guides/build-a-dashboard#5-let-readers-filter --format human"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1219,
+      "costUsd": null,
+      "wallSeconds": 22,
+      "checkRuns": 3,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 1,
+          "kind": "check-errors",
+          "detail": "HM2018"
+        },
+        {
+          "step": 2,
+          "kind": "command-failed",
+          "detail": "hatchmark build → source \"orders\" has no column \"amout\""
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 802,
+      "costUsd": null,
+      "wallSeconds": 40,
+      "checkRuns": 2,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/build"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/project"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 2,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1879,
+      "costUsd": null,
+      "wallSeconds": 29,
+      "checkRuns": 3,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "check-errors",
+          "detail": "HM2018"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs build"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2644,
+      "costUsd": null,
+      "wallSeconds": 81,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [],
+      "page": {
+        "page": "weekly-revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 51
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 3087,
+      "costUsd": null,
+      "wallSeconds": 140,
+      "checkRuns": 2,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs agent-setup"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs sources"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs metrics"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs dashboards"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs line"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs metrics"
+        },
+        {
+          "step": 8,
+          "kind": "lookup",
+          "detail": "docs dashboards"
+        },
+        {
+          "step": 11,
+          "kind": "lookup",
+          "detail": "docs metrics"
+        }
+      ],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 35
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2127,
+      "costUsd": null,
+      "wallSeconds": 25,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 4,
+          "kind": "command-failed",
+          "detail": "hatchmark data query select status, count(*) n, sum(case when refund_amount>0 then 1 else 0 end) r from orders group by 1 --json → query failed: Binder Error: …"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "setup",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 7362,
+      "costUsd": null,
+      "wallSeconds": 100,
+      "checkRuns": 2,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs agent-setup"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs line"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs dashboards#period"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs metrics#format"
+        },
+        {
+          "step": 33,
+          "kind": "question",
+          "detail": "Want this as a PDF report?"
+        }
+      ],
+      "page": {
+        "page": "weekly_revenue/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 17
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1370,
+      "costUsd": null,
+      "wallSeconds": 52,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs components/kpi"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 8,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 10,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "refund-kpi",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 3211,
+      "costUsd": null,
+      "wallSeconds": 45,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics --format human"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs components/kpi --format human"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1261,
+      "costUsd": null,
+      "wallSeconds": 21,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1365,
+      "costUsd": null,
+      "wallSeconds": 56,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/bar"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/telemetry"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 6,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "channel-bars",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1702,
+      "costUsd": null,
+      "wallSeconds": 34,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs components/bar --format human"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1868,
+      "costUsd": null,
+      "wallSeconds": 31,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs --search count_distinct"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1890,
+      "costUsd": null,
+      "wallSeconds": 73,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "country-table",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2574,
+      "costUsd": null,
+      "wallSeconds": 37,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs components/table"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1291,
+      "costUsd": null,
+      "wallSeconds": 26,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 986,
+      "costUsd": null,
+      "wallSeconds": 54,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/cli"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/build"
+        },
+        {
+          "step": 7,
+          "kind": "lookup",
+          "detail": "docs reference/render"
+        },
+        {
+          "step": 10,
+          "kind": "lookup",
+          "detail": "docs reference/render#the-browser"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "region-filter",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 2539,
+      "costUsd": null,
+      "wallSeconds": 46,
+      "checkRuns": 1,
+      "firstCheckClean": true,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-sonnet-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1661,
+      "costUsd": null,
+      "wallSeconds": 28,
+      "checkRuns": 3,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 1,
+          "kind": "command-failed",
+          "detail": "hatchmark build → unknown metric \"order\""
+        },
+        {
+          "step": 2,
+          "kind": "check-errors",
+          "detail": "HM2018"
+        },
+        {
+          "step": 3,
+          "kind": "command-failed",
+          "detail": "hatchmark build → source \"orders\" has no column \"amout\""
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "openai/gpt-6.2-sol",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 679,
+      "costUsd": null,
+      "wallSeconds": 39,
+      "checkRuns": 2,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 1,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 2,
+          "kind": "lookup",
+          "detail": "docs reference/build"
+        },
+        {
+          "step": 3,
+          "kind": "lookup",
+          "detail": "docs reference/sources"
+        },
+        {
+          "step": 4,
+          "kind": "lookup",
+          "detail": "docs reference/dashboards"
+        },
+        {
+          "step": 5,
+          "kind": "lookup",
+          "detail": "docs reference/metrics"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    },
+    {
+      "task": "fix-check",
+      "agent": "general-purpose coding agent",
+      "model": "anthropic/claude-opus-5-5",
+      "run": 3,
+      "passed": true,
+      "failures": [],
+      "contamination": [],
+      "outputTokens": 1707,
+      "costUsd": null,
+      "wallSeconds": 31,
+      "checkRuns": 3,
+      "firstCheckClean": false,
+      "lost": [
+        {
+          "step": 0,
+          "kind": "check-errors",
+          "detail": "HM2003, HM2010"
+        },
+        {
+          "step": 1,
+          "kind": "lookup",
+          "detail": "docs"
+        },
+        {
+          "step": 2,
+          "kind": "check-errors",
+          "detail": "HM2018"
+        }
+      ],
+      "page": {
+        "page": "overview/index.html",
+        "passed": true,
+        "failures": [],
+        "mobileOverflow": false
+      },
+      "replyWaitSeconds": 0
+    }
+  ]
+}

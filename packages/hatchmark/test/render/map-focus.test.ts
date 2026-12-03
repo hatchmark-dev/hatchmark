@@ -1,8 +1,8 @@
+import type { MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { usedGeographies } from "../../src/geo/index.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 
 const variant = (name: string) => {
   const found = GALLERY.find((v) => v.variant === name);

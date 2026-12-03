@@ -1,6 +1,6 @@
 import path from "node:path";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
 import { resolvePageState } from "../../src/compiler/page-state.js";
 import { combinedState, customRangeDashboard } from "../../src/compiler/period-data.js";
 import type { SegmentState } from "../../src/compiler/segment-build.js";

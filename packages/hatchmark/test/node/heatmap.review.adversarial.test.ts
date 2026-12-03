@@ -1,9 +1,9 @@
+import { classOf } from "@hatchmark/render/compiler/map-scale.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { crossfilterColumns } from "../../src/compiler/crossfilter.js";
 import { heatmapScale } from "../../src/compiler/heatmap.js";
 import type { HeatmapData } from "../../src/compiler/index.js";
-import { classOf } from "../../src/compiler/map-scale.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";
 

@@ -1,7 +1,7 @@
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, TableData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DashboardData, TableData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { parseDaysKey } from "../../src/compiler/periods.js";

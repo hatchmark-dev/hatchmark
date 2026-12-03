@@ -1,7 +1,7 @@
+import { INSETS, insetOf, withoutInsets } from "@hatchmark/render/geo/insets.js";
+import type { Geography } from "@hatchmark/render/geo/types.js";
 import { describe, expect, it } from "vitest";
 import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
-import { INSETS, insetOf, withoutInsets } from "../../src/geo/insets.js";
-import type { Geography } from "../../src/geo/types.js";
 
 const geographies = Object.values(GEOGRAPHY_DATA) as Geography[];
 

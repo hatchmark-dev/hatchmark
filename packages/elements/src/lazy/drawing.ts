@@ -1,4 +1,4 @@
-import type { BlockPayload } from "../../../hatchmark/src/render/payload.js";
+import type { BlockPayload } from "../../../render/src/payload.js";
 import { loadCohort } from "./cohort.js";
 import { loadHeatmap } from "./heatmap.js";
 import { loadMap } from "./map.js";

@@ -1,14 +1,14 @@
-import { editDistance } from "../diagnostics/suggest.js";
-import { ADMIN1, type Admin1GeoId } from "./aliases-admin1.js";
 import {
   countyShortName,
   US_AMBIGUOUS,
   US_NOT_DRAWN,
   US_RETIRED_COUNTIES,
   US_STATE_ENTRIES,
-} from "./aliases-us.js";
+} from "@hatchmark/render/geo/aliases-us.js";
+import type { GeoRegion } from "@hatchmark/render/geo/types.js";
+import { editDistance } from "../diagnostics/suggest.js";
+import { ADMIN1, type Admin1GeoId } from "./aliases-admin1.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "./aliases-world.js";
-import { US_COUNTIES } from "./us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "./world-codes.js";
 
 export type GeoId = "us-states" | "us-counties" | "world-countries" | Admin1GeoId;
@@ -252,12 +252,22 @@ const SAINT: readonly (readonly [RegExp, string])[] = [
   [/\bSte\. /g, "Sainte "],
 ];
 
+let countyRegions: (() => readonly Pick<GeoRegion, "id" | "name">[]) | undefined;
+
+/**
+ * Sets where us-counties matching reads county names, replacing any earlier registration and the
+ * alias table and SQL map built from it. County matching throws until a host has called this.
+ */
+export function useCountyRegions(regions: () => readonly Pick<GeoRegion, "id" | "name">[]): void {
+  countyRegions = regions;
+  tables.delete("us-counties");
+  sqlCache.delete("us-counties");
+}
+
 function usCountyTable(): AliasTable {
+  if (countyRegions === undefined) throw new Error("no county names: call useCountyRegions first");
   const states = new Map(US_STATE_ENTRIES.map((s) => [s.usps, s.name]));
-  const counties = [
-    ...US_COUNTIES.regions,
-    ...US_RETIRED_COUNTIES.map((c) => ({ id: c.fips, ...c })),
-  ];
+  const counties = [...countyRegions(), ...US_RETIRED_COUNTIES.map((c) => ({ id: c.fips, ...c }))];
   const sources = counties.map(({ id: fips, name: label }): Source => {
     const full = label.slice(0, -4);
     const usps = label.slice(-2);

@@ -1,5 +1,5 @@
+import { timeOf } from "@hatchmark/render/partial.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { timeOf } from "../../src/render/partial.js";
 
 const saved = process.env.TZ;
 afterEach(() => {

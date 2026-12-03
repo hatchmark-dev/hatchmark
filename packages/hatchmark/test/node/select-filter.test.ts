@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { SELECT_SEARCH_FROM, selectControl } from "@hatchmark/render/select.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SegmentData, stateKey } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { SELECT_SEARCH_FROM, selectControl } from "../../src/render/select.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 
@@ -167,6 +167,24 @@ describe("selectControl", () => {
     const listed = selectControl(filter, { ...choices(3), listed: true });
     expect(listed).not.toContain("data-hm-all");
     expect(listed.match(/role="radio"/g)).toHaveLength(3);
+  });
+
+  it("draws six short listed choices as buttons and keeps a list past a 390 px line or seven choices", () => {
+    const listed = (keys: string[]) => ({
+      id: "club",
+      multiple: false,
+      listed: true as const,
+      options: keys.map((key) => ({ key, value: key })),
+    });
+    const clubs = ["EU", "Euro area", "Schengen", "EEA", "EFTA", "NATO"];
+    const club = { ...filter, id: "club", label: "Club", selected: ["EU"] };
+    expect(selectControl(club, listed(clubs)).match(/role="radio"/g)).toHaveLength(6);
+    expect(selectControl(club, listed([...clubs, "Council of Europe"]))).toContain(
+      'aria-haspopup="listbox"',
+    );
+    expect(selectControl(club, listed([...clubs, "OSCE", "G7"]))).toContain(
+      'aria-haspopup="listbox"',
+    );
   });
 
   it("keeps a list for choices too wide for a phone line, without All when listed", () => {

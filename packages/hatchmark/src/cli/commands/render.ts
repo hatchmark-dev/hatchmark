@@ -1,17 +1,23 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { formatThrough } from "@hatchmark/render/format.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
+import { LAYOUTS } from "@hatchmark/render/spec/layout.js";
+import { esc } from "@hatchmark/render/svg.js";
 import type { Page as Tab } from "playwright-core";
 import { projectColumns } from "../../compiler/index.js";
 import { parseDaysKey } from "../../compiler/periods.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { usedGeographies } from "../../geo/index.js";
 import { createDatabaseStore, nodeProjectHost } from "../../node/index.js";
-import { formatThrough } from "../../render/format.js";
-import { renderDashboardPage } from "../../render/index.js";
-import { esc } from "../../render/svg.js";
-import { type GeographyId, loadProject, parseDiagnostics } from "../../spec/index.js";
-import { LAYOUTS } from "../../spec/layout.js";
+import {
+  type GeographyId,
+  loadProject,
+  pageHref,
+  pageRoot,
+  parseDiagnostics,
+} from "../../spec/index.js";
 import { installHeadlessShell, type LaunchedBrowser, launchBrowser } from "../browser.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
@@ -361,7 +367,7 @@ export async function render(
   files.set(
     `${name}/index.html`,
     renderDashboardPage(page.data, {
-      assets: assets.assetsFrom("../"),
+      assets: assets.assetsFrom(pageRoot(name)),
       ...look,
       sources: sourceNames(config),
       geographies: usedGeographies(page.data.blocks),
@@ -371,7 +377,7 @@ export async function render(
   );
 
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-render-"));
-  const url = `${ORIGIN}/${encodeURIComponent(name)}/?${new URLSearchParams([["theme", pdf ? "light" : theme], ...filters])}`;
+  const url = `${ORIGIN}/${pageHref(name)}?${new URLSearchParams([["theme", pdf ? "light" : theme], ...filters])}`;
   const printing = project.dashboards.get(name)?.report?.pdf;
   const paper = (flags.paper ?? printing?.paper ?? "letter") as Paper;
   const landscape = flags.landscape === true || printing?.landscape === true;

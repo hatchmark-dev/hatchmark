@@ -1,15 +1,8 @@
+import { FAVICON_FILES, type FaviconFile } from "@hatchmark/render/spec-types.js";
 import { SaxesParser } from "saxes";
 import { svgProblem } from "./svg.js";
 
-/** The icon files a project gives its pages by placing them next to hatchmark.yaml. */
-export const FAVICON_FILES = [
-  "favicon.ico",
-  "favicon.png",
-  "favicon.svg",
-  "apple-touch-icon.png",
-] as const;
-
-export type FaviconFile = (typeof FAVICON_FILES)[number];
+export { FAVICON_FILES, type FaviconFile };
 
 /** Largest icon file accepted. */
 export const FAVICON_LIMIT = 256 * 1024;

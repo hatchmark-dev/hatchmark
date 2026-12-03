@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page, webkit } from "playwright";
 import { expect, it } from "vitest";
 import { dashboard } from "../../gallery/fixtures.js";
 import { printGeometry } from "../../src/cli/commands/render.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
 
 const CJK = "東京大阪京都横浜名古屋ソウル台北上海北京香港シンガポール";
 const word = "W".repeat(96);

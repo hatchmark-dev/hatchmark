@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type BlockData,
@@ -9,7 +10,6 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -285,7 +285,9 @@ describe("select filter states", () => {
     const data = states("m");
     expect(data.selects?.[0]?.options).toEqual(STATE_OPTIONS.map((key) => ({ key, value: key })));
     const page = pages.get("m") ?? "";
-    expect(page).toContain("data-hm-select-value>California</span>");
+    expect(page).toMatch(
+      /aria-checked="true" tabindex="0" data-hm-option="California">California</,
+    );
     const spellings: Record<string, string[]> = {
       California: ["CA", "California", "ca"],
       Texas: ["TX", "Texas"],

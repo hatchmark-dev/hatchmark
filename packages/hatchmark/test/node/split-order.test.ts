@@ -1,5 +1,7 @@
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { ChartRuntimeData } from "@hatchmark/render/describe.js";
+import { tooltipOf } from "@hatchmark/render/draw.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { runDashboard } from "../../src/compiler/index.js";
 import {
@@ -7,8 +9,6 @@ import {
   createDuckDbExecutor,
   nodeProjectHost,
 } from "../../src/node/index.js";
-import type { ChartRuntimeData } from "../../src/render/describe.js";
-import { tooltipOf } from "../../src/render/draw.js";
 import { loadProject } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 import { copyProject, EXAMPLE } from "./fixture.js";

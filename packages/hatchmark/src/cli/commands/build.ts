@@ -10,10 +10,26 @@ import {
   rename,
   rm,
   rmdir,
+  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { dataThrough } from "@hatchmark/render/format.js";
 import {
+  dashboardCards,
+  FONT_FILES,
+  type GridItem,
+  type PageAssets,
+  pageLinks,
+  renderDashboardPage,
+  renderRootPage,
+  scriptJson,
+  type Theme,
+  themeFor,
+} from "@hatchmark/render/index.js";
+import { zoomable } from "@hatchmark/render/zoom.js";
+import {
+  blockReach,
   type CombineData,
   type DashboardData,
   type DashboardExecutor,
@@ -31,6 +47,7 @@ import {
   runPeriodDataMany,
   runSegmentData,
   type SegmentData,
+  splitPage,
   stateBindings,
   stateKey,
   symbolSizeDiagnostics,
@@ -45,19 +62,8 @@ import {
   createDuckDbExecutor,
   type DatabaseStore,
   nodeProjectHost,
+  stateDir,
 } from "../../node/index.js";
-import {
-  dashboardCards,
-  FONT_FILES,
-  type GridItem,
-  type PageAssets,
-  pageLinks,
-  renderDashboardPage,
-  renderRootPage,
-  type Theme,
-  themeFor,
-} from "../../render/index.js";
-import { zoomable } from "../../render/zoom.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
   checkReferences,
@@ -65,9 +71,11 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  metricDeps,
   type NavGroup,
   type Project,
   type ProjectConfig,
+  pageRoot,
   parseDiagnostics,
   projectNav,
 } from "../../spec/index.js";
@@ -105,12 +113,15 @@ const ASSET_DIR = "_hatchmark";
 const ELEMENTS = "hatchmark-elements.js";
 const MANIFEST = `${ASSET_DIR}/manifest.json`;
 const STATUS = `${ASSET_DIR}/status.json`;
+const BLOCKS_DIR = "_blocks";
+const SPLIT_MANIFEST = "split.json";
 
 export interface BuildDeps {
   createExecutor(options: {
     root: string;
     config: ProjectConfig;
     databases?: DatabaseStore;
+    state?: string;
   }): Promise<DashboardExecutor & { close(): Promise<void> }>;
   runDashboard: typeof runDashboard;
 }
@@ -121,6 +132,25 @@ export interface Page {
   data: DashboardData;
   periods?: PeriodData;
   segments?: SegmentData;
+}
+
+/**
+ * split.json in the engine's state directory after a build with --split, outside the output
+ * directory so publishing the site never serves it: every page's block files, in page order.
+ */
+export interface SplitManifest {
+  format_version: "1";
+  pages: {
+    page: string;
+    file: string;
+    /**
+     * Each block's file, then its pick files: a pick file holds the block's data while a category
+     * of another block's column is picked. metrics: every metric whose numbers the file holds.
+     */
+    parts: { block: string; pick?: string; file: string; metrics: string[] }[];
+  }[];
+  /** Every metric of the project with the metrics it is built from (ratio operands, formula references, a per_entity metric's metric). */
+  metrics: { name: string; uses: string[] }[];
 }
 
 function hashedName(file: string, content: Uint8Array): string {
@@ -250,7 +280,7 @@ function isOwnPath(file: string): boolean {
 
 export async function build(
   ctx: CommandContext,
-  flags: { out?: string; cache?: boolean; freshness?: boolean },
+  flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
   deps: BuildDeps = defaultDeps,
 ): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env });
@@ -321,28 +351,81 @@ export async function build(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
   );
   const nav = siteNav(project);
-  for (const { data, periods, segments } of pages) {
-    const html = renderDashboardPage(data, {
-      assets: assetsFrom("../"),
+  const manifest: SplitManifest = {
+    format_version: "1",
+    pages: [],
+    metrics: [...project.metrics]
+      .flatMap(([name, file]) =>
+        file.spec ? [{ name, uses: [...new Set(metricDeps(file.spec))].sort() }] : [],
+      )
+      .sort((a, b) => (a.name < b.name ? -1 : 1)),
+  };
+  for (const page of pages) {
+    const { data } = page;
+    const split = flags.split ? splitPage(page, blockReach(project, data.name)) : undefined;
+    const shown = split?.shell.page ?? page;
+    const { periods, segments } = shown;
+    const pageAssets = assetsFrom(pageRoot(data.name));
+    const geographies = usedGeographies(data.blocks);
+    const rendered = renderDashboardPage(shown.data, {
+      assets: pageAssets,
       ...look,
       ...(links ? { pages: links } : {}),
       ...(pages.length > 1 ? { nav: { groups: nav.groups, current: data.name } } : {}),
       sources,
-      ...(flags.freshness ? { status: `../${STATUS}` } : {}),
-      geographies: usedGeographies(data.blocks),
+      ...(flags.freshness ? { status: `${pageRoot(data.name)}${STATUS}` } : {}),
+      geographies,
+      ...(split ? { whole: page } : {}),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
     });
+    let html = rendered;
+    if (split !== undefined) {
+      const parts = split.parts.map(({ block, pick, metrics, page: part }) => {
+        const name = `${BLOCKS_DIR}/${pick === undefined ? block : `${block}@${pick}`}.json`;
+        files.set(`${data.name}/${name}`, JSON.stringify(part));
+        return { block, ...(pick === undefined ? {} : { pick }), name, metrics };
+      });
+      manifest.pages.push({
+        page: data.name,
+        file: `${data.name}/index.html`,
+        parts: parts.map(({ name, ...part }) => ({ ...part, file: `${data.name}/${name}` })),
+      });
+      const own = {
+        data: split.shell.page.data,
+        order: split.shell.order,
+        parts: parts.map(({ block, pick, name }) => ({
+          block,
+          ...(pick ? { pick } : {}),
+          href: name,
+        })),
+        engine: pageAssets.periods,
+        palette: look.theme.palette,
+        geo: (Object.keys(geographies) as GeographyId[]).flatMap(
+          (id) => pageAssets.geo?.[id] ?? [],
+        ),
+      };
+      html = rendered.replace(
+        "</body>",
+        () => `<script type="application/json" data-hm-split>${scriptJson(own)}</script></body>`,
+      );
+    }
     files.set(`${data.name}/index.html`, html);
     const heavy = pageWeight(project, data.name, html, periods, segments);
     if (heavy) diagnostics.push(heavy);
   }
   if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
-  if (flags.freshness) for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
+  if (flags.freshness && !flags.split)
+    for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
 
   const generation = flags.freshness ? stampGeneration(files) : undefined;
   const refused = await writeOutput(ctx.root, outDir, files);
   if (refused !== undefined) return refused;
+  if (flags.split) {
+    const state = stateDir(ctx.root, ctx.io.env);
+    await mkdir(state, { recursive: true });
+    await writeFile(path.join(state, SPLIT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  }
 
   const report = createReport(diagnostics);
   const maps = pages.flatMap(({ data: p }) => matchReports(p));
@@ -351,6 +434,7 @@ export async function build(
   const written = pages.map(({ data: p }) => ({
     dashboard: p.name,
     path: `${outLabel}/${p.name}/index.html`,
+    data_through: dataThrough(p).day,
     blocks: blockDigests(p, look.theme),
   }));
   const json = {
@@ -490,12 +574,12 @@ export async function writeOutput(
   try {
     for (const [file, content] of ordered) {
       const target = path.join(outDir, ...file.split("/"));
-      await mkdir(path.dirname(target), { recursive: true });
       const unsafe = await unsafeTarget(outDir, file);
       if (unsafe !== undefined) {
         await discard();
         return refuse(unsafe);
       }
+      await mkdir(path.dirname(target), { recursive: true });
       const fresh = await openFresh(target);
       if (fresh === undefined) {
         await discard();
@@ -998,12 +1082,19 @@ export async function runAll(
     ? await createCachedExecutor({
         root,
         config,
-        createInner: (at) => deps.createExecutor({ root: at, config, databases }),
+        createInner: (at, _, state) => deps.createExecutor({ root: at, config, databases, state }),
         sweep: only === undefined,
         databases,
       })
     : undefined;
-  const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
+  const executor =
+    cached ??
+    (await deps.createExecutor({
+      root,
+      config,
+      databases,
+      ...(databases.state === undefined ? {} : { state: databases.state }),
+    }));
   const crossed: Project = { ...project, crossfilter: true };
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {

@@ -1,8 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { COUNTY_GROWTH } from "../../gallery/county-growth.js";
-import { GALLERY } from "../../gallery/variants.js";
-import { textComparer } from "../../src/compiler/assemble.js";
-import type { ScatterData } from "../../src/compiler/dashboard-data.js";
+import type { ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   cardWidth,
   cssPaint,
@@ -11,8 +7,12 @@ import {
   type RenderContext,
   renderChartSvg,
   renderDashboardPage,
-} from "../../src/render/index.js";
-import { CANVAS_FROM, renderScatter } from "../../src/render/scatter.js";
+} from "@hatchmark/render/index.js";
+import { CANVAS_FROM, renderScatter } from "@hatchmark/render/scatter.js";
+import { describe, expect, it } from "vitest";
+import { COUNTY_GROWTH } from "../../gallery/county-growth.js";
+import { GALLERY } from "../../gallery/variants.js";
+import { textComparer } from "../../src/compiler/assemble.js";
 import { densityOracle, densityPages, countyVariant as variant } from "./scatter-density-oracle.js";
 
 const FULL = process.env.HM_SWEEP === "full";

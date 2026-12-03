@@ -358,11 +358,12 @@ From the repository root, with the CLI installed outside the checkout so the age
 source:
 
 ```sh
-pnpm install --frozen-lockfile && pnpm --filter hatchmark build
+pnpm install --frozen-lockfile && pnpm --filter "hatchmark..." build
 HM=/tmp/hatchmark-agent-bench
 mkdir -p "$HM/cli"
+(cd packages/render && pnpm pack --pack-destination "$HM")
 (cd packages/hatchmark && pnpm pack --pack-destination "$HM")
-(cd "$HM/cli" && npm init -y >/dev/null && npm install "$HM"/hatchmark-*.tgz)
+(cd "$HM/cli" && npm init -y >/dev/null && npm install "$HM"/hatchmark-render-*.tgz "$HM"/hatchmark-0*.tgz)
 CLI="$HM/cli/node_modules/hatchmark/dist/cli/bin.js"
 MODEL="claude-sonnet-5-5"
 node bench/src/agent-cli.ts prepare refund-kpi "$HM/runs/refund-kpi-1" --cli "$CLI"   # prints the prompt
@@ -381,5 +382,42 @@ Code's transcript gives its own duration, and `--wall-seconds` overrides it with
 time. Without a transcript, `grade` still reads the wrapper's log. A results file holds one CLI version and one row
 count; `report` prints a table per agent and model, the most common places agents got lost, and the
 docs they looked up most.
+
+### Without Hatchmark
+
+`--arm plain` runs the same tasks with no Hatchmark: `prepare` writes `orders.csv` for `setup`, and for
+the other tasks a plain project with the same overview (`build.mjs`, a Node script that writes
+`dist/index.html` with Chart.js; the `fix-check` copy has a wrong data path, a misspelt column and a
+misspelt metric). Its prompt tells the agent to use any tools and libraries except Hatchmark, and a
+step that names Hatchmark marks the run contaminated. Both arms' prompts tell the agent not to open
+apps or windows. Plain projects are defined in [`src/agent/plain.ts`](src/agent/plain.ts).
+
+`grade` grades the page in both arms with [`src/agent/page.ts`](src/agent/page.ts): it builds the
+project, opens the page in headless Chromium and checks what the page shows against the CSV, at the
+precision it is shown (`$982K` matches anything that rounds to it), over the last 12 calendar months
+of the data or the whole dataset. Each value is read next to its own label, date or column header. A
+chart's data is read from the visible datasets of a Chart.js chart, from ECharts or Plotly charts
+rendered as SVG, from the chart's accessible data table, or from SVG marks whose tooltips give the
+label and value. Other canvas charts, including ECharts' canvas renderer, can't be read, so such a
+page passes only with a visible table of the values. A table's values count only under a header that
+names the measure. Weeks may
+start on Monday or Sunday. A page error fails, and so does a chart task whose chart draws nothing.
+Per task:
+
+| Task            | The page must show                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup`         | a drawn chart, and a chart or table of 8 or more consecutive weeks in date order, up to one of the latest two, each with its week's paid revenue                    |
+| `refund-kpi`    | the first percent after the label that mentions refunds equal to refunded orders / all orders                                                                       |
+| `channel-bars`  | a bar chart whose bars are every channel, largest first, each bar showing its own channel's paid revenue                                                            |
+| `country-table` | a table whose 10 country rows are the top 10 by paid revenue, with revenue, paid orders and paying customers each under its own header                              |
+| `region-filter` | visible controls, found by their accessible names, that switch one visible revenue figure to `EMEA`'s paid revenue, then another region's, and back for all regions |
+| `fix-check`     | after `npm run build` succeeds, a drawn chart and the figures labelled revenue and orders showing paid revenue and paid orders                                      |
+
+In both arms a run passes only when its page passes. The run record keeps the page result under
+`page`, with whether the page overflows at 390 px, and writes
+screenshots at 1440 and 390 px to `<dir>.page/`. `--reply-wait-seconds` records how long a `setup`
+run waited for the scripted reply, so wall time can be shown with and without it. The comparison for
+0.1.0, with every screenshot and the blind pairwise judgments, is in
+[`results/compare-0.1.0/`](results/compare-0.1.0/).
 
 The results published for each release are in [`results/`](results/).

@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, expect, it, vi } from "vitest";
 import {
   combinedState,
@@ -7,7 +8,6 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 

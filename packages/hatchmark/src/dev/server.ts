@@ -1,8 +1,26 @@
+import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  cssPaint,
+  DEFAULT_THEME,
+  type GridItem,
+  gridItems,
+  type PageAssets,
+  type PageLink,
+  pageHead,
+  pageLinks,
+  pageLinksScript,
+  pageSections,
+  renderDashboardPage,
+  renderRootPage,
+  scriptJson,
+} from "@hatchmark/render/index.js";
+import { NAV_LAYOUTS } from "@hatchmark/render/spec/layout.js";
+import { esc } from "@hatchmark/render/svg.js";
 import type { Plugin, ViteDevServer } from "vite";
 import {
   type BuildDeps,
@@ -35,24 +53,9 @@ import {
   projectPath,
 } from "../node/index.js";
 import {
-  cssPaint,
-  DEFAULT_THEME,
-  type GridItem,
-  gridItems,
-  type PageAssets,
-  type PageLink,
-  pageHead,
-  pageLinks,
-  pageLinksScript,
-  pageSections,
-  renderDashboardPage,
-  renderRootPage,
-  scriptJson,
-} from "../render/index.js";
-import { esc } from "../render/svg.js";
-import {
   CONFIG_FILE,
   checkReferences,
+  DASHBOARD_PATH_PATTERN,
   type GeographyId,
   isFileSource,
   loadProject,
@@ -60,11 +63,12 @@ import {
   normalizePath,
   type Project,
   type ProjectConfig,
+  pageHref,
+  pageRoot,
   parseDiagnostics,
   REPORTS_DIR,
   UNREAD_CONFIG_FILES,
 } from "../spec/index.js";
-import { NAV_LAYOUTS } from "../spec/layout.js";
 import { overlayHtml } from "./overlay.js";
 
 const ASSET_TYPES: Record<string, string> = {
@@ -252,8 +256,12 @@ export async function startDevServer(
   let vite: ViteDevServer | undefined;
   let booted = false;
   let watcherReady: Promise<void> | undefined;
+  const instance = randomUUID();
+  let events = 0;
+  const version = () => `${instance}:${events}`;
 
   const send = (message: DevEvent) => {
+    events++;
     options.onEvent?.(message);
     vite?.ws.send({ type: "custom", event: message.event, data: message.data });
   };
@@ -273,7 +281,7 @@ export async function startDevServer(
   const render = ({ data, periods, segments }: Page): Rendered => {
     const geographies = usedGeographies(data.blocks);
     const html = renderDashboardPage(data, {
-      assets: pageAssets("../"),
+      assets: pageAssets(pageRoot(data.name)),
       ...(project ? pageLook(project) : {}),
       ...(links ? { pages: links } : {}),
       sources: config ? sourceNames(config) : [],
@@ -353,7 +361,12 @@ export async function startDevServer(
       if (configChanged || dataChanged.size > 0 || executor === undefined || pushes) {
         await executor?.close();
         executor = undefined;
-        executor = await deps.createExecutor({ root, config: spec, databases });
+        executor = await deps.createExecutor({
+          root,
+          config: spec,
+          databases,
+          state: databases.state,
+        });
       }
       const nextIcons = faviconAssets(next);
       const iconsChanged =
@@ -562,7 +575,7 @@ export async function startDevServer(
 
   const page = (name: string | undefined, removed = false): string => {
     const gone = name === undefined ? undefined : removedFiles.get(name);
-    const state = `<script type="application/json" id="hm-dev">${scriptJson({ dashboard: name ?? INDEX })}</script>`;
+    const state = `<script type="application/json" id="hm-dev">${scriptJson({ dashboard: name ?? INDEX, version: version() })}</script>`;
     const client = `${state}<script type="module" src="/@vite/client"></script><script type="module" src="/@id/${CLIENT_ID}"></script>`;
     let html: string;
     const rendered = name === undefined ? undefined : pages.get(name);
@@ -575,7 +588,7 @@ export async function startDevServer(
       html = renderRootPage(config.name, nav.first);
     } else {
       html = statePage(
-        name === undefined ? pageAssets("") : pageAssets("../"),
+        pageAssets(name === undefined ? "" : pageRoot(name)),
         removed ? `${gone?.report ? "Report" : "Dashboard"} removed` : "Waiting for a good build",
         removed
           ? `${gone?.file ?? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml`} does not exist. This page reloads when it comes back.`
@@ -596,6 +609,9 @@ export async function startDevServer(
       watcherReady = waitForWatcher(server.watcher, WATCH_READY_MS);
       watcherReady.catch(() => undefined);
       server.watcher.on("all", (_event, file) => onFile(path.resolve(file)));
+      server.ws.on("hatchmark:ready", (data: { version?: string }, client) => {
+        client.send(data.version === version() ? "hatchmark:live" : "hatchmark:reload", {});
+      });
       server.middlewares.use((req, res, next) => {
         const handle = async () => {
           const url = new URL(req.url ?? "/", "http://localhost");
@@ -627,13 +643,17 @@ export async function startDevServer(
           if (pathname === "/" || pathname === "/index.html") {
             return html(page(undefined));
           }
-          const match = /^\/([^/]+)(\/(?:index\.html)?)?$/.exec(pathname);
+          const match = /^\/([^/]+(?:\/[^/]+)*?)(\/(?:index\.html)?)?$/.exec(pathname);
           const name = match?.[1];
           if (name !== undefined && (pages.has(name) || project?.dashboards.has(name))) {
-            if (match?.[2] === undefined) return redirect(`/${encodeURIComponent(name)}/`);
+            if (match?.[2] === undefined) return redirect(`/${pageHref(name)}${url.search}`);
             return html(page(name));
           }
-          if (name !== undefined && match?.[2] !== undefined && /^[\w.-]+$/.test(name)) {
+          if (
+            name !== undefined &&
+            match?.[2] !== undefined &&
+            (/^[\w.-]+$/.test(name) || DASHBOARD_PATH_PATTERN.test(name))
+          ) {
             res.writeHead(404, {
               "content-type": "text/html; charset=utf-8",
               "cache-control": "no-store",
@@ -683,7 +703,7 @@ export async function startDevServer(
   const urls = [...(vite.resolvedUrls?.local ?? []), ...(vite.resolvedUrls?.network ?? [])];
   const base = urls[0] ?? `http://localhost:${options.port ?? 5173}/`;
   const only = pages.size === 1 ? [...pages.keys()][0] : undefined;
-  const url = only === undefined ? base : new URL(`${encodeURIComponent(only)}/`, base).href;
+  const url = only === undefined ? base : new URL(pageHref(only), base).href;
   if (options.open) vite.openBrowser();
   const server = vite;
   return {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cellUnscaled, decimalNumber, numberUnscaled } from "../../src/compiler/decimal.js";
+import {
+  cellUnscaled,
+  decimalNumber,
+  floatSum,
+  numberUnscaled,
+} from "../../src/compiler/decimal.js";
 import { keyedResult } from "../../src/compiler/period-data.js";
 import type { PlannedQuery } from "../../src/compiler/plan.js";
 
@@ -43,7 +48,7 @@ describe("numberUnscaled", () => {
 });
 
 describe("keyedResult", () => {
-  it("does not mark a re-added sum as an exact DECIMAL, since its number is rounded", () => {
+  it("marks a re-added sum as an exact DECIMAL with its unscaled text, since its number is rounded", () => {
     const query = {
       dimensions: [],
       groupingSets: [[]],
@@ -62,8 +67,19 @@ describe("keyedResult", () => {
       {},
     );
     expect(out.rows).toEqual([[9007199254740992]]);
-    expect(out.decimals).toBeUndefined();
-    expect(out.scaled).toBeUndefined();
+    expect(out.decimals).toEqual({ amount: 0 });
+    expect(out.scaled).toEqual({ amount: ["9007199254740993"] });
+  });
+});
+
+describe("floatSum", () => {
+  it("rounds the exact total once, whatever the order", () => {
+    expect(floatSum([10000000000000002, 1, -10000000000000002, 0])).toBe(1);
+    expect(floatSum([1, -10000000000000002, 10000000000000002])).toBe(1);
+    expect(floatSum(Array(92).fill(-0.07))).toBe(-6.44);
+    expect(floatSum([1e300, 1e-300, -1e300])).toBe(1e-300);
+    expect(floatSum([0.1, 0.2])).toBe(0.1 + 0.2);
+    expect(floatSum([])).toBe(0);
   });
 });
 

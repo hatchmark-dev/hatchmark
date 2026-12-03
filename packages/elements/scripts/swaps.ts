@@ -10,19 +10,19 @@ export type Swap = [RegExp, string, string];
 /** Palette, map, cohort and heatmap drawing, which a browser bundle loads on first use instead of carrying. */
 export const LAZY: Swap[] = [
   [/^\.\/drawing\.js$/, "/elements/src/geo.ts", path.join(LAZY_DIR, "drawing.ts")],
-  [/^\.\/themes\/palettes\.json$/, "/render/theme.ts", path.join(LAZY_DIR, "palettes.ts")],
-  [/^\.\/map\.js$/, "/render/page.ts", path.join(LAZY_DIR, "map.ts")],
-  [/^\.\/map\.js$/, "/render/cohort.ts", path.join(LAZY_DIR, "map.ts")],
-  [/^\.\/cohort\.js$/, "/render/page.ts", path.join(LAZY_DIR, "cohort.ts")],
-  [/^\.\/map\.js$/, "/render/heatmap.ts", path.join(LAZY_DIR, "map.ts")],
-  [/^\.\/heatmap\.js$/, "/render/page.ts", path.join(LAZY_DIR, "heatmap.ts")],
+  [/^\.\/themes\/palettes\.json$/, "/render/src/theme.ts", path.join(LAZY_DIR, "palettes.ts")],
+  [/^\.\/map\.js$/, "/render/src/page.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/map\.js$/, "/render/src/cohort.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/cohort\.js$/, "/render/src/page.ts", path.join(LAZY_DIR, "cohort.ts")],
+  [/^\.\/map\.js$/, "/render/src/heatmap.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/heatmap\.js$/, "/render/src/page.ts", path.join(LAZY_DIR, "heatmap.ts")],
   [
-    /^\.\.\/geo\/(focus|insets|us-tiles|world-parts)\.js$/,
-    "/render/page.ts",
+    /^\.\/geo\/(focus|insets|us-tiles|world-parts)\.js$/,
+    "/render/src/page.ts",
     path.join(LAZY_DIR, "map.ts"),
   ],
-  [/^\.\/map\.js$/, "/runtime/mount.ts", path.join(LAZY_DIR, "map.ts")],
-  [/^\.\/cohort\.js$/, "/runtime/mount.ts", path.join(LAZY_DIR, "grid.ts")],
+  [/^\.\/map\.js$/, "/render/src/interact/mount.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/cohort\.js$/, "/render/src/interact/mount.ts", path.join(LAZY_DIR, "grid.ts")],
 ];
 
 export function swapping(swaps: Swap[]): Plugin {

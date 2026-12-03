@@ -1,5 +1,5 @@
+import { formatTicks, formatValue, type NumberStyle } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
-import { formatTicks, formatValue, type NumberStyle } from "../../src/render/index.js";
 
 const FULL = process.env.HM_SWEEP === "full";
 const NBSP = "\u00a0";

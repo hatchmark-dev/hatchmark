@@ -1,15 +1,15 @@
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { formatSpan } from "@hatchmark/render/format.js";
+import { formatValue } from "@hatchmark/render/index.js";
+import { periodCaption } from "@hatchmark/render/period.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import type { PeriodData } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { formatSpan } from "../../src/render/format.js";
-import { formatValue } from "../../src/render/index.js";
-import { periodCaption } from "../../src/render/period.js";
 import { buildProject, EXAMPLE, loadAt, removeProjects, writeExample } from "../node/fixture.js";
 import { fromYaml } from "../yaml.js";
 

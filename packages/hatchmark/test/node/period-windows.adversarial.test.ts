@@ -1,8 +1,8 @@
 import path from "node:path";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
+import { periodCaption, periodText } from "@hatchmark/render/period.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { KpiData } from "../../src/compiler/index.js";
-import { renderDashboardPage } from "../../src/render/index.js";
-import { periodCaption, periodText } from "../../src/render/period.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

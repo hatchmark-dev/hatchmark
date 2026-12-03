@@ -2,16 +2,16 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { SALES } from "../../gallery/variants.js";
-import { nodeProjectHost, projectPath } from "../../src/node/index.js";
 import {
   colorValue,
   DEFAULT_THEME,
   renderDashboardPage,
   themeFor,
-} from "../../src/render/index.js";
-import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
+} from "@hatchmark/render/index.js";
+import palettes from "@hatchmark/render/themes/palettes.json" with { type: "json" };
+import { afterEach, describe, expect, it } from "vitest";
+import { SALES } from "../../gallery/variants.js";
+import { nodeProjectHost, projectPath } from "../../src/node/index.js";
 import {
   loadProject,
   normalizePath,

@@ -4,6 +4,17 @@ A dashboard is one page: a title, a period, filters and blocks in reading order.
 the page's name and URL: `dashboards/sales.yaml` builds `dist/sales/index.html`. For a walkthrough,
 see [Build a dashboard](../guides/build-a-dashboard.md). `hatchmark schema dashboard` prints the JSON Schema.
 
+## Folders
+
+Dashboards can sit in folders under `dashboards/`. The page's name is its path without `.yaml`:
+`dashboards/finance/close.yaml` is the page `finance/close` and builds
+`dist/finance/close/index.html`. Use that name wherever a page is named, such as `nav` in
+`hatchmark.yaml`, `hatchmark render finance/close` and `hatchmark query --dashboard finance/close`.
+Folder names follow the same rule as page names: lowercase letters, digits, `_` and `-`. Folders
+starting with `.` are skipped. Reports in folders under `reports/` work the same way, and a
+report can't share its path with a dashboard. `api/v1` and `embed/v1` can't hold pages, since
+`hatchmark serve` answers those URLs with its [API](api.md) and [embeds](embed.md).
+
 ```yaml
 title: Global sales
 description: Orders from every market, last 12 months against the 12 before.
@@ -87,7 +98,9 @@ Units are `day`, `week`, `month`, `quarter` and `year`.
 `previous_period` is the previous calendar unit for calendar ranges (October against September;
 to-date ranges compare the same elapsed span), and the same length just before for rolling ranges.
 `previous_year` is the same span a year earlier. `{ shift: { unit: week, by: -1 } }` moves the
-window by whole units.
+window by whole units. A `month` or `quarter` shift ends on the same calendar day, a month's last
+day on the target month's last day, whatever form the range takes. A first day on a month's end
+moves to the target month's last day too, so Feb 28 alone a month back is Jan 31 alone.
 
 ## Blocks
 
@@ -225,8 +238,8 @@ Keeps the rows whose `column` equals the chosen value, in every block whose sour
 | `multiple` | boolean                          | `false`                       | Let the reader pick any set of values. |
 | `default`  | value, or a list with `multiple` | the first option, else All    | The value the page shows first.        |
 
-- When the choices fit on one line of a phone screen, a single select is a row of buttons, one per
-  choice, and one click switches the page. The arrow keys move between the buttons, and screen
+- When up to seven choices fit on one line of a phone screen, a single select is a row of buttons,
+  one per choice, and one click switches the page. The arrow keys move between the buttons, and screen
   readers announce them as a group of radio buttons.
 - Otherwise it's a button that names the filter and what the page shows, "Region West" or "Region
   All", and opens a list. Lists of 9 values or more have a search field. The list works with the

@@ -166,6 +166,7 @@ See [components/](../components/) for each block type.
     {
       "dashboard": "sales",
       "path": "dist/sales/index.html",
+      "data_through": "2026-10-31",
       "blocks": [{ "id": "revenue", "type": "kpi", "digest": "76a8e355f22f951d" }]
     }
   ],
@@ -174,11 +175,12 @@ See [components/](../components/) for each block type.
 }
 ```
 
-`index` is the page at the site root, which opens the first page of the navigation. Each page
-lists its `blocks` in page order with a `digest` of the block's card as `hatchmark render --block`
-draws it in the page's default state: its markup laid out with its row, and the theme. The page
-title, filter labels and navigation don't enter it. Two builds draw a card the same when its
-digest matches; a KPI's digest also covers the strip it sits in, which is how the
+`index` is the page at the site root, which opens the first page of the navigation. Each page's
+`data_through` is the day (`YYYY-MM-DD`, in the project time zone) its data runs through, the day
+the page shows after "Data through". Each page lists its `blocks` in page order with a `digest` of
+the block's card as `hatchmark render --block` draws it in the page's default state: its markup
+laid out with its row, and the theme. The page title, filter labels and navigation don't enter it.
+Two builds draw a card the same when its digest matches; a KPI's digest also covers the strip it sits in, which is how the
 [GitHub Action](../guides/github-action.md) finds the charts a pull request changed. `cache` counts the queries reused from the build
 cache (`hits`), the ones that ran (`misses`) and the entries written; it is absent with
 `--no-cache`. On errors the result is the diagnostic report
@@ -189,6 +191,10 @@ described in [diagnostics.md](diagnostics.md) and nothing is written.
 Build keeps every query result, and the latest date of every time column it measured, in
 `.hatchmark/cache/` as Parquet files, so the next build runs only the queries whose inputs
 changed. `hatchmark init` adds `.hatchmark/` to `.gitignore`.
+
+When `HATCHMARK_STATE_DIR` is set, every command keeps what it would write under `.hatchmark/`
+there instead: the build cache, `tmp/`, database copies and `copy-key`. Set it to build a
+read-only checkout, such as in CI or a container; the project itself is then never written.
 
 - A result is reused only when everything that decides it is unchanged: the query (its metric,
   filters, grouping, window and the source's reader options in `hatchmark.yaml`), the as-of date,

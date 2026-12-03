@@ -2,19 +2,19 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type Browser, chromium } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SALES } from "../../gallery/fixtures.js";
-import { FISCAL_BARS, MONTH, QUARTER_BARS, revenueSwitch } from "../../gallery/grains.js";
-import { GALLERY } from "../../gallery/variants.js";
 import type {
   DashboardData,
   GrainSwitch,
   LineData,
   ScatterData,
-} from "../../src/compiler/dashboard-data.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
-import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
+import tokens from "@hatchmark/render/themes/west-coast.json" with { type: "json" };
+import { type Browser, chromium } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SALES } from "../../gallery/fixtures.js";
+import { FISCAL_BARS, MONTH, QUARTER_BARS, revenueSwitch } from "../../gallery/grains.js";
+import { GALLERY } from "../../gallery/variants.js";
 
 let browser: Browser;
 let dir: string;

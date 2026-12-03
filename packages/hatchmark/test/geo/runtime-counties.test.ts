@@ -1,20 +1,29 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { US_COUNTIES as STAND_IN } from "../../runtime/us-counties.js";
-import { US_COUNTIES } from "../../src/geo/us-counties.js";
+import { readFileSync } from "node:fs";
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
+import { afterAll, describe, expect, it } from "vitest";
+import { pageCountyRegions } from "../../runtime/us-counties.js";
 
 const scope = globalThis as { hatchmarkGeo?: Record<string, unknown> };
 
-afterEach(() => {
+afterAll(() => {
   delete scope.hatchmarkGeo;
 });
 
-describe("the period engine's us-counties stand-in", () => {
-  it("reads the regions of the boundaries the page loaded", () => {
-    scope.hatchmarkGeo = { "us-counties": US_COUNTIES };
-    expect(STAND_IN.regions).toBe(US_COUNTIES.regions);
+describe("the period engine's county names", () => {
+  it("fail loudly when the page loaded no county boundaries", () => {
+    expect(() => pageCountyRegions()).toThrow("the us-counties boundaries are not loaded");
   });
 
-  it("fails loudly when the page loaded no county boundaries", () => {
-    expect(() => STAND_IN.regions).toThrow("the us-counties boundaries are not loaded");
+  it("come from the boundaries the page loaded", () => {
+    scope.hatchmarkGeo = { "us-counties": US_COUNTIES };
+    expect(pageCountyRegions()).toBe(US_COUNTIES.regions);
+  });
+
+  it("are registered by the built period engine", () => {
+    const engine = readFileSync(
+      new URL("../../assets/runtime/hatchmark-periods.js", import.meta.url),
+      "utf8",
+    );
+    expect(engine).toContain("the us-counties boundaries are not loaded");
   });
 });

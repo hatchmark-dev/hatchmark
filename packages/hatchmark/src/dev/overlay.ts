@@ -1,6 +1,6 @@
+import { esc } from "@hatchmark/render/svg.js";
+import { DEFAULT_THEME, type Theme } from "@hatchmark/render/theme.js";
 import { type DiagnosticReport, renderHuman } from "../diagnostics/index.js";
-import { esc } from "../render/svg.js";
-import { DEFAULT_THEME, type Theme } from "../render/theme.js";
 
 const STYLES: Record<string, string> = {
   "1": "hm-dx-strong",

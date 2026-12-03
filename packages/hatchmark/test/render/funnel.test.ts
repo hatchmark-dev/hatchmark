@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import type { FunnelData } from "../../src/compiler/dashboard-data.js";
+import type { FunnelData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   funnelHeading,
   funnelNotes,
   funnelOverall,
   funnelWorstStep,
   renderFunnel,
-} from "../../src/render/funnel.js";
-import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
+} from "@hatchmark/render/funnel.js";
+import { cssPaint, DEFAULT_THEME, type RenderContext } from "@hatchmark/render/index.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 function variant(name: string): { block: FunnelData; ctx: RenderContext } {
   const found = GALLERY.find((v) => v.variant === name);

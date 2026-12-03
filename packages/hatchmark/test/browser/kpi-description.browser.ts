@@ -1,10 +1,10 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
 
 let browser: Browser;
 let dir: string;

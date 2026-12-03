@@ -74,6 +74,77 @@ async function tree(dir: string): Promise<Record<string, string>> {
 }
 
 describe("hatchmark build", () => {
+  it("reports the local day each page's data runs through, as the page header shows it", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: { ...structuredClone(SALES), name, asOfTime: "2026-10-30T02:00:00.000000Z" },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "2026-10-29",
+    );
+    const html = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+    expect(html).toContain("Data through Oct 29, 2026");
+  });
+
+  it("writes the data-through day with a four-digit year before year 1000", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: {
+            ...structuredClone(SALES),
+            name,
+            asOf: "0999-10-31",
+            asOfTime: "0999-10-29T18:54:00.000000Z",
+            timezone: "UTC",
+          },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "0999-10-29",
+    );
+  });
+
+  it("keeps a two-digit year when the data stops at a midnight", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: {
+            ...structuredClone(SALES),
+            name,
+            asOf: "0099-10-31",
+            asOfTime: "0099-10-30T00:00:00.000000Z",
+            timezone: "UTC",
+          },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "0099-10-29",
+    );
+  });
+
   it("writes one page per dashboard plus hashed assets, with relative URLs only", async () => {
     const root = await project();
     const result = await build(ctx(root), {}, deps);
@@ -82,7 +153,13 @@ describe("hatchmark build", () => {
       format_version: "1",
       ok: true,
       out_dir: "dist",
-      pages: [{ dashboard: "sales", path: "dist/sales/index.html" }],
+      pages: [
+        {
+          dashboard: "sales",
+          path: "dist/sales/index.html",
+          data_through: "2026-10-31",
+        },
+      ],
     });
     const files = Object.keys(await tree(path.join(root, "dist"))).sort();
     expect(files.filter((f) => !f.startsWith("_hatchmark"))).toEqual([
@@ -285,6 +362,63 @@ describe("hatchmark build", () => {
     );
     expect(marketing).toContain('<p class="hm-nav-group" id="hm-nav-g1">Other</p>');
     expect(marketing).toContain('<a class="hm-nav-project" href="../sales/">');
+  });
+
+  describe("folders", () => {
+    async function folders(): Promise<string> {
+      const root = await project();
+      const spec = await readFile(path.join(root, "dashboards/sales.yaml"), "utf8");
+      await mkdir(path.join(root, "dashboards/finance/emea"), { recursive: true });
+      await writeFile(path.join(root, "dashboards/finance/emea/close.yaml"), spec);
+      return root;
+    }
+
+    it("writes a page in a folder at its path, with every URL relative to it", async () => {
+      const root = await folders();
+      const result = await build(ctx(root), {}, deps);
+      expect(result.exitCode).toBe(0);
+      expect(result.json).toMatchObject({
+        pages: [
+          { dashboard: "finance/emea/close", path: "dist/finance/emea/close/index.html" },
+          { dashboard: "sales", path: "dist/sales/index.html" },
+        ],
+      });
+      const files = Object.keys(await tree(path.join(root, "dist")));
+      const html = await readFile(path.join(root, "dist/finance/emea/close/index.html"), "utf8");
+      const urls = [...html.matchAll(/(?:src|href)="([^"]+)"|url\("([^"]+)"\)/g)].map(
+        (m) => m[1] ?? m[2] ?? "",
+      );
+      const assets = urls.filter((url) => url.includes("_hatchmark/"));
+      expect(assets.length).toBeGreaterThan(6);
+      for (const url of assets) {
+        expect(url).toMatch(/^\.\.\/\.\.\/\.\.\/_hatchmark\//);
+        expect(files).toContain(url.slice(9));
+      }
+      expect(html).toMatch(/<a href="\.\.\/\.\.\/\.\.\/sales\/" title="[^"]+">/);
+      expect(html).toMatch(
+        /<a href="\.\.\/\.\.\/\.\.\/finance\/emea\/close\/" title="[^"]+" aria-current="page">/,
+      );
+      expect(html).toMatch(
+        /data-hm-pages data-hm-base="\.\.\/\.\.\/\.\.\/">\{"finance\/emea\/close":\[[^\]]*\],"sales":/,
+      );
+      const sales = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+      expect(sales).toMatch(/<a href="\.\.\/finance\/emea\/close\/" title="[^"]+">/);
+      const index = await readFile(path.join(root, "dist/index.html"), "utf8");
+      expect(index).toContain('<a href="./finance/emea/close/index.html">');
+    });
+
+    it("refuses to write a page through a symlinked folder, and creates nothing behind it", async () => {
+      const root = await folders();
+      expect((await build(ctx(root), {}, deps)).exitCode).toBe(0);
+      const other = await mkdtemp(path.join(tmpdir(), "hatchmark-other-"));
+      dirs.push(other);
+      await rm(path.join(root, "dist/finance"), { recursive: true });
+      await symlink(other, path.join(root, "dist/finance"));
+      const result = await build(ctx(root), {}, deps);
+      expect(result.exitCode).toBe(2);
+      expect(result.json).toMatchObject({ diagnostics: [{ code: "HM0004" }] });
+      expect(await readdir(other)).toEqual([]);
+    });
   });
 
   it("refuses to replace a directory it did not write, or the project itself", async () => {

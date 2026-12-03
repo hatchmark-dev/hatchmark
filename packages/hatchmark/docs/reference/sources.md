@@ -387,7 +387,7 @@ database that asks for none, such as a MySQL user created with an empty password
 
 Set it in the environment of the process that runs Hatchmark, on a machine that can reach the
 database. Hatchmark never writes it to disk: diagnostics, `--json` output and logs replace the connection string and every password in it (`password=`, `passwd=`,
-`pwd=` and URL passwords) with `***`. The local copy is keyed by an HMAC of the connection string, exactly as
+`pwd=`, `sslpassword=`, `oauth_client_secret=` and URL passwords) with `***`. The local copy is keyed by an HMAC of the connection string, exactly as
 written, and the source: the HMAC key is a random secret that Hatchmark creates once in
 `.hatchmark/copy-key`, readable only by its owner, so no hash of a password reaches disk. Two
 connection strings written differently never share a copy, even when they reach the same database.

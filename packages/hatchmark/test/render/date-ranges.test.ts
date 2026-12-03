@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
-import { chartRuntimeData } from "../../src/render/describe.js";
+import type { DashboardData, LineData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData } from "@hatchmark/render/describe.js";
 import {
   formatPreviousSpan,
   formatSpan,
   recordRanges,
   useRanges,
-} from "../../src/render/format.js";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
+} from "@hatchmark/render/format.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 const LOCALES = ["en-US", "en-GB", "de-DE", "fr-FR", "ja-JP", "ko-KR"] as const;
 type Locale = (typeof LOCALES)[number];

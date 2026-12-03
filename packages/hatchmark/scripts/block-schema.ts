@@ -90,7 +90,7 @@ function renameDefinitions(node: unknown): unknown {
 export function blockSchema(): Record<string, unknown> {
   const config = {
     ...DEFAULT_CONFIG,
-    path: fileURLToPath(new URL("../src/render/payload.ts", import.meta.url)),
+    path: fileURLToPath(new URL("../../render/src/payload.ts", import.meta.url)),
     tsconfig: fileURLToPath(new URL("../tsconfig.json", import.meta.url)),
     type: "BlockPayload",
     expose: "export" as const,

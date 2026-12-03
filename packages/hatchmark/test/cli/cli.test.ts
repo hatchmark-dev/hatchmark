@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { VERSION } from "@hatchmark/render/version.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
 import { jsonSchema } from "../../src/spec/index.js";
-import { VERSION } from "../../src/version.js";
 import { fromYaml } from "../yaml.js";
 
 const dirs: string[] = [];

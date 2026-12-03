@@ -2,12 +2,12 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { DashboardData, TableData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { DEFAULT_THEME, FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
+import type { HeightPreset } from "@hatchmark/render/spec/layout.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, TableData } from "../../src/compiler/dashboard-data.js";
-import { DEFAULT_THEME, FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
-import type { HeightPreset } from "../../src/spec/layout.js";
 
 let browser: Browser;
 let dir: string;

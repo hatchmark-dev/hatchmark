@@ -1,5 +1,6 @@
+import type { PaletteName } from "@hatchmark/render/theme.js";
+import paletteTokens from "@hatchmark/render/themes/palettes.json" with { type: "json" };
 import { z } from "zod";
-import paletteTokens from "../render/themes/palettes.json" with { type: "json" };
 import {
   type Anchors,
   columnName,
@@ -23,7 +24,7 @@ const relativePath = z
     },
   );
 
-export type PaletteName = "bluebell" | keyof typeof paletteTokens.palettes;
+export type { PaletteName };
 
 /** The curated colour palettes a project can pick with palette in hatchmark.yaml. */
 export const PALETTE_NAMES = ["bluebell", ...Object.keys(paletteTokens.palettes)] as [

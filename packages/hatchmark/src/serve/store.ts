@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   copyFile,
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -20,7 +21,8 @@ export interface StateStore {
   workspace: string;
   /** Hashed assets of recent builds, so pages served before a swap still load theirs. */
   assets: string;
-  keepAssets(build: string, now: Date): Promise<void>;
+  /** False when the build's asset directory is not a real directory, so nothing was kept from it. */
+  keepAssets(build: string, now: Date): Promise<boolean>;
   saveState(state: ServeState): Promise<void>;
   load(): Promise<ServeState>;
   newBuildDir(at: Date): string;
@@ -48,9 +50,16 @@ export function createStateStore(stateDir: string): StateStore {
     async keepAssets(build, now) {
       const pool = path.join(stateDir, "assets");
       await mkdir(pool, { recursive: true });
+      const source = path.join(build, "_hatchmark");
+      const kind = await lstat(source).then(
+        (s) => (s.isDirectory() ? "directory" : "other"),
+        () => "missing",
+      );
       const names = (
-        await readdir(path.join(build, "_hatchmark")).catch(() => [] as string[])
-      ).filter((name) => HASHED.test(name));
+        kind === "directory" ? await readdir(source, { withFileTypes: true }).catch(() => []) : []
+      )
+        .filter((entry) => entry.isFile() && HASHED.test(entry.name))
+        .map((entry) => entry.name);
       for (const name of names) {
         const kept = path.join(pool, name);
         if (
@@ -60,7 +69,7 @@ export function createStateStore(stateDir: string): StateStore {
           ))
         ) {
           const staged = `${kept}.${randomUUID()}.tmp`;
-          await copyFile(path.join(build, "_hatchmark", name), staged);
+          await copyFile(path.join(source, name), staged);
           await rename(staged, kept);
         }
         await utimes(kept, now, now);
@@ -77,6 +86,7 @@ export function createStateStore(stateDir: string): StateStore {
         )
           await rm(file, { force: true });
       }
+      return kind !== "other";
     },
     async load() {
       const text = await readFile(file, "utf8").catch(() => undefined);

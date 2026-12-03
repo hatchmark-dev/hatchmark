@@ -1,5 +1,5 @@
-import { FONT_FILES } from "../../hatchmark/src/render/page.js";
-import { DEFAULT_THEME } from "../../hatchmark/src/render/theme.js";
+import { FONT_FILES } from "../../render/src/page.js";
+import { DEFAULT_THEME } from "../../render/src/theme.js";
 
 const URLS: Record<string, URL> = {
   "IBMPlexSans-Regular-Latin1.woff2": new URL(

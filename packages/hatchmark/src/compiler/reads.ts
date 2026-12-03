@@ -1,5 +1,5 @@
+import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { ReadEdge } from "../spec/index.js";
-import type { DashboardData, KpiData } from "./dashboard-data.js";
 import { DAY_NS, formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { ExecutionContext, MeasureExpression, PlannedQuery, QueryPlan } from "./plan.js";
 import { boundInstant, type WindowBounds } from "./windows.js";

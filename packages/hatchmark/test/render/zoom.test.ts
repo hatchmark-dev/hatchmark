@@ -1,6 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import { formatSpan } from "../../src/render/format.js";
+import { formatSpan } from "@hatchmark/render/format.js";
 import {
   cssPaint,
   DEFAULT_THEME,
@@ -8,9 +6,17 @@ import {
   renderBlocks,
   type ZoomPayload,
   zoomCard,
-} from "../../src/render/index.js";
-import { esc } from "../../src/render/svg.js";
-import { bucketRange, parseZoom, zoomable, zoomBlock, zoomIndices } from "../../src/render/zoom.js";
+} from "@hatchmark/render/index.js";
+import { esc } from "@hatchmark/render/svg.js";
+import {
+  bucketRange,
+  parseZoom,
+  zoomable,
+  zoomBlock,
+  zoomIndices,
+} from "@hatchmark/render/zoom.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 const decode = (text: string) =>
   JSON.parse(text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));

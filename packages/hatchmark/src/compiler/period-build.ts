@@ -1,7 +1,7 @@
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project, RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
-import type { DashboardData } from "./dashboard-data.js";
 import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
 import { optionKey, type SelectValue } from "./params.js";
 import {
@@ -151,6 +151,7 @@ export function dayCubeQuery(
     source: query.source,
     input: query.input,
     ...(query.tables === undefined ? {} : { tables: query.tables }),
+    ...(query.where === undefined ? {} : { where: query.where }),
     measures: query.measures,
     dimensions: [...days, ...columns],
     groupingSets: [[...days.keys(), ...columns.map((_, i) => i + days.length)]],
@@ -161,6 +162,7 @@ export function dayCubeQuery(
       ...(query.window.horizons ? { horizons: query.window.horizons } : {}),
     },
     params,
+    ...(query.unrounded ? { unrounded: true as const } : {}),
   };
   return { id: queryId(shape), ...shape };
 }
@@ -218,6 +220,9 @@ function snapshotCubeFrom(
     ...(result.scaled
       ? { scaled: Object.fromEntries(Object.keys(result.scaled).map((id) => [id, []])) }
       : {}),
+    ...(result.unrounded
+      ? { unrounded: Object.fromEntries(Object.keys(result.unrounded).map((id) => [id, []])) }
+      : {}),
   };
   const markers = query.groupingSets.length - 1;
   result.rows.forEach((row, r) => {
@@ -237,6 +242,7 @@ function snapshotCubeFrom(
       const raw = row[at.get(id) ?? -1];
       cube.values[id]?.push(typeof raw === "number" ? raw : null);
       cube.scaled?.[id]?.push(result.scaled?.[id]?.[r] ?? null);
+      cube.unrounded?.[id]?.push(result.unrounded?.[id]?.[r] ?? null);
     }
   });
   return cube;
@@ -259,6 +265,9 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
     ...(result.scaled
       ? { scaled: Object.fromEntries(Object.keys(result.scaled).map((id) => [id, []])) }
       : {}),
+    ...(result.unrounded
+      ? { unrounded: Object.fromEntries(Object.keys(result.unrounded).map((id) => [id, []])) }
+      : {}),
   };
   for (const [r, row] of result.rows.entries()) {
     const days = row
@@ -273,6 +282,7 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
       const raw = row[at.get(id) ?? -1];
       cube.values[id]?.push(typeof raw === "number" ? raw : null);
       cube.scaled?.[id]?.push(result.scaled?.[id]?.[r] ?? null);
+      cube.unrounded?.[id]?.push(result.unrounded?.[id]?.[r] ?? null);
     }
   }
   return cube;
@@ -627,6 +637,7 @@ export async function runCubeData(
       empty?: Record<string, number | null>;
     }
   >();
+  const spans = new Map<string, QueryResult>();
   const shown = new Set(
     plan.blocks.flatMap((b) =>
       [
@@ -670,6 +681,14 @@ export async function runCubeData(
           ...(empty === undefined ? {} : { empty }),
         });
       }
+      const { where: _where, ...unfiltered } = query;
+      const spanQuery =
+        query.where === undefined || spanStart !== undefined
+          ? undefined
+          : dayCubeQuery(unfiltered, keyed);
+      if (spanQuery !== undefined && !spans.has(spanQuery.id)) {
+        spans.set(spanQuery.id, await executor.execute(spanQuery, context));
+      }
     }
     const period = spec.filters?.find((f) => f.type === "period");
     const windows: [string, ParamBindings][] = period
@@ -712,7 +731,8 @@ export async function runCubeData(
     };
   }
   let first = spanStart === undefined ? last + 1 : dayNumber(spanStart);
-  for (const { result } of spanStart === undefined ? runs.values() : []) {
+  const extents = [...[...runs.values()].map((r) => r.result), ...spans.values()];
+  for (const result of spanStart === undefined ? extents : []) {
     for (const row of result.rows) {
       if (typeof row[0] === "string") first = Math.min(first, dayNumber(row[0]));
     }

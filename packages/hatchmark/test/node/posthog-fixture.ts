@@ -1,5 +1,5 @@
+import type { LineData, TableData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { expect } from "vitest";
-import type { LineData, TableData } from "../../src/compiler/dashboard-data.js";
 import { SEED_EVENT, SEED_FROM, SEED_TO, type SeedEvent, seedEvents } from "./posthog-seed-data.js";
 
 export { SEED_EVENT, seedEvents };

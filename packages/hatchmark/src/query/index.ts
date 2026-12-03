@@ -30,7 +30,9 @@ export function parseMetricQuery(input: unknown): {
   diagnostics: Diagnostic[];
 } {
   const parsed = metricQuerySchema.safeParse(input);
-  if (parsed.success) return { query: parsed.data, diagnostics: [] };
+  if (parsed.success) {
+    return { query: { ...parsed.data, metrics: parsed.data.metrics ?? [] }, diagnostics: [] };
+  }
   const document = new SpecDocument(QUERY_INPUT, JSON.stringify(input ?? null));
   return {
     diagnostics: issuesToDiagnostics(parsed.error.issues, {
@@ -71,13 +73,16 @@ async function answerUnfiltered(
   const exposed = exposedColumns(project);
   const open = (column: string) =>
     [...exposed.keys()].some((source) => isExposed(exposed, source, column));
-  const local = (list: Diagnostic[]) =>
-    list.map((d) => {
-      const shown = d.file !== undefined && own.has(d.file) ? located(d) : d;
-      return shown.code === "HM2018" && shown.expected !== undefined
-        ? { ...shown, expected: shown.expected.filter(open) }
-        : shown;
+  const local = (list: Diagnostic[]) => {
+    const shown = list.map((d) => {
+      const at = d.file !== undefined && own.has(d.file) ? located(d) : d;
+      return at.code === "HM2018" && at.expected !== undefined
+        ? { ...at, expected: at.expected.filter(open) }
+        : at;
     });
+    const texts = shown.map((d) => JSON.stringify(d));
+    return shown.filter((_, i) => texts.indexOf(texts[i] as string) === i);
+  };
   const page =
     query.dashboard === undefined ? undefined : planDashboard(project, query.dashboard).plan;
   const geographies =
@@ -93,7 +98,7 @@ async function answerUnfiltered(
     QUERY_DASHBOARD,
     executor,
     now,
-    {},
+    built.bindings ?? {},
     page === undefined ? {} : { voting: page.horizons.filter((h) => h.votes), geographies },
   );
   const diagnostics = local(run.diagnostics);
@@ -105,7 +110,7 @@ async function answerUnfiltered(
   if (run.data === undefined || plan === undefined) return { diagnostics };
   return {
     answer: toAnswer(
-      query,
+      { ...query, metrics: built.metrics ?? query.metrics },
       built.shape,
       built.blocks,
       run.data,
@@ -113,6 +118,7 @@ async function answerUnfiltered(
       built.citable ? built.page : [],
       built.project,
       built.lowest,
+      built.citable,
     ),
     diagnostics,
   };

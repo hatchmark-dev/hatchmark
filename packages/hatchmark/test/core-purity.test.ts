@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 import { build, transform } from "esbuild";
 import { describe, expect, it } from "vitest";
 
-const CORE = ["compiler", "diagnostics", "geo", "query", "render", "spec"];
+const CORE = [
+  ...["compiler", "diagnostics", "geo", "query", "spec"].map((module) => `../src/${module}/`),
+  "../../render/src/",
+];
 const BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 const GLOBALS = /\brequire\s*\(|\bprocess\s*[.[]|\bBuffer\b|\b__(?:dirname|filename)\b/;
 
@@ -18,7 +21,7 @@ function files(dir: URL): URL[] {
   );
 }
 
-const coreFiles = CORE.flatMap((module) => files(new URL(`../src/${module}/`, import.meta.url)));
+const coreFiles = CORE.flatMap((dir) => files(new URL(dir, import.meta.url)));
 const label = (file: string) => file.split("/src/")[1] ?? file;
 
 async function imports(

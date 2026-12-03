@@ -1,6 +1,6 @@
+import { INSETS } from "@hatchmark/render/geo/insets.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { mapFocus } from "../geo/focus-presets.js";
-import { INSETS } from "../geo/insets.js";
 import {
   type Anchors,
   aggregateFoldable,
@@ -59,6 +59,7 @@ import {
   type PlanResult,
   type QueryPlan,
   type SnapshotPick,
+  waterfallRows,
 } from "./plan.js";
 
 /** Block types the planner builds in phase 1; the others get an HM4002 warning and no plan. */
@@ -307,6 +308,8 @@ function planReading(
   edges?: "clip",
   allPeriods = false,
   rows = false,
+  matchedRowsOnly = false,
+  unrounded = false,
 ): Reading {
   const groups = new Map<
     string,
@@ -314,6 +317,7 @@ function planReading(
       source: string;
       time?: string;
       pick?: SnapshotPick;
+      matched?: true;
       horizons: TimeColumn[];
       metrics: string[];
     }
@@ -344,10 +348,11 @@ function planReading(
     if (metric === undefined || (metric.type !== "aggregate" && metric.type !== "sql")) continue;
     const isolated = metric.type === "sql" && (metric.filters ?? []).length > 0;
     const pick = snapshotPick(metric);
+    const matched = matchedRowsOnly && pick === undefined && (metric.filters ?? []).length > 0;
     const key = canonicalJson([
       metric.table,
       metric.time ?? null,
-      isolated ? leaf : null,
+      isolated || matched ? leaf : null,
       horizons,
       ...(pick === undefined ? [] : [pick]),
     ]);
@@ -355,6 +360,7 @@ function planReading(
       source: metric.table,
       ...(metric.time === undefined ? {} : { time: metric.time }),
       ...(pick === undefined ? {} : { pick }),
+      ...(matched ? { matched: true as const } : {}),
       horizons,
       metrics: [],
     };
@@ -395,10 +401,12 @@ function planReading(
           : axis,
     );
     const tables = filterTables(ctx.sources, measures, ctx.params, group.source);
+    const where = group.matched ? measures[0]?.components[0]?.filters : undefined;
     const shape: Omit<PlannedQuery, "id"> = {
       source: group.source,
       input,
       ...(tables === undefined ? {} : { tables }),
+      ...(where === undefined ? {} : { where }),
       measures,
       dimensions,
       groupingSets,
@@ -418,6 +426,7 @@ function planReading(
       ...(group.pick === undefined || group.time === undefined
         ? {}
         : { evaluation: { kind: "snapshot" as const, column: group.time, pick: group.pick } }),
+      ...(unrounded ? { unrounded: true as const } : {}),
     };
     const id = queryId(shape);
     ids.set(key, id);
@@ -529,10 +538,12 @@ interface BlockReadings {
   measures: Reading;
   previous?: Reading;
   sparkline?: Reading;
+  daily?: Reading;
   domain?: Reading;
   report?: Reading;
   rowsOf?: Record<string, string[]>;
   insetRows?: Reading;
+  members?: Reading;
   grain?: ResolvedGrain;
   grains?: { grain: ResolvedGrain; reading: Reading }[];
   facet?: { column: string; reading: Reading };
@@ -839,9 +850,53 @@ function planBlockAt(
         };
       case "waterfall": {
         const names = [block.metric, ...block.steps];
+        const balance = ctx.metrics.get(block.metric);
+        const rows = waterfallRows(block.metric);
+        const counted =
+          balance?.type === "aggregate"
+            ? {
+                ...ctx,
+                metrics: new Map(ctx.metrics).set(rows, {
+                  ...balance,
+                  aggregate: "count",
+                  column: undefined,
+                  over_time: undefined,
+                } as Metric),
+              }
+            : ctx;
+        const read = counted === ctx ? [block.metric] : [block.metric, rows];
+        const opening = planReading(ctx, [block.metric], [], [[]], "opening", names);
         return {
-          measures: planReading(ctx, names, [], [[]], "none", true),
-          previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
+          measures: planReading(
+            ctx,
+            names,
+            [],
+            [[]],
+            "none",
+            true,
+            undefined,
+            false,
+            false,
+            false,
+            true,
+          ),
+          previous:
+            counted === ctx
+              ? opening
+              : mergeReadings([opening, planReading(counted, [rows], [], [[]], "before", names)]),
+          daily: planReading(
+            counted,
+            [...read, ...block.steps],
+            [{ kind: "time", grain: { unit: "day" } }],
+            [[0]],
+            "none",
+            names,
+            undefined,
+            false,
+            false,
+            false,
+            true,
+          ),
         };
       }
       case "funnel":
@@ -881,16 +936,24 @@ function planBlockAt(
           },
         };
       }
-      case "bar_list":
-        return {
-          measures: planReading(
+      case "bar_list": {
+        const reading = (matched: boolean) =>
+          planReading(
             ctx,
             [block.metric],
             [{ kind: "column", column: block.by }],
             [[0]],
             "none",
-          ),
-        };
+            false,
+            undefined,
+            false,
+            false,
+            matched,
+          );
+        return ctx.metrics.get(block.metric)?.type === "ratio"
+          ? { measures: reading(false), members: reading(true) }
+          : { measures: reading(true) };
+      }
       case "table": {
         const axes: AxisDimension[] = block.by.map((column) => ({ kind: "column", column }));
         return {
@@ -1007,9 +1070,11 @@ function planBlockAt(
     title?.measures,
     title?.previous,
     readings.sparkline,
+    readings.daily,
     readings.domain,
     readings.report,
     readings.insetRows,
+    readings.members,
     ...(readings.grains ?? []).map((g) => g.reading),
     readings.facet?.reading,
     ...(target?.query ? [{ queries: [target.query] }] : []),
@@ -1023,6 +1088,7 @@ function planBlockAt(
       measures: readings.measures.measures,
       ...(readings.previous ? { previous: readings.previous.measures } : {}),
       ...(readings.sparkline ? { sparkline: readings.sparkline.measures } : {}),
+      ...(readings.daily ? { daily: readings.daily.measures } : {}),
       ...(readings.domain ? { domain: readings.domain.measures } : {}),
       ...(readings.report
         ? {
@@ -1035,6 +1101,7 @@ function planBlockAt(
           }
         : {}),
       ...(readings.insetRows ? { insetRows: readings.insetRows.queries.map((q) => q.id) } : {}),
+      ...(readings.members ? { members: readings.members.measures } : {}),
       ...(readings.grain ? { grain: readings.grain } : {}),
       ...(title
         ? {

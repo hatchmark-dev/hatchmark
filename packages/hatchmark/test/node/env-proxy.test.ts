@@ -72,6 +72,7 @@ describe.skipIf(!process.allowedNodeEnvironmentFlags.has("--use-env-proxy"))(
         platform: "node",
         format: "esm",
         packages: "external",
+        alias: { "@hatchmark/render": path.join(here, "../../../render/src") },
         outfile: bundled,
         logLevel: "silent",
       });

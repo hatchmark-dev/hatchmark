@@ -20,8 +20,8 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/hatchmark-dev/hatchmark
-  DESCRIPTION: Agent-first dashboards from YAML specs. Runs hatchmark serve to rebuild and serve them on a schedule.
-  NPM_PACKAGES: hatchmark @hatchmark/elements @hatchmark/react
+  DESCRIPTION: Open-source BI for people and agents. Runs hatchmark serve to rebuild and serve your dashboards on a schedule.
+  NPM_PACKAGES: "@hatchmark/render hatchmark @hatchmark/elements @hatchmark/react"
 
 jobs:
   version:
@@ -114,7 +114,7 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter hatchmark build
+      - run: pnpm --filter "hatchmark..." build
       - run: node scripts/npm-publish.ts --dry-run
       - name: Install the packed tarballs in an empty project and run them
         run: |
@@ -150,7 +150,7 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter hatchmark build
+      - run: pnpm --filter "hatchmark..." build
       - env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}

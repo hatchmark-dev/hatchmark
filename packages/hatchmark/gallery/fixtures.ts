@@ -8,8 +8,8 @@ import type {
   Series,
   TableData,
   Value,
-} from "../src/compiler/dashboard-data.js";
-import { textReferences } from "../src/spec/text.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { textReferences } from "@hatchmark/render/spec/text.js";
 
 function random(seed: number): () => number {
   let state = seed >>> 0;

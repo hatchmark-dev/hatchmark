@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type DashboardData,
@@ -8,7 +9,6 @@ import {
   segmentKey,
 } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { checkReferences, type Project, parseDiagnostics } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";

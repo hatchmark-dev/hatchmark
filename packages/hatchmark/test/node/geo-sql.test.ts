@@ -1,4 +1,11 @@
 import { type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
+import {
+  countyShortName,
+  US_AMBIGUOUS,
+  US_RETIRED_COUNTIES,
+  US_STATE_ENTRIES,
+} from "@hatchmark/render/geo/aliases-us.js";
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type GeoId,
@@ -7,16 +14,10 @@ import {
   normalizeRegionKeySql,
   regionAliases,
   regionKeySql,
+  useCountyRegions,
 } from "../../src/geo/aliases.js";
 import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
-import {
-  countyShortName,
-  US_AMBIGUOUS,
-  US_RETIRED_COUNTIES,
-  US_STATE_ENTRIES,
-} from "../../src/geo/aliases-us.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "../../src/geo/aliases-world.js";
-import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
 
 const GEOS: GeoId[] = [
@@ -256,4 +257,19 @@ describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
     expect(Number(rows[0]?.[0])).toBeGreaterThan(80000);
     expect(elapsed).toBeLessThan(5000);
   }, 15_000);
+});
+
+describe("re-registering county names", () => {
+  afterAll(() => useCountyRegions(() => US_COUNTIES.regions));
+
+  it("moves the DuckDB keys along with matchRegion", async () => {
+    const name = "Review County, CA";
+    for (const id of ["06037", "06059"]) {
+      useCountyRegions(() => [{ id, name }]);
+      const rows = (
+        await connection.runAndReadAll(`SELECT ${regionKeySql("us-counties", `'${name}'`)}`)
+      ).getRows();
+      expect([rows[0]?.[0], expectedId("us-counties", name)]).toEqual([id, id]);
+    }
+  });
 });

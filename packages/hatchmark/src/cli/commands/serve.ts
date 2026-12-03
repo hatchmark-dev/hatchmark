@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "@hatchmark/render/version.js";
 import type { Diagnostic } from "../../diagnostics/index.js";
 import { nodeMcpHost } from "../../node/mcp.js";
 import {
@@ -38,7 +39,6 @@ import {
 } from "../../serve/schedule.js";
 import { createStateStore } from "../../serve/store.js";
 import { syncProject } from "../../serve/workspace.js";
-import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type PrintedResult } from "../io.js";
 import { usageError } from "../usage.js";
@@ -483,7 +483,15 @@ export async function serve(
     },
     async settle(state: ServeState, run: RunRecord, previous: string | undefined) {
       await store.save(refresher.state(), [state.current, previous]);
-      if (run.ok && state.current !== undefined) await store.keepAssets(state.current, clock.now());
+      if (
+        run.ok &&
+        state.current !== undefined &&
+        !(await store.keepAssets(state.current, clock.now()))
+      )
+        log(
+          { event: "assets", ok: false, error: "the build's _hatchmark is not a directory" },
+          "Warning: kept no assets from this build because its _hatchmark is a symlink, not a directory",
+        );
       if (run.ok && state.late_notified) {
         announce("data.recovered", new Date(run.started_at), state);
         await store.saveState(refresher.markLate(false));

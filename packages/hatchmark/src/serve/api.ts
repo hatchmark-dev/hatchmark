@@ -2,15 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import type { DashboardData } from "../compiler/dashboard-data.js";
-import {
-  type PageState,
-  pickApplies,
-  resolvePageState,
-  type StateProblem,
-} from "../compiler/page-state.js";
-import { closestMatch, createReport, type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { usedGeographies } from "../geo/index.js";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   type BlockLook,
   blockDrawList,
@@ -21,8 +13,16 @@ import {
   renderedHeading,
   type Theme,
   themeFor,
-} from "../render/index.js";
-import { readTitles } from "../render/text.js";
+} from "@hatchmark/render/index.js";
+import { readTitles } from "@hatchmark/render/text.js";
+import {
+  type PageState,
+  pickApplies,
+  resolvePageState,
+  type StateProblem,
+} from "../compiler/page-state.js";
+import { closestMatch, createReport, type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { usedGeographies } from "../geo/index.js";
 import {
   API_INDEX,
   API_TYPES,

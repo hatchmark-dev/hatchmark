@@ -1,12 +1,16 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import type {
+  BarData,
+  DashboardData,
+  DateSpan,
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { BarData, DashboardData, DateSpan } from "../../src/compiler/dashboard-data.js";
 import { runDashboard, type SegmentState } from "../../src/compiler/index.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/index.js";
 import { checkReferences, PROJECT_DEFAULTS, type RangeSpec } from "../../src/spec/index.js";
 import { buildProject, loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 import { periodsOf } from "./periods.oracle.js";

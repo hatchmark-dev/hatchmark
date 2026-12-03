@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import type { ScatterData } from "../../src/compiler/dashboard-data.js";
+import type { ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   cssPaint,
   DEFAULT_THEME,
   type RenderContext,
   renderDashboardPage,
-} from "../../src/render/index.js";
-import { CANVAS_FROM, renderScatter } from "../../src/render/scatter.js";
+} from "@hatchmark/render/index.js";
+import { CANVAS_FROM, renderScatter } from "@hatchmark/render/scatter.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 const variant = GALLERY.find((v) => v.variant === "scatter-counties");
 if (variant === undefined) throw new Error("scatter-counties gallery variant missing");

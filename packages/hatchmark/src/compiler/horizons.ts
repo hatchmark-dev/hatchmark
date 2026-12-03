@@ -1,5 +1,8 @@
+import type { SourceHorizon } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { Source } from "../spec/index.js";
 import type { PlannedQuery, QueryPlan } from "./plan.js";
+
+export type { SourceHorizon };
 
 /** A time column a plan reads, by source. */
 export interface TimeColumn {
@@ -22,18 +25,6 @@ export interface PlannedHorizon {
   column?: string;
   rule: "max" | { lag: HorizonLag } | { through: string };
   votes: boolean;
-}
-
-/**
- * A measured horizon: the UTC instant (YYYY-MM-DDTHH:MM:SS.ffffffZ, with nine fraction digits when a
- * TIMESTAMP_NS column puts it between microseconds) a source's column is complete through,
- * exclusive: just after its latest timestamp, at the column's own precision, or the start of the day after its latest
- * date. A source complete through the as-of ("through": "as_of") gets the as-of instant.
- */
-export interface SourceHorizon {
-  source: string;
-  column?: string;
-  through: string;
 }
 
 /**

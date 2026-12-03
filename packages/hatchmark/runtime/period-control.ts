@@ -1,28 +1,6 @@
-import { formatRange, useRanges } from "../src/render/format.js";
-
-export interface PeriodView {
-  key: string;
-  blocks: string;
-  caption: string;
-  name: string;
-  dates?: string;
-  nameIsDates: boolean;
-  lang?: string;
-  presetOnly: string[];
-  picks?: { id: string; keys: (string | null)[]; more?: (string | number | boolean)[] }[];
-}
-
-interface Engine {
-  view(payload: unknown, key: string, ranges: Record<string, string>): PeriodView | undefined;
-  render(data: unknown, ranges: Record<string, string>): { blocks: string; caption: string };
-  combine(
-    combine: unknown,
-    base: string,
-    chosen: Record<string, string[]>,
-    values: Record<string, (string | number | boolean)[]>,
-  ): { data: unknown; periods?: unknown } | undefined;
-  zoom(payload: unknown, range: string | undefined): string;
-}
+import { formatRange, useRanges } from "@hatchmark/render/format.js";
+import { loadEngine, type PeriodView } from "@hatchmark/render/interact/period-engine.js";
+import { writeParam } from "@hatchmark/render/interact/query.js";
 
 const DAY = 86_400_000;
 const toDate = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -41,82 +19,6 @@ function addMonths(day: string, n: number): string {
 }
 
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
-
-// URLSearchParams writes a bare `?name` back as `?name=`, so the query is edited as text.
-function rewriteQuery(name: string, tokens: readonly string[], inPlace: boolean): void {
-  try {
-    const url = new URL(location.href);
-    const parts = url.search
-      .slice(1)
-      .split("&")
-      .filter((part) => part !== "");
-    const own = (part: string) => new URLSearchParams(`&${part}`).keys().next().value === name;
-    const at = inPlace ? parts.findIndex(own) : -1;
-    const kept = parts.filter((part) => !own(part));
-    const spot = at < 0 ? kept.length : parts.slice(0, at).filter((part) => !own(part)).length;
-    kept.splice(spot, 0, ...tokens);
-    url.search = kept.length === 0 ? "" : `?${kept.join("&")}`;
-    history.replaceState(history.state, "", url);
-  } catch {
-    // file:// pages in some browsers refuse replaceState; the choice still applies.
-  }
-}
-
-const token = (name: string, value: string) => new URLSearchParams([[name, value]]).toString();
-
-export function writeParam(name: string, value: string | undefined): void {
-  rewriteQuery(name, value === undefined ? [] : [token(name, value)], true);
-}
-
-/** Sets a query parameter to one or more values (repeated), or removes it for undefined. */
-export function writeParams(name: string, values: readonly string[] | undefined): void {
-  rewriteQuery(
-    name,
-    (values ?? []).map((value) => token(name, value)),
-    false,
-  );
-}
-
-/** Sets a query parameter with no value (`?name`), which reads apart from `?name=`. */
-export function writeBareParam(name: string): void {
-  rewriteQuery(name, [new URLSearchParams([[name, ""]]).toString().slice(0, -1)], false);
-}
-
-let engine: Promise<Engine> | undefined;
-
-function loadScript(src: string): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = src;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`${src} did not load`));
-    document.head.append(script);
-  });
-}
-
-export function loadEngine(src: string, geo: string[] = []): Promise<Engine> {
-  engine ??= new Promise<Engine>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = src;
-    script.onload = () => {
-      const found = (globalThis as { hatchmarkPeriods?: Engine }).hatchmarkPeriods;
-      if (found) resolve(found);
-      else reject(new Error("period engine did not load"));
-    };
-    script.onerror = () => {
-      engine = undefined;
-      reject(new Error("period engine did not load"));
-    };
-    Promise.all(geo.map(loadScript)).then(
-      () => document.head.append(script),
-      () => {
-        engine = undefined;
-        reject(new Error("map boundaries did not load"));
-      },
-    );
-  });
-  return engine;
-}
 
 export function mountPeriod(
   root: HTMLElement,

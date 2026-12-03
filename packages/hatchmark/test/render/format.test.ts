@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   formatBucket,
   formatBucketTick,
@@ -6,7 +5,8 @@ import {
   formatSpan,
   formatTicks,
   formatValue,
-} from "../../src/render/index.js";
+} from "@hatchmark/render/index.js";
+import { describe, expect, it } from "vitest";
 
 const usd = { format: { type: "currency", currency: "USD" } } as const;
 const pct = { format: { type: "percent" } } as const;

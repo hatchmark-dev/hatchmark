@@ -1,3 +1,4 @@
+import type { SelectValue } from "@hatchmark/render/spec-types.js";
 import { matchRegion, regionName } from "../geo/aliases.js";
 import {
   blockId,
@@ -214,7 +215,7 @@ export function segmentValues(
   return bound;
 }
 
-export type SelectValue = string | number | boolean;
+export type { SelectValue };
 
 /**
  * The option a select value falls under. Values that name the same region in each of the filter's

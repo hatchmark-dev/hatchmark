@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { type PageData, resolvePageState } from "../../src/compiler/page-state.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 

@@ -1,0 +1,77 @@
+{
+  "name": "@hatchmark/render",
+  "version": "0.1.0",
+  "description": "The Hatchmark renderer: draws dashboards and their blocks as HTML and SVG. Hatchmark is open-source BI for people and agents.",
+  "keywords": [
+    "business-intelligence",
+    "bi",
+    "dashboards",
+    "charts",
+    "data-visualization",
+    "svg",
+    "renderer"
+  ],
+  "homepage": "https://hatchmark.dev",
+  "bugs": "https://github.com/hatchmark-dev/hatchmark/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hatchmark-dev/hatchmark.git",
+    "directory": "packages/render"
+  },
+  "type": "module",
+  "exports": {
+    "./interact": {
+      "hatchmark-source": "./src/interact/mount.ts",
+      "types": "./src/interact/mount.ts",
+      "default": "./dist/interact/mount.js"
+    },
+    "./*.js": {
+      "hatchmark-source": "./src/*.ts",
+      "types": "./src/*.ts",
+      "default": "./dist/*.js"
+    },
+    "./themes/*.json": {
+      "hatchmark-source": "./src/themes/*.json",
+      "types": "./src/themes/*.json",
+      "default": "./dist/themes/*.json"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./interact": {
+        "types": "./dist/interact/mount.d.ts",
+        "default": "./dist/interact/mount.js"
+      },
+      "./*.js": {
+        "types": "./dist/*.d.ts",
+        "default": "./dist/*.js"
+      },
+      "./themes/*.json": "./dist/themes/*.json"
+    }
+  },
+  "engines": {
+    "node": "^22.18.0 || >=23.6.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p src/interact/tsconfig.json --noEmit",
+    "prepack": "node -e \"for (const f of ['LICENSE', 'NOTICE']) require('fs').copyFileSync('../../' + f, f)\""
+  },
+  "dependencies": {
+    "d3-array": "^3.2.5",
+    "d3-scale": "^4.0.3",
+    "d3-shape": "^3.2.1"
+  },
+  "devDependencies": {
+    "@types/d3-array": "^3.2.2",
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-shape": "^3.2.0"
+  }
+}

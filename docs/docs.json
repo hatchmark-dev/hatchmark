@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Hatchmark",
-  "description": "Agent-first dashboard renderer: short YAML specs in, correct and consistent dashboards out.",
+  "description": "Open-source BI for people and agents. Metrics and pages as code, beautiful charts, one number for your whole team.",
   "seo": {
     "metatags": {
       "canonical": "https://hatchmark.dev/docs"

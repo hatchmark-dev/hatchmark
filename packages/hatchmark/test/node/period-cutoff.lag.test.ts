@@ -1,7 +1,7 @@
+import { renderDashboardPage } from "@hatchmark/render/index.js";
+import { periodText } from "@hatchmark/render/period.js";
 import { afterAll, expect, it } from "vitest";
 import type { KpiData, LineData } from "../../src/compiler/index.js";
-import { renderDashboardPage } from "../../src/render/index.js";
-import { periodText } from "../../src/render/period.js";
 
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";

@@ -1,8 +1,8 @@
-import type * as MapRuntime from "../../../hatchmark/runtime/map.js";
-import type * as Focus from "../../../hatchmark/src/geo/focus.js";
-import type * as Insets from "../../../hatchmark/src/geo/insets.js";
-import type * as Tiles from "../../../hatchmark/src/geo/us-tiles.js";
-import type * as MapModule from "../../../hatchmark/src/render/map.js";
+import type * as Focus from "../../../render/src/geo/focus.js";
+import type * as Insets from "../../../render/src/geo/insets.js";
+import type * as Tiles from "../../../render/src/geo/us-tiles.js";
+import type * as MapRuntime from "../../../render/src/interact/map.js";
+import type * as MapModule from "../../../render/src/map.js";
 
 type Map = typeof MapModule & typeof MapRuntime & typeof Focus & typeof Insets & typeof Tiles;
 
@@ -21,12 +21,12 @@ export let SPLIT_FROM: Readonly<Record<string, string>> = {};
 /** Fetches map drawing and its geography helpers once, before a map, cohort or heatmap is drawn. */
 export function loadMap(): Promise<void> {
   loading ??= Promise.all([
-    import("../../../hatchmark/src/render/map.js"),
-    import("../../../hatchmark/runtime/map.js"),
-    import("../../../hatchmark/src/geo/focus.js"),
-    import("../../../hatchmark/src/geo/insets.js"),
-    import("../../../hatchmark/src/geo/us-tiles.js"),
-    import("../../../hatchmark/src/geo/world-parts.js"),
+    import("../../../render/src/map.js"),
+    import("../../../render/src/interact/map.js"),
+    import("../../../render/src/geo/focus.js"),
+    import("../../../render/src/geo/insets.js"),
+    import("../../../render/src/geo/us-tiles.js"),
+    import("../../../render/src/geo/world-parts.js"),
   ]).then(([map, runtime, focus, insets, tiles, parts]) => {
     real = { ...map, ...runtime, ...focus, ...insets, ...tiles };
     MAP_LIST_WIDTH = map.MAP_LIST_WIDTH;

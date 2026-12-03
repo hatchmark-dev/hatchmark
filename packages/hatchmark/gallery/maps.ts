@@ -1,9 +1,10 @@
-import type { MapData, MapMatch, MetricInfo } from "../src/compiler/dashboard-data.js";
-import { classOf, type MapScaleSpec, mapScale } from "../src/compiler/map-scale.js";
+import type { MapData, MapMatch, MetricInfo } from "@hatchmark/render/compiler/dashboard-data.js";
+import { classOf, type MapScaleSpec, mapScale } from "@hatchmark/render/compiler/map-scale.js";
+import { insetOf } from "@hatchmark/render/geo/insets.js";
+import { SPLIT_FROM } from "@hatchmark/render/geo/world-parts.js";
 import { mapFocus } from "../src/geo/focus-presets.js";
+import "../src/geo/counties.js";
 import { GEOGRAPHY_DATA, regionName } from "../src/geo/index.js";
-import { insetOf } from "../src/geo/insets.js";
-import { SPLIT_FROM } from "../src/geo/world-parts.js";
 import type { GeographyId } from "../src/spec/index.js";
 import { COUNTY_SAMPLE } from "./county-sample.js";
 import { dashboard, METRICS, OCT } from "./fixtures.js";

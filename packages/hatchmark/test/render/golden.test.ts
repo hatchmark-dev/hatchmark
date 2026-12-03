@@ -1,12 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY, GALLERY_COMPONENTS, SALES } from "../../gallery/variants.js";
 import type {
   BarData,
   DashboardData,
   LineData,
   PieData,
-} from "../../src/compiler/dashboard-data.js";
-import { usedGeographies } from "../../src/geo/index.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   cardWidth,
   cssPaint,
@@ -17,7 +14,10 @@ import {
   renderChartSvg,
   renderDashboardPage,
   type Theme,
-} from "../../src/render/index.js";
+} from "@hatchmark/render/index.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY, GALLERY_COMPONENTS, SALES } from "../../gallery/variants.js";
+import { usedGeographies } from "../../src/geo/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 import { golden, goldenPage } from "./golden-file.js";
 

@@ -1,4 +1,4 @@
-import { NAV_SIDEBAR_MIN } from "../src/spec/layout.js";
+import { NAV_SIDEBAR_MIN } from "@hatchmark/render/spec/layout.js";
 
 export function mountNav(doc: Document): void {
   if (doc.location.protocol === "file:") {

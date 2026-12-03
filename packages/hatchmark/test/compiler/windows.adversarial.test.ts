@@ -49,9 +49,15 @@ function oracle(w: { start: string; end: string }, unit: TimeGrain, by: number) 
   if (whole && unit !== "day" && unit !== "week") {
     return { start: shiftDay(w.start, unit, by), end: shiftDay(w.end, unit, by) };
   }
+  const last = addDays(w.end, -1);
+  const monthEnd = (unit === "month" || unit === "quarter") && addDays(last, 1).endsWith("-01");
+  const moved = shiftDay(last, unit, by);
+  const startMonthEnd =
+    (unit === "month" || unit === "quarter") && addDays(w.start, 1).endsWith("-01");
+  const start = shiftDay(w.start, unit, by);
   return {
-    start: shiftDay(w.start, unit, by),
-    end: addDays(shiftDay(addDays(w.end, -1), unit, by), 1),
+    start: startMonthEnd ? addDays(shiftDay(`${start.slice(0, 8)}01`, "month", 1), -1) : start,
+    end: monthEnd ? shiftDay(`${moved.slice(0, 8)}01`, "month", 1) : addDays(moved, 1),
   };
 }
 

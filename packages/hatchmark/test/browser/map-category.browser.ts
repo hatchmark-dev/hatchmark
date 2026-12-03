@@ -1,17 +1,17 @@
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   BlockData,
   DashboardData,
   KpiData,
   MapData,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { formatValue } from "@hatchmark/render/index.js";
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { crossKey, type SegmentData } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { formatValue } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
 const MAP = {

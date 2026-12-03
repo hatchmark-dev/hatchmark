@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
+import type { KpiData, LineData, TableData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { KpiData, LineData, TableData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import {
   createDatabaseStore,
@@ -486,7 +486,7 @@ describe.skipIf(URL === undefined)("sqlserver adversarial", () => {
     ];
     const leaks: string[] = [];
     const { secretsOf } = await import("../../src/node/database.js");
-    for (const f of forms) console.log("A5 secretsOf " + JSON.stringify(secretsOf(f)));
+    for (const f of forms) console.log("A5 secretsOf " + JSON.stringify(secretsOf(f, "sqlserver")));
     for (const [i, url] of forms.entries()) {
       const root = await project({ table: "hm_adv_w" }, { revenue: metric("sum", "amount") }, [
         { type: "kpi", id: "r", metric: "revenue" },

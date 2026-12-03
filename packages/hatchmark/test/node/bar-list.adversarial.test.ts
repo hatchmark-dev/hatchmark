@@ -1,11 +1,15 @@
 import path from "node:path";
+import type {
+  BarListData,
+  DashboardData,
+  TableData,
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { BarListData, DashboardData, TableData } from "../../src/compiler/dashboard-data.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { runSegmentData } from "../../src/compiler/segment-build.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/page.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -366,6 +370,10 @@ const ORDER_SQL: Record<string, string> = {
   max_amt: "max(amount)",
   refund_rate: "count(*) FILTER (WHERE status = 'refunded') / count(*)",
 };
+const READS: Record<string, string> = {
+  revenue: "status = 'paid'",
+  refunds_n: "status = 'refunded'",
+};
 
 async function grouped(
   table: string,
@@ -397,8 +405,11 @@ async function metricValues(
   w: { start: string; end: string },
   where = "TRUE",
 ) {
-  if (metric in ORDER_SQL) return grouped("orders", ORDER_SQL[metric] as string, by, w, where);
-  const orders = await grouped("orders", PAID, by, w, where);
+  const reads = (m: string) => `(${where}) AND ${READS[m] ?? "TRUE"}`;
+  if (metric in ORDER_SQL) {
+    return grouped("orders", ORDER_SQL[metric] as string, by, w, reads(metric));
+  }
+  const orders = await grouped("orders", PAID, by, w, reads("revenue"));
   const returns = await grouped("returns", "sum(amount)", by, w, where);
   const keys = new Set([...orders.keys(), ...returns.keys()]);
   const out = new Map<Key, number | null>();
@@ -567,7 +578,10 @@ describe("bar_list rows against an independent SQL oracle", () => {
         t.rows.filter((r) => r.kind === undefined).map((r) => [r.keys[0], r.values[m] ?? null]),
       );
       const b = list(built.main?.data, `d_${m}`);
-      expect(new Map(b.rows.map((r) => [r.key, r.value]))).toEqual(fromTable);
+      const listed = new Map<unknown, unknown>(b.rows.map((r) => [r.key, r.value]));
+      expect(listed).toEqual(new Map([...fromTable].filter(([k]) => listed.has(k))));
+      const unread = [...fromTable].filter(([k]) => !listed.has(k));
+      expect([m, unread.every(([, v]) => v === null)]).toEqual([m, true]);
     }
   });
 

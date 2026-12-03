@@ -1,7 +1,7 @@
 import path from "node:path";
+import type { DashboardData, Series, TimeAxis } from "@hatchmark/render/compiler/dashboard-data.js";
+import { type ZoomBlock, type ZoomRange, zoomable, zoomBlock } from "@hatchmark/render/zoom.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, Series, TimeAxis } from "../../src/compiler/dashboard-data.js";
-import { type ZoomBlock, type ZoomRange, zoomable, zoomBlock } from "../../src/render/zoom.js";
 import { loadAt, Oracle, removeProjects, run, writeExample } from "./fixture.js";
 
 const SWEEP = process.env.HM_SWEEP === "full";

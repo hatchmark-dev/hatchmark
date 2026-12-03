@@ -1,10 +1,10 @@
 import path from "node:path";
+import type { DashboardData, LineData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData } from "@hatchmark/render/describe.js";
+import { cssPaint, DEFAULT_THEME } from "@hatchmark/render/index.js";
+import { plottedValues } from "@hatchmark/render/line.js";
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
-import { chartRuntimeData } from "../../src/render/describe.js";
-import { cssPaint, DEFAULT_THEME } from "../../src/render/index.js";
-import { plottedValues } from "../../src/render/line.js";
-import { renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

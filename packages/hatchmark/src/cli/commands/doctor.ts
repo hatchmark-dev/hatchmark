@@ -1,10 +1,10 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "@hatchmark/render/version.js";
 import { sourceCredentials } from "../../node/credentials.js";
 import { caBundle, networkSettings } from "../../node/network.js";
 import { CONFIG_FILE, isRemoteSource, parseSpecFile, SCHEMA_FILES } from "../../spec/index.js";
-import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { packageRoot } from "../package-root.js";

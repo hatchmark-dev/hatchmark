@@ -27,6 +27,7 @@ const bundle = await build({
   format: "esm",
   platform: "neutral",
   mainFields: ["module", "main"],
+  conditions: ["hatchmark-source"],
   target: "es2023",
   write: false,
   logLevel: "error",

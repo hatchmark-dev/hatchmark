@@ -67,26 +67,34 @@ async function cliJson(root: string, args: string[], env: Record<string, string>
 
 describe("redact", () => {
   it("removes the connection string and every password form from a message", () => {
-    const cases: [string, string, string[]][] = [
+    const cases: [string, string, string[], "postgres" | "mysql"][] = [
       [
         "postgresql://reader:s3cr3t@db.example.com:5432/shop",
         "s3cr3t",
         ["reader", "db.example.com"],
+        "postgres",
       ],
-      ["postgresql://reader:p%40ss%3Aword@db.example.com/shop", "p@ss:word", ["db.example.com"]],
+      [
+        "postgresql://reader:p%40ss%3Aword@db.example.com/shop",
+        "p@ss:word",
+        ["db.example.com"],
+        "postgres",
+      ],
       [
         "postgresql://db.example.com/shop?user=reader&password=hunter22",
         "hunter22",
         ["db.example.com"],
+        "postgres",
       ],
       [
         "host=db.example.com user=reader password=hunter22 database=shop",
         "hunter22",
         ["db.example.com"],
+        "mysql",
       ],
-      ["host=db port=3306 password='two words' database=shop", "two words", ["db"]],
+      ["host=db port=3306 password='two words' database=shop", "two words", ["db"], "mysql"],
     ];
-    for (const [connection, password, kept] of cases) {
+    for (const [connection, password, kept, type] of cases) {
       const message =
         'IO Error: Unable to connect at "' +
         connection +
@@ -94,11 +102,11 @@ describe("redact", () => {
         password +
         " was refused; retry " +
         connection;
-      const out = redact(message, connection);
+      const out = redact(message, connection, type);
       expect(out, connection).not.toContain(password);
       expect(out, connection).not.toContain(connection);
       expect(out).toContain("***");
-      for (const k of kept) expect(redact("server " + k, connection)).toContain(k);
+      for (const k of kept) expect(redact("server " + k, connection, type)).toContain(k);
     }
   });
 
@@ -112,58 +120,89 @@ describe("redact", () => {
       const out = redact(
         `Login failed for user 'sa' {state 1}: the server response named "${password}" `,
         connection,
+        "sqlserver",
       );
       expect(out, connection).toBe(
         `Login failed for user 'sa' {state 1}: the server response named "***" `,
       );
     }
-    expect(redact("password hunter22 sent", "host=db password=hunter22 user=reader")).toBe(
-      "password *** sent",
-    );
+    expect(
+      redact("password hunter22 sent", "host=db password=hunter22 user=reader", "postgres"),
+    ).toBe("password *** sent");
   });
 
   it("keeps hiding a password that another option's text repeats, and quoted ADO values", () => {
-    const cases: [string, string][] = [
-      ["host=db password=fakePrefix application_name='tag;pwd=fakePrefix tail'", "fakePrefix"],
-      ['host=db user=r password=fakePrefix database="tag;pwd=fakePrefix tail"', "fakePrefix"],
-      ["Server=db;Password='fake'' spaced fixture';Encrypt=no", "fake' spaced fixture"],
+    const cases: [string, string, "postgres" | "mysql" | "sqlserver"][] = [
+      [
+        "host=db password=fakePrefix application_name='tag;pwd=fakePrefix tail'",
+        "fakePrefix",
+        "postgres",
+      ],
+      [
+        'host=db user=r password=fakePrefix database="tag;pwd=fakePrefix tail"',
+        "fakePrefix",
+        "mysql",
+      ],
+      [
+        "Server=db;Password='fake'' spaced fixture';Encrypt=no",
+        "fake' spaced fixture",
+        "sqlserver",
+      ],
       [
         'Server=db;pAsSwOrD="fake;inside=""fixture"" spaces";Encrypt=no',
         'fake;inside="fixture" spaces',
+        "sqlserver",
       ],
     ];
-    for (const [connection, password] of cases) {
-      expect(redact(`auth failed: ${password}`, connection), connection).toBe("auth failed: ***");
+    for (const [connection, password, type] of cases) {
+      expect(redact(`auth failed: ${password}`, connection, type), connection).toBe(
+        "auth failed: ***",
+      );
     }
   });
 
   it("hides every URL password parameter and quoted or escaped keyword passwords", () => {
-    const cases: [string, string][] = [
-      ["postgresql://db/shop?password=fakeFirst&password=fakeLast", "fakeLast"],
-      ["postgresql://db/shop?password=fakeFirst&password=fakeLast", "fakeFirst"],
-      ["postgresql://db/shop?password=fake+fixture&sslmode=disable", "fake+fixture"],
-      ["postgresql://db/shop?password=fake%2Bplus%20sp&sslmode=disable", "fake+plus sp"],
-      ['host=db port=3306 password="fake spaced fixture" database=shop', "fake spaced fixture"],
-      ["host=db password=fake\\ fixture user=reader", "fake fixture"],
-      ["host=db password='fake\\'s fixture' user=reader", "fake's fixture"],
-      ["postgresql://db/shop?%70assword=fake+fixture&sslmode=disable", "fake+fixture"],
+    const cases: [string, string, "postgres" | "mysql"][] = [
+      ["postgresql://db/shop?password=fakeFirst&password=fakeLast", "fakeLast", "postgres"],
+      ["postgresql://db/shop?password=fakeFirst&password=fakeLast", "fakeFirst", "postgres"],
+      ["postgresql://db/shop?password=fake+fixture&sslmode=disable", "fake+fixture", "postgres"],
+      [
+        "postgresql://db/shop?password=fake%2Bplus%20sp&sslmode=disable",
+        "fake+plus sp",
+        "postgres",
+      ],
+      [
+        'host=db port=3306 password="fake spaced fixture" database=shop',
+        "fake spaced fixture",
+        "mysql",
+      ],
+      ["host=db password=fake\\ fixture user=reader", "fake fixture", "postgres"],
+      ["host=db password='fake\\'s fixture' user=reader", "fake's fixture", "postgres"],
+      ["postgresql://db/shop?%70assword=fake+fixture&sslmode=disable", "fake+fixture", "postgres"],
     ];
-    for (const [connection, password] of cases) {
-      expect(redact(`auth failed: ${password}`, connection), connection).toBe("auth failed: ***");
+    for (const [connection, password, type] of cases) {
+      expect(redact(`auth failed: ${password}`, connection, type), connection).toBe(
+        "auth failed: ***",
+      );
     }
   });
 
   it("reads a backslash in a semicolon-delimited password literally, and a quoted keyword value only when it ends there", () => {
     expect(
-      redact("source fixture remains available", String.raw`Server=db;Password=fi\xture`),
+      redact(
+        "source fixture remains available",
+        String.raw`Server=db;Password=fi\xture`,
+        "sqlserver",
+      ),
     ).toBe("source fixture remains available");
     expect(
       redact(
         "source fixture remains available",
         String.raw`Server=db;Password="fi\xture";Database=shop`,
+        "sqlserver",
       ),
     ).toBe("source fixture remains available");
-    expect(redact('auth failed: password="fixture"tail', undefined)).toBe(
+    expect(redact('auth failed: password="fixture"tail', undefined, "postgres")).toBe(
       "auth failed: password=***",
     );
   });
@@ -192,6 +231,31 @@ describe("redact", () => {
       ],
       ['host=127.0.0.1 port=1 password="fake leakFAKESECRET=x last" dbname=shop', "leakFAKESECRET"],
       ["host=127.0.0.1 port=1 dbname=shop password=fake leakFAKESECRET=x", "leakFAKESECRET"],
+      ["host=127.0.0.1 port=1 password='fake' leakFAKESECRET=x dbname=shop", "leakFAKESECRET"],
+      ["host=127.0.0.1 port=1 dbname=shop sslpassword=fake leakFAKESECRET", "leakFAKESECRET"],
+      [
+        'host=127.0.0.1 port=1 sslpassword="fake leakFAKESECRET last" dbname=shop',
+        "leakFAKESECRET",
+      ],
+      ["oauth_client_secret=fake leakFAKESECRET host=127.0.0.1 port=1", "leakFAKESECRET"],
+      ["postgresql://reader@127.0.0.1:1/shop?sslpassword=fake%zzleakFAKESECRET", "leakFAKESECRET"],
+      [
+        "postgresql://reader@127.0.0.1:1/shop?oauth_client_secret=fake%zzleakFAKESECRET",
+        "leakFAKESECRET",
+      ],
+      [
+        'host=127.0.0.1 port=1 password="fake mid"leakFAKESECRET last dbname=shop',
+        "leakFAKESECRET",
+      ],
+      ["host=127.0.0.1 port=1 password=fake\tleakFAKESECRET\tdbname=shop", "leakFAKESECRET"],
+      [
+        "host=127.0.0.1 port=1 password=fake host=127.0.0.1 password=x leakFAKESECRET",
+        "leakFAKESECRET",
+      ],
+      [
+        "postgresql://reader@127.0.0.1:1/shop?password=fake%zzFAKESECRET&password=fake%zzLastFAKESECRET",
+        "FAKESECRET",
+      ],
     ];
     const instance = await DuckDBInstance.create(":memory:");
     const connection = await instance.connect();
@@ -212,10 +276,22 @@ describe("redact", () => {
     }
   }, 60_000);
 
+  it("refuses to guess how to read a connection string without its source type", () => {
+    const untyped = redact as (message: string, connection: string | undefined) => string;
+    expect(() =>
+      untyped(
+        'missing "=" after "midFAKESECRET"',
+        'password="fake midFAKESECRET last" host=127.0.0.1 application_name=a;b',
+      ),
+    ).toThrow(TypeError);
+    expect(() => untyped("ordinary diagnostic", undefined)).toThrow(TypeError);
+  });
+
   it("masks URL and keyword passwords even from another connection string", () => {
     const out = redact(
       "tried postgresql://admin:other-pw@10.0.0.1/db and password=other-pw2 too",
       "postgresql://reader:mine@db/shop",
+      "postgres",
     );
     expect(out).not.toContain("other-pw");
     expect(out).toBe("tried postgresql://admin:***@10.0.0.1/db and password=*** too");
@@ -223,6 +299,21 @@ describe("redact", () => {
 });
 
 describe("database source config", () => {
+  it("fails check and build when a source names no type", async () => {
+    const root = await project({ env: "PG_URL", table: "orders" });
+    for (const command of ["check", "build"]) {
+      const { code, report } = await cliJson(root, [command], {
+        PG_URL: "postgresql://reader:s3cr3t@127.0.0.1:1/shop",
+      });
+      expect(code, command).toBe(2);
+      expect(report.diagnostics[0], command).toMatchObject({
+        code: "HM3001",
+        pointer: "/sources/orders/type",
+        message: 'missing required property "type"',
+      });
+    }
+  });
+
   it("takes an environment variable name, never a connection string", async () => {
     const root = await project({
       type: "postgres",

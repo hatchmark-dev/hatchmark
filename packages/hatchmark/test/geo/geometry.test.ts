@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import type { Geography, GeoRegion } from "@hatchmark/render/geo/types.js";
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
+import { US_STATES } from "@hatchmark/render/geo/us-states.js";
+import { WORLD_COUNTRIES } from "@hatchmark/render/geo/world-countries.js";
 import { describe, expect, it } from "vitest";
 import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
 import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
-import type { Geography, GeoRegion } from "../../src/geo/types.js";
-import { US_COUNTIES } from "../../src/geo/us-counties.js";
-import { US_STATES } from "../../src/geo/us-states.js";
-import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 
 type Point = [number, number];
 
@@ -119,7 +119,7 @@ describe.each([
   });
 
   it(`stays within ${budget} KB gzipped`, () => {
-    const source = readFileSync(new URL(`../../src/geo/${file}`, import.meta.url));
+    const source = readFileSync(new URL(`../../../render/src/geo/${file}`, import.meta.url));
     expect(gzipSync(source, { level: 9 }).length).toBeLessThanOrEqual(budget * 1024);
   });
 });

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, MapData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { matchReports } from "../../src/compiler/map-report.js";
 import { matchRegion, regionKeySql } from "../../src/geo/aliases.js";
 import { GEOGRAPHY_DATA } from "../../src/geo/index.js";

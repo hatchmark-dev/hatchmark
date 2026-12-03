@@ -1,10 +1,10 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { chromium, webkit } from "playwright";
 import { expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 
 it("a tap in any facet panel shows that panel's tooltip only", { timeout: 600_000 }, async () => {
   const variants = GALLERY.filter((v) => v.variant.startsWith("facet"));

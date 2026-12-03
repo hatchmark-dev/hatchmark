@@ -1,7 +1,7 @@
 import path from "node:path";
+import type { DashboardData, Value } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, Value } from "../../src/compiler/dashboard-data.js";
-import { renderFragment } from "../../src/render/page.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

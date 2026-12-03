@@ -1,6 +1,6 @@
+import { renderDashboardPage } from "@hatchmark/render/page.js";
 import { expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { renderDashboardPage } from "../../src/render/page.js";
 
 const ASSETS = { runtime: "data:text/javascript,", fonts: {} };
 

@@ -1,8 +1,8 @@
+import type { BarData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData, renderChartSvg } from "@hatchmark/render/index.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { BarData, DashboardData } from "../../src/compiler/dashboard-data.js";
-import { chartRuntimeData, renderChartSvg } from "../../src/render/index.js";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
 
 function variant(name: string): { block: BarData; data: DashboardData } {
   const data = GALLERY.find((v) => v.variant === name)?.data;

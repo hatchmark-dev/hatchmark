@@ -1,3 +1,5 @@
+import { US_STATE_ENTRIES } from "@hatchmark/render/geo/aliases-us.js";
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
 import { describe, expect, it } from "vitest";
 import {
   ambiguousRegionAliases,
@@ -9,10 +11,8 @@ import {
   regionName,
 } from "../../src/geo/aliases.js";
 import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
-import { US_STATE_ENTRIES } from "../../src/geo/aliases-us.js";
 import { WORLD_ALIASES } from "../../src/geo/aliases-world.js";
 import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
-import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
 
 const idOf = (geo: GeoId, raw: string | number) => {

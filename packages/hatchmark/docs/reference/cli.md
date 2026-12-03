@@ -165,8 +165,11 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   both offer.
 - `--where` passes each value as written, so a number column compares exactly. `!=` keeps rows
   where the column is empty, as the `neq` filter does.
-- A question with no single answer, such as `--compare` with `--by` or `--limit` on a series, is
-  HM3007.
+- A question with no single answer, such as `--compare previous_period` with `--by` or `--limit`
+  on a series, is HM3007. `--compare none` with `--grain` or `--by` changes nothing.
+- With `--dashboard` and nothing else that changes the page, a series or rows answer reads the
+  page at its own comparison, so it gives the numbers the page's charts and tables show. Charts
+  and tables show no comparison, so neither does the answer: its `window.compare` is `none`.
 - Diagnostics about the data give only their code and title, since their text can quote data;
   `check` and `build` print the details.
 - Human output prints the formatted values, or a Markdown table of at most 50 rows, then the
@@ -221,7 +224,7 @@ average over the window keep `for <window>`.
 ### The whole question as JSON
 
 `--query` takes the fields `metrics`, `range`, `as_of`, `compare`, `grain`, `by`, `filters`,
-`segments`, `sort`, `limit` and `dashboard`. `range` takes every range form and `filters` every
+`segments`, `sort`, `limit`, `dashboard` and `block`. `range` takes every range form and `filters` every
 filter operator of the [dashboard grammar](dashboards.md), except `in_table` and `not_in_table`:
 put those in a segment and name it in `segments`. Either one in `filters` is HM3007, with a JSON
 Pointer to the field.
@@ -229,6 +232,25 @@ Pointer to the field.
 ```sh
 hatchmark query --query '{"metrics":["revenue"],"range":"year_to_date","by":["region"],"filters":[{"column":"plan","op":"in","values":["Growth","Enterprise"]}]}'
 ```
+
+### One block of a dashboard
+
+`dashboard` with `block`, a block id as `list_dashboards` gives it, answers with exactly the
+numbers that block shows, for any block type: a chart, a table, a map, a waterfall or a cohort.
+The block brings its own metrics, grain and groups, so `metrics`, `grain`, `by`, `sort` and
+`limit` are HM3007 beside it. `range`, `as_of`, `compare`, `filters` and `segments` read the
+block as the page would under them. A range the page's period filter offers, a filter that picks
+values a page select offers, and segments the page's segment control offers read the page with
+that pick, as a reader would see it; `segments: []` clears the selection.
+
+```sh
+hatchmark query --query '{"dashboard":"revenue","block":"waterfall_5"}'
+```
+
+The answer has `kind: "block"` and `block`: the dashboard, the block's id and type, and `data`,
+every number of the block as the page assembles it. A KPI also gives `values`, a line or area
+over time `series`, and a table `rows`, each with its formatted text. `matches` names the block
+when the question reads the page at its defaults.
 
 ## mcp
 
@@ -239,7 +261,7 @@ the project at `--cwd`, over stdin and stdout.
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_metrics`    | Every metric with its label, description, type, format and the dashboards that show it, plus the segments. `search` matches words in names, labels and descriptions. Reads files only. |
 | `describe_metric` | One metric's description, definition summary, format, whether it adds up across groups, its grains, and the columns a question may use, each with up to 20 values from the data.       |
-| `query_metric`    | The answer `hatchmark query --query` gives for the same JSON: values, a series or rows with their formatted text, as-of date and definitions.                                          |
+| `query_metric`    | The answer `hatchmark query --query` gives for the same JSON: values, a series, rows or one dashboard block, with their formatted text, as-of date and definitions.                    |
 | `list_dashboards` | Every dashboard with its period, filters and blocks, and the metrics each block shows. Reads files only.                                                                               |
 
 - No tool changes data or files, and every tool is marked read-only.

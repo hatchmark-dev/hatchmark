@@ -1,7 +1,11 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import type {
+  DashboardData,
+  KpiData,
+  TableData,
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, describe, expect, it } from "vitest";
-import type { DashboardData, KpiData, TableData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { resolvePageState } from "../../src/compiler/page-state.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";

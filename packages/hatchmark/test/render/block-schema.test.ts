@@ -1,8 +1,8 @@
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { blockPayload } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { BLOCK_SCHEMA_FILE, blockSchema } from "../../scripts/block-schema.ts";
 import { breakingChanges } from "../../scripts/block-schema-compat.ts";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
-import { blockPayload } from "../../src/render/index.js";
 import { SCHEMA_FILES } from "../../src/spec/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 import { blockValidator, readSchema } from "./block-validator.js";

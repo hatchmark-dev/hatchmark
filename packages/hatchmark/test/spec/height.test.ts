@@ -1,6 +1,6 @@
+import { HEIGHT_PRESETS, layoutItems } from "@hatchmark/render/spec/layout.js";
 import { describe, expect, it } from "vitest";
 import { checkReferences, parseSpecFile } from "../../src/spec/index.js";
-import { HEIGHT_PRESETS, layoutItems } from "../../src/spec/layout.js";
 import { fromYaml, toYaml } from "../yaml.js";
 import { applyFix, DASHBOARD, projectFrom } from "./helpers.js";
 

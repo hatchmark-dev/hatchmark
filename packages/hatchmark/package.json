@@ -1,7 +1,25 @@
 {
   "name": "hatchmark",
   "version": "0.1.0",
-  "description": "Agent-first dashboard renderer: short YAML specs in, correct and consistent dashboards out.",
+  "description": "Open-source BI for people and agents. Metrics and pages as code, beautiful charts, one number for your whole team.",
+  "keywords": [
+    "business-intelligence",
+    "bi",
+    "dashboards",
+    "dashboards-as-code",
+    "metrics",
+    "semantic-layer",
+    "data-visualization",
+    "charts",
+    "analytics",
+    "yaml",
+    "duckdb",
+    "mcp",
+    "ai-agents",
+    "cli"
+  ],
+  "homepage": "https://hatchmark.dev",
+  "bugs": "https://github.com/hatchmark-dev/hatchmark/issues",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {
@@ -31,13 +49,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && vite build && vite build --mode periods && vite build --mode freshness && node ../elements/scripts/build-served.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p runtime/tsconfig.json",
-    "gen:schema": "pnpm build && node scripts/write-schemas.ts",
+    "gen:schema": "pnpm --filter \"hatchmark...\" build && node scripts/write-schemas.ts",
     "gen:text-metrics": "node scripts/gen-text-metrics.ts",
     "gen:boundaries": "node scripts/build-boundaries.ts",
     "prepack": "node -e \"for (const f of ['LICENSE', 'NOTICE']) require('fs').copyFileSync('../../' + f, f)\""
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
+    "@hatchmark/render": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "@vercel/detect-agent": "^1.2.7",
     "d3-array": "^3.2.5",

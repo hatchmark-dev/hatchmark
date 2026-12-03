@@ -1,4 +1,4 @@
-import type { BarListData, BarListRow } from "../src/compiler/dashboard-data.js";
+import type { BarListData, BarListRow } from "@hatchmark/render/compiler/dashboard-data.js";
 import { COUNTRIES, dashboard, OCT, round } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";
 

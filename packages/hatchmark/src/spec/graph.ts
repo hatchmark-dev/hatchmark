@@ -1,3 +1,4 @@
+import { textMetrics, titleMetrics } from "@hatchmark/render/spec/text.js";
 import { hasColumn } from "./columns.js";
 import { normalizePath } from "./common.js";
 import { isFileSource, type Source } from "./config.js";
@@ -6,8 +7,7 @@ import { heatmapCategorySources } from "./heatmap.js";
 import type { Filter, Metric, Target } from "./metric.js";
 import type { Project } from "./project.js";
 import { metricDeps } from "./semantics.js";
-import { textMetrics, titleMetrics } from "./text.js";
-import { mapValues } from "./units.js";
+import { blockId, mapValues } from "./units.js";
 
 export interface DashboardDependencies {
   /** Metrics the dashboard uses, including those reached through ratios, formulas and per_entity. */
@@ -21,32 +21,94 @@ export interface DashboardDependencies {
 function metricRefs(project: Project, name: string): string[] {
   const spec = project.dashboards.get(name)?.spec;
   if (spec === undefined) return [];
-  const out: string[] = [];
-  for (const { block } of leafBlocks(spec.blocks)) {
-    if (
-      block.type === "kpi" ||
-      block.type === "bar_list" ||
-      block.type === "cohort" ||
-      block.type === "pie" ||
-      block.type === "donut"
-    )
-      out.push(block.metric);
-    else if (block.type === "scatter") {
-      out.push(block.x, block.y, ...(block.size === undefined ? [] : [block.size]));
-    } else if (block.type === "map") {
-      if (mapCategory(project, block) === undefined) out.push(...mapValues(block));
-    } else if (block.type === "text") {
-      out.push(...textMetrics(block.markdown));
-    } else if (block.type === "waterfall") {
-      out.push(block.metric, ...block.steps);
-    } else if (block.type === "funnel") {
-      out.push(...block.steps);
-    } else if (block.type === "heatmap") {
-      out.push(block.value);
-    } else out.push(...block.metrics);
-    out.push(...titleMetrics(block.title));
+  return leafBlocks(spec.blocks).flatMap(({ block }) => blockMetricRefs(project, block));
+}
+
+function blockMetricRefs(project: Project, block: LeafBlock): string[] {
+  return [...shownMetrics(project, block), ...titleMetrics(block.title)];
+}
+
+function shownMetrics(project: Project, block: LeafBlock): string[] {
+  switch (block.type) {
+    case "kpi":
+    case "bar_list":
+    case "cohort":
+    case "pie":
+    case "donut":
+      return [block.metric];
+    case "scatter":
+      return [block.x, block.y, ...(block.size === undefined ? [] : [block.size])];
+    case "map":
+      return mapCategory(project, block) === undefined ? mapValues(block) : [];
+    case "text":
+      return textMetrics(block.markdown);
+    case "waterfall":
+      return [block.metric, ...block.steps];
+    case "funnel":
+      return block.steps;
+    case "heatmap":
+      return [block.value];
+    default:
+      return block.metrics;
   }
-  return out;
+}
+
+function metricClosure(project: Project, names: readonly string[]): Set<string> {
+  const found = new Set<string>();
+  const visit = (name: string): void => {
+    if (found.has(name)) return;
+    found.add(name);
+    const metric = project.metrics.get(name)?.spec;
+    if (metric !== undefined) for (const dep of metricDeps(metric)) visit(dep);
+  };
+  for (const name of names) visit(name);
+  return found;
+}
+
+/**
+ * Every metric whose numbers each block of a dashboard can reveal, by block id: the metrics it
+ * shows, those its title and text name, and everything those are built from (ratio operands,
+ * formula references, a per_entity metric's own metric), transitively. Sorted.
+ */
+export function blockMetricSets(project: Project, dashboard: string): Map<string, string[]> {
+  const spec = project.dashboards.get(dashboard)?.spec;
+  return new Map(
+    leafBlocks(spec?.blocks ?? []).map(({ block, index }) => [
+      blockId(block, index),
+      [...metricClosure(project, blockMetricRefs(project, block))].sort(),
+    ]),
+  );
+}
+
+/**
+ * Every source each block of a dashboard reads rows from, by block id: those of its metric set
+ * (readSources), a category map's or heatmap's source, and its target's table. Sorted.
+ */
+export function blockSources(project: Project, dashboard: string): Map<string, string[]> {
+  const spec = project.dashboards.get(dashboard)?.spec;
+  const metrics = new Map<string, Metric>();
+  for (const [name, file] of project.metrics) if (file.spec) metrics.set(name, file.spec);
+  return new Map(
+    leafBlocks(spec?.blocks ?? []).map(({ block, index }) => {
+      const found = new Set<string>();
+      for (const name of metricClosure(project, blockMetricRefs(project, block)))
+        for (const source of readSources(project, name)) found.add(source);
+      const category = mapCategory(project, block)?.source;
+      if (category !== undefined) found.add(category);
+      const table = blockTarget(block, metrics)?.target.table;
+      if (table !== undefined) found.add(table);
+      if (block.type === "heatmap") {
+        const sources = heatmapCategorySources(
+          block,
+          project.metrics,
+          project.config.spec?.sources ?? {},
+          project.columns,
+        );
+        if (sources.length === 1) found.add(sources[0] as string);
+      }
+      return [blockId(block, index), [...found].sort()];
+    }),
+  );
 }
 
 /**

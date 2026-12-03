@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERSION } from "../../version.js";
+import { VERSION } from "@hatchmark/render/version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandResult, EXIT } from "../io.js";
 import { packageRoot } from "../package-root.js";

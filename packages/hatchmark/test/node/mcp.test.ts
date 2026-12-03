@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,6 +11,8 @@ import { run } from "../../src/cli/main.js";
 import { createHatchmarkServer, MCP_MAX_RESULT, MCP_MAX_TEXT_LINES } from "../../src/mcp/index.js";
 import { nodeMcpHost } from "../../src/node/index.js";
 import { copyProject, EXAMPLE, removeProjects, writeProject } from "./fixture.js";
+
+const NORTHWIND = fileURLToPath(new URL("../../../../examples/northwind-cloud/", import.meta.url));
 
 type Result = {
   isError?: boolean;
@@ -141,6 +144,49 @@ describe("hatchmark MCP server", () => {
     const cli = JSON.parse(stdout);
     expect(answer.structuredContent?.values).toEqual(cli.values);
     expect(answer.content[0]?.text).toContain(cli.values[0].formatted);
+  });
+
+  it("answers a dashboard block with the numbers hatchmark query gives for it", async () => {
+    const at = await copyProject(NORTHWIND, "hatchmark-mcp-blocks-");
+    const c = await connect(at);
+    const listed = await call(c, "list_dashboards", {});
+    const page = field<{ name: string; blocks: { id: string; type: string }[] }>(
+      listed,
+      "dashboards",
+    ).find((d) => d.name === "revenue");
+    expect(page?.blocks.length).toBeGreaterThan(0);
+    for (const block of page?.blocks ?? []) {
+      const answer = await call(c, "query_metric", { dashboard: "revenue", block: block.id });
+      expect(answer.isError).toBeFalsy();
+      expect(answer.structuredContent?.kind).toBe("block");
+      expect(answer.structuredContent?.block).toMatchObject({ id: block.id, type: block.type });
+      expect(answer.content[0]?.text).toContain(`Block ${block.id} (${block.type})`);
+    }
+    const bridge = page?.blocks.find((b) => b.type === "waterfall")?.id;
+    const asked = await call(c, "query_metric", { dashboard: "revenue", block: bridge });
+    let stdout = "";
+    await run(
+      [
+        "query",
+        "--query",
+        JSON.stringify({ dashboard: "revenue", block: bridge }),
+        "--cwd",
+        at,
+        "--json",
+      ],
+      {
+        stdout: (t) => {
+          stdout += t;
+        },
+        stderr: () => {},
+        cwd: at,
+        env: {},
+        stdoutIsTTY: false,
+        isAgent: async () => false,
+      },
+    );
+    expect(asked.structuredContent?.block).toEqual(JSON.parse(stdout).block);
+    await rm(at, { recursive: true, force: true });
   });
 
   it("lists, describes and finds metrics and dashboards from the project's files", async () => {

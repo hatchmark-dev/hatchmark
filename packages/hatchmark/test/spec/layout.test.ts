@@ -1,6 +1,6 @@
+import { layoutItems } from "@hatchmark/render/spec/layout.js";
 import { describe, expect, it } from "vitest";
 import { checkReferences } from "../../src/spec/index.js";
-import { layoutItems } from "../../src/spec/layout.js";
 import { fromYaml } from "../yaml.js";
 import { applyFix, DASHBOARD, projectFrom } from "./helpers.js";
 

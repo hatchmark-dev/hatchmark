@@ -1,3 +1,5 @@
+import { type GroupDirection, HEIGHT_PRESETS } from "@hatchmark/render/spec/layout.js";
+import { titleReferences } from "@hatchmark/render/spec/text.js";
 import { z } from "zod";
 import {
   columnName,
@@ -12,8 +14,6 @@ import {
   scalar,
   schemaRef,
 } from "./common.js";
-import { type GroupDirection, HEIGHT_PRESETS } from "./layout.js";
-import { titleReferences } from "./text.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   FACET_PANELS,

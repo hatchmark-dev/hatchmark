@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, TableData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DashboardData, TableData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
@@ -374,7 +374,16 @@ const strip = (data: unknown, k: string) =>
     : {
         ...(data as DashboardData),
         blocks: (data as DashboardData).blocks.map((b) =>
-          b.type === "map" ? { ...b, match: undefined, pick: undefined } : b,
+          b.type === "map"
+            ? { ...b, match: undefined, pick: undefined }
+            : b.type === "bar_list"
+              ? {
+                  ...b,
+                  rows: b.rows.filter((r) => r.value !== 0),
+                  more: undefined,
+                  pick: undefined,
+                }
+              : b,
         ),
       };
 function compareBlocks(label: string, natRaw: unknown, sqlRaw: unknown, k: string) {

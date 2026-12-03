@@ -308,5 +308,6 @@ with neither an update time nor a banner.
 
 `hatchmark serve` runs the same way wherever Hatchmark is installed. Its state directory defaults
 to `.hatchmark/serve` in the project; `--state-dir` or `HATCHMARK_STATE_DIR` moves it outside.
+`HATCHMARK_STATE_DIR` also holds the build cache and database copies of every other command.
 Run it under a process manager such as systemd, and stop it with SIGTERM: it stops the build in
 progress and exits.

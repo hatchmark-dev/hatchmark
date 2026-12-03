@@ -1,7 +1,7 @@
+import type { DashboardData, ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { COUNTY_GROWTH } from "../../gallery/county-growth.js";
 import { colored } from "../../gallery/scatter-colors.js";
 import { SCATTER_COUNTIES } from "../../gallery/scatter-counties.js";
-import type { DashboardData, ScatterData } from "../../src/compiler/dashboard-data.js";
 
 export const countyVariant = (name: string) => {
   const found = SCATTER_COUNTIES.find((v) => v.variant === name);

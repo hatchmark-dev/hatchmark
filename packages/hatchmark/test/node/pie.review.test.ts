@@ -1,7 +1,7 @@
 import path from "node:path";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { PieData } from "../../src/compiler/index.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -189,7 +189,7 @@ it("on an all-negative donut, states the real total and what it left out instead
 
 it("wraps long key names instead of shortening them (gallery donut-long-labels)", async () => {
   const { GALLERY } = await import("../../gallery/variants.js");
-  const { renderChartSvg } = await import("../../src/render/index.js");
+  const { renderChartSvg } = await import("@hatchmark/render/index.js");
   const data = GALLERY.find((v) => v.variant === "donut-long-labels")?.data;
   if (!data) throw new Error("no donut-long-labels variant");
   for (let width = 300; width <= 1200; width += 10) {

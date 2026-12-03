@@ -1,9 +1,9 @@
+import type { Bounds, Focus } from "@hatchmark/render/geo/focus.js";
+import { SPLIT_FROM } from "@hatchmark/render/geo/world-parts.js";
 import { editDistance } from "../diagnostics/suggest.js";
 import { matchRegion } from "./aliases.js";
-import type { Bounds, Focus } from "./focus.js";
 import { WORLD_COUNTRY_ENTRIES } from "./world-codes.js";
 import { M49_AREAS, M49_COUNTRIES } from "./world-m49.js";
-import { SPLIT_FROM } from "./world-parts.js";
 
 export interface FocusPreset {
   name: string;
