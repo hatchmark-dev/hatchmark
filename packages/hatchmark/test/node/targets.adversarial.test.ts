@@ -182,6 +182,7 @@ interface Case {
   barGrain: Unit;
   clip: boolean;
   anchors: { week: string; quarter: string; year: string };
+  lastOrder: number;
 }
 
 let oracle: Oracle;
@@ -401,6 +402,7 @@ async function makeCase(seed: number) {
     barGrain,
     clip,
     anchors,
+    lastOrder: end,
   };
   return { c, root, project };
 }
@@ -459,11 +461,14 @@ function check(seed: number, c: Case, data: DashboardData, codes: Set<string>): 
     }
     return out;
   };
-  const through = data.horizons.find((h) => h.source === "orders")?.through ?? "";
-  const horizon = Math.min(
-    wallMs(through, c.tz),
+  const measured = Math.min(
+    wallMs(new Date(c.lastOrder).toISOString(), c.tz),
     c.fixed === undefined ? Number.POSITIVE_INFINITY : ms(c.fixed) + DAY,
   );
+  const explicit = typeof c.range === "object" && c.range !== null && "start" in c.range;
+  const lastComplete = Math.floor(measured / DAY) * DAY;
+  const horizon =
+    explicit && ms((c.range as { end: string }).end) > lastComplete ? lastComplete : measured;
   const hiddenFilter = c.select !== undefined && c.inline;
   let prorated = false;
   let missing = false;
@@ -472,7 +477,11 @@ function check(seed: number, c: Case, data: DashboardData, codes: Set<string>): 
   const windowTarget = (vals: Map<string, number>) => {
     const span = k.current;
     if (span === undefined) return { value: null as number | null };
-    const endAt = span.endAt === undefined ? ms(span.end) : wall(span.endAt);
+    const endAt = explicit
+      ? Math.min(horizon, ms((c.range as { end: string }).end))
+      : span.endAt === undefined
+        ? ms(span.end)
+        : wall(span.endAt);
     if (c.spec.kind === "point") return { value: pointOracle(vals, c.spec, endAt) };
     const period =
       c.rangeKind === "to_date"
@@ -490,7 +499,9 @@ function check(seed: number, c: Case, data: DashboardData, codes: Set<string>): 
           }
         : c.rangeKind === "last"
           ? { start: span.start, end: span.end }
-          : { start: data.period.current?.start ?? "", end: data.period.current?.end ?? "" };
+          : explicit
+            ? (c.range as { start: string; end: string })
+            : { start: data.period.current?.start ?? "", end: data.period.current?.end ?? "" };
     const full = flowOracle(vals, c.spec, period.start, period.end);
     prorated ||= full.prorated;
     if (full.value === null) return { value: null };

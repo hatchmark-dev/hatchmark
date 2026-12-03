@@ -802,10 +802,15 @@ async function oracle(built: Awaited<ReturnType<typeof build>>): Promise<string[
     );
   }
   const asOfDay = g.fixed ? dn(g.fixed) : dn(nodeWall);
-  const horizon = Math.min(
+  const measured = Math.min(
     maxWall + 0.001,
     g.fixed ? (dn(g.fixed) + 1) * DAY_MS : Number.POSITIVE_INFINITY,
   );
+  const lastComplete = Math.floor(measured / DAY_MS) * DAY_MS;
+  const horizon =
+    g.rangeKind === "explicit" && dn((g.range as { end: string }).end) * DAY_MS > lastComplete
+      ? lastComplete
+      : measured;
 
   const k = data.blocks.find((b) => b.id === "k") as KpiData;
   const cur = k.current;
@@ -832,9 +837,11 @@ async function oracle(built: Awaited<ReturnType<typeof build>>): Promise<string[
     fail("HARNESS period start", data.period.current, ds(period.s));
   }
   const windowEnd = cur
-    ? cur.endAt === undefined
-      ? dn(cur.end) * DAY_MS
-      : wallMs(cur.endAt)
+    ? g.rangeKind === "explicit"
+      ? Math.min(horizon, dn((g.range as { end: string }).end) * DAY_MS)
+      : cur.endAt === undefined
+        ? dn(cur.end) * DAY_MS
+        : wallMs(cur.endAt)
     : undefined;
   const pending: (() => void)[] = [];
   const proratedB = new Set<string>();
