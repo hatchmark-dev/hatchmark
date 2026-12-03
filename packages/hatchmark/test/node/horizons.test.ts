@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { explainDashboard, type KpiData } from "../../src/compiler/index.js";
+import { explainDashboard, type KpiData, type LineData } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
@@ -16,6 +16,7 @@ async function project(options: {
   range?: unknown;
   timezone?: string;
   metrics?: Record<string, unknown>;
+  blocks?: unknown[];
 }) {
   const metrics = options.metrics ?? {
     revenue: metric({
@@ -48,7 +49,10 @@ async function project(options: {
         range: options.range ?? "all_time",
         compare: "none",
       },
-      blocks: Object.keys(metrics).map((m) => ({ type: "kpi", id: m, metric: m })),
+      blocks: [
+        ...Object.keys(metrics).map((m) => ({ type: "kpi", id: m, metric: m })),
+        ...(options.blocks ?? []),
+      ],
     },
   });
 }
@@ -409,12 +413,30 @@ describe("horizon edges", () => {
             time: "ordered_at",
           }),
         },
+        blocks: [
+          { type: "line", id: "daily", metrics: ["revenue"], grain: "day" },
+          {
+            type: "line",
+            id: "weekly",
+            metrics: ["revenue"],
+            grain: { unit: "week", anchor: "monday" },
+          },
+        ],
       }),
     );
     expect(data?.horizons[0]?.through).toBe("2026-11-01T06:30:00.000001Z");
     expect(value("revenue")).toBe(10);
     const revenue = data?.blocks.find((b) => b.id === "revenue") as KpiData;
     expect(revenue.current).toEqual({ start: "2026-10-30", end: "2026-11-01" });
+    const daily = data?.blocks.find((b) => b.id === "daily") as LineData;
+    expect(daily.axis.buckets).toEqual(["2026-10-30", "2026-10-31"]);
+    expect(daily.series[0]?.values).toEqual([0, 10]);
+    const weekly = data?.blocks.find((b) => b.id === "weekly") as LineData;
+    expect(weekly.axis.buckets).toEqual(["2026-10-26"]);
+    expect(weekly.series[0]?.values).toEqual([10]);
+    expect(weekly.series[0]?.partial).toMatchObject([
+      { index: 0, days: 6, through: "2026-11-01T00:00:00" },
+    ]);
   });
 
   it("ends a DATE source at the first instant of the next day where DST starts at midnight", async () => {

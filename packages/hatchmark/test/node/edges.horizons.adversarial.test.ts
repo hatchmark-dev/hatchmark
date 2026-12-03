@@ -230,6 +230,7 @@ const PERIODS: Period[] = [
   { asOf: "2026-12-02", range: "month_to_date" },
   { asOf: "latest_data", range: "last_complete_month" },
   { asOf: "2026-11-25", range: "last_30_days" },
+  { asOf: "2026-11-04", range: { start: "2026-03-05", end: "2026-10-14" } },
 ];
 
 const ALL_PROJECTS = [
@@ -239,7 +240,7 @@ const ALL_PROJECTS = [
 ];
 const SWEEP = process.env.HM_SWEEP === "full";
 const PROJECTS = SWEEP ? ALL_PROJECTS : ALL_PROJECTS.slice(0, 1);
-const CI_PERIODS = [0, 4, 7, 9];
+const CI_PERIODS = [0, 4, 7, 9, 10];
 
 function blockSpec(d: Def, pi: number) {
   return {
@@ -384,6 +385,7 @@ function context(world: World, period: Period): Ctx {
   const r = period.range;
   let start: string;
   let end = next;
+  let wholeDays = false;
   if (r === "last_30_days") start = addDays(tDay, -29);
   else if (typeof r === "object" && r !== null && "last" in r)
     start = addDays(tDay, -((r as { last: number }).last - 1));
@@ -397,11 +399,11 @@ function context(world: World, period: Period): Ctx {
     const e = r as { start: string; end: string };
     const lastComplete = localOf(page).slice(0, 10);
     start = e.start;
+    wholeDays = e.end > lastComplete;
     end = [e.end, next, lastComplete].reduce((a, b) => (a < b ? a : b));
   }
   if (r !== "last_complete_month")
     end = pageNext <= start ? start : pageNext < end ? pageNext : end;
-  const wholeDays = typeof r === "object" && r !== null && "start" in r;
   return { T, start, end, wholeDays, src: world.src };
 }
 
