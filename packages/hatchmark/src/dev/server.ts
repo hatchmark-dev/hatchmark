@@ -91,7 +91,8 @@ const DEBOUNCE_MS = 20;
 // second save inside that window gets no event.
 const RECHECK_MS = 100;
 // Many editors save by truncating the file and then writing it, so the watcher can report a file
-// that is still empty. Rebuilds keep reading its last content until it is written or the wait ends.
+// that is still empty. Rebuilds keep reading its content from the last successful rebuild until it
+// is written, removed, or the wait ends.
 const EMPTY_SAVE_WAIT_MS = 1000;
 const EMPTY_POLL_MS = 10;
 const INDEX = "/";
@@ -238,17 +239,21 @@ export async function startDevServer(
   const deps = options.deps ?? { createExecutor: createDuckDbExecutor, runDashboard };
   const env = options.env ?? process.env;
   const databases = createDatabaseStore({ root, env });
-  const texts = new Map<string, string>();
-  const held = new Set<string>();
+  let texts = new Map<string, string>();
+  let reading: Map<string, string> | undefined;
+  const held = new Map<string, object>();
+  const forget = (file: string) => {
+    texts.delete(file);
+    reading?.delete(file);
+    held.delete(file);
+  };
   const nodeHost = nodeProjectHost(root, env, databases);
   const host: ProjectHost = {
     ...nodeHost,
     readText: async (file) => {
       const at = projectPath(root, file);
-      const text = await nodeHost.readText(file);
-      if (held.has(at)) return texts.get(at);
-      if (text === undefined) texts.delete(at);
-      else if (text !== "") texts.set(at, text);
+      const text = (held.has(at) ? texts.get(at) : undefined) ?? (await nodeHost.readText(file));
+      if (text) reading?.set(at, text);
       return text;
     },
   };
@@ -341,8 +346,10 @@ export async function startDevServer(
     for (const file of changed === "all" ? [] : changed) {
       const now = await stat(file).catch(() => undefined);
       stamps.set(file, now ? stampOf(now) : "missing");
-      if (now?.size === 0 && texts.has(file)) hold(file);
+      if (now === undefined) forget(file);
+      else if (now.size === 0 && texts.has(file)) hold(file);
     }
+    reading = new Map();
     const loaded = await loadProject(host);
     const next = loaded.project;
     const spec = next?.config.spec;
@@ -519,11 +526,10 @@ export async function startDevServer(
       }
       indexKey = key;
     }
-    report(
-      dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]),
-      updates,
-      performance.now() - started,
-    );
+    const diagnostics = dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]);
+    texts = diagnostics.some((d) => d.severity === "error") ? new Map() : (reading ?? new Map());
+    reading = undefined;
+    report(diagnostics, updates, performance.now() - started);
   };
 
   const report = (diagnostics: Diagnostic[], updates: PageEvent[], ms: number) => {
@@ -564,13 +570,14 @@ export async function startDevServer(
   const rechecks = new Set<ReturnType<typeof setTimeout>>();
   const hold = (file: string) => {
     if (held.has(file)) return;
-    held.add(file);
+    const token = {};
+    held.set(file, token);
     const deadline = performance.now() + (options.emptySaveWaitMs ?? EMPTY_SAVE_WAIT_MS);
     const poll = () => {
       const timeout = setTimeout(async () => {
         rechecks.delete(timeout);
         const now = await stat(file).catch(() => undefined);
-        if (closed) return;
+        if (closed || held.get(file) !== token) return;
         if (now?.size === 0 && performance.now() < deadline) return poll();
         held.delete(file);
         if (now?.size === 0) texts.delete(file);
@@ -599,6 +606,8 @@ export async function startDevServer(
     chain = chain.then(() =>
       rebuild(changed).catch((error: unknown) => {
         options.log(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+        texts = new Map();
+        reading = undefined;
         report([...projectDiagnostics, internal(error)], [], 0);
       }),
     );
@@ -669,7 +678,11 @@ export async function startDevServer(
     configureServer(server) {
       watcherReady = waitForWatcher(server.watcher, WATCH_READY_MS);
       watcherReady.catch(() => undefined);
-      server.watcher.on("all", (_event, file) => onFile(path.resolve(file)));
+      server.watcher.on("all", (event, file) => {
+        const at = path.resolve(file);
+        if (event === "unlink") forget(at);
+        onFile(at);
+      });
       server.ws.on("hatchmark:ready", (data: { version?: string }, client) => {
         client.send(data.version === version() ? "hatchmark:live" : "hatchmark:reload", {});
       });

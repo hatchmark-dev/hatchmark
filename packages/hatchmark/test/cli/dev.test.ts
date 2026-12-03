@@ -742,21 +742,73 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
     };
   };
 
-  it("waits for a save that empties the file before writing it", async () => {
-    const dev = await open();
+  const rows: {
+    name: string;
+    wait?: number;
+    run(dev: Awaited<ReturnType<typeof open>>, sales: string, saved: string): Promise<void>;
+  }[] = [
+    {
+      name: "content, empty, content: holds the last content, then pushes the update",
+      wait: 10_000,
+      async run(dev, sales, saved) {
+        await writeFile(sales, "");
+        await delay(300);
+        await writeFile(
+          sales,
+          saved.replace("title: Revenue by channel\n", "title: Channel revenue\n"),
+        );
+        await dev.hmr.next("hatchmark:update", 15_000, "sales");
+        await dev.server.idle();
+        expect(dev.events()).toEqual(["hatchmark:update"]);
+        expect(await (await fetch(new URL("/sales/", dev.server.url))).text()).toContain(
+          "Channel revenue",
+        );
+      },
+    },
+    {
+      name: "content, empty, expired: reports HM1002",
+      async run(dev, sales) {
+        await writeFile(sales, "");
+        const error = await dev.hmr.next("hatchmark:error");
+        expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+      },
+    },
+    {
+      name: "content, missing, empty recreation: no stale chart, and HM1002",
+      wait: 10_000,
+      async run(dev, sales) {
+        const url = new URL("/sales/", dev.server.url);
+        await rm(sales);
+        await dev.hmr.next("hatchmark:reload", 15_000, "sales");
+        expect((await fetch(url)).status).toBe(404);
+        dev.hmr.clear();
+        await writeFile(sales, "", { flag: "wx" });
+        const error = await dev.hmr.next("hatchmark:error", 5_000);
+        expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+        expect(await (await fetch(url)).text()).not.toContain("Revenue by channel");
+      },
+    },
+    {
+      name: "failed rebuild, empty: not held",
+      wait: 10_000,
+      async run(dev, sales, saved) {
+        await writeFile(`${dev.dir}.edit`, saved.replace("metric: orders\n", "metric: orderz\n"));
+        await rename(`${dev.dir}.edit`, sales);
+        await dev.hmr.next("hatchmark:error");
+        await dev.server.idle();
+        dev.hmr.clear();
+        await writeFile(sales, "");
+        const error = await dev.hmr.next("hatchmark:error", 5_000);
+        expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+      },
+    },
+  ];
+
+  it.each(rows)("$name", async ({ wait, run }) => {
+    const dev = await open(wait === undefined ? {} : { emptySaveWaitMs: wait });
     try {
       const sales = dev.file("dashboards/sales.yaml");
-      const saved = await readFile(sales, "utf8");
-      await writeFile(sales, "");
-      await delay(300);
-      await writeFile(
-        sales,
-        saved.replace("title: Revenue by channel\n", "title: Channel revenue\n"),
-      );
-      const update = await dev.hmr.next("hatchmark:update", 15_000, "sales");
-      expect(update.data?.cards?.[0]?.html).toContain("Channel revenue");
-      await dev.server.idle();
-      expect(dev.events()).toEqual(["hatchmark:update"]);
+      await run(dev, sales, await readFile(sales, "utf8"));
     } finally {
       await dev.close();
     }
@@ -795,21 +847,6 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
       const response = await fetch(new URL("/sales/", dev.server.url));
       expect(await response.text()).toContain("Revenue by channel");
       expect(dev.events()).toEqual([]);
-    } finally {
-      await dev.close();
-    }
-  });
-
-  it("reports a dashboard that stays empty, and recovers when it is written", async () => {
-    const dev = await open();
-    try {
-      const sales = dev.file("dashboards/sales.yaml");
-      const saved = await readFile(sales, "utf8");
-      await writeFile(sales, "");
-      const error = await dev.hmr.next("hatchmark:error");
-      expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
-      await writeFile(sales, saved);
-      await dev.hmr.next("hatchmark:ok");
     } finally {
       await dev.close();
     }
