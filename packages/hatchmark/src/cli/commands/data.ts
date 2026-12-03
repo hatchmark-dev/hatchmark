@@ -10,10 +10,10 @@ import {
   type DataSession,
   MissingSource,
   nodeProjectHost,
-  OutsideProject,
   openDataSession,
   QueryRejected,
   SourceReadError,
+  SourceRefused,
 } from "../../node/index.js";
 import {
   CONFIG_FILE,
@@ -166,7 +166,7 @@ export async function data(
       },
     );
   } catch (error) {
-    if (error instanceof DatabaseError || error instanceof OutsideProject) {
+    if (error instanceof DatabaseError || error instanceof SourceRefused) {
       return report(ctx, [
         {
           code: error.code,

@@ -40,7 +40,6 @@ import { regionName } from "../geo/aliases.js";
 import { resolveFocus } from "../geo/focus-presets.js";
 import {
   foldColumn,
-  GLOB_CHARACTERS,
   type Grain,
   grainKey,
   keyComparison,
@@ -48,13 +47,7 @@ import {
   sameColumn,
   typeKind,
 } from "./common.js";
-import {
-  isFileSource,
-  isRemotePath,
-  projectAnchors,
-  type Source,
-  testsOfSource,
-} from "./config.js";
+import { isFileSource, isLocalGlob, projectAnchors, type Source, testsOfSource } from "./config.js";
 import {
   type Block,
   blockId,
@@ -2903,55 +2896,53 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   });
 }
 
-// DuckDB reads a source path with glob characters as several files.
 export function checkSourcePaths(project: Project, out: Diagnostic[]): void {
-  const config = project.config;
-  for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
-    if (!isFileSource(source) || !GLOB_CHARACTERS.test(source.path) || isRemotePath(source.path)) {
-      continue;
-    }
-    const pointer = `/sources/${name}/path`;
-    const renamed = source.path.replace(/[*?[\]]/g, "_");
-    const fix = replaceValueFix(
-      config.document,
-      pointer,
-      renamed,
-      "unsafe",
-      `rename the file to "${renamed}" and point the source at it`,
-    );
-    out.push({
-      code: "HM2016",
-      severity: "error",
-      message: `the path "${source.path}" of source "${name}" contains a glob character (*, ? or [)`,
-      file: config.file,
-      pointer,
-      ...config.document.locationOf(pointer),
-      help: "rename the file so its path has no *, ? or [",
-      ...(fix ? { fix } : {}),
-      docs: docsCommand("HM2016"),
-    });
-  }
-  out.push(...outsideSources(project, Object.keys(config.spec?.sources ?? {})));
+  out.push(...sourcePathErrors(project, Object.keys(project.config.spec?.sources ?? {})));
 }
 
-/** HM2074 for each of the named sources whose path leads outside the project through a link. */
-export function outsideSources(project: Project, names: readonly string[]): Diagnostic[] {
+/**
+ * The errors that keep the named sources' files from being read: HM2016 for a path with glob
+ * characters, which DuckDB would read as several files, and HM2074 for a path that leads outside
+ * the project through a link.
+ */
+export function sourcePathErrors(project: Project, names: readonly string[]): Diagnostic[] {
   const config = project.config;
-  return names.flatMap((name) => {
+  return names.flatMap((name): Diagnostic[] => {
     const source = config.spec?.sources[name];
-    if (!project.outsideData?.has(name) || !isFileSource(source)) return [];
     const pointer = `/sources/${name}/path`;
+    const at = { file: config.file, pointer, ...config.document.locationOf(pointer) };
+    if (!isFileSource(source)) return [];
+    if (isLocalGlob(source)) {
+      const renamed = source.path.replace(/[*?[\]]/g, "_");
+      const fix = replaceValueFix(
+        config.document,
+        pointer,
+        renamed,
+        "unsafe",
+        `rename the file to "${renamed}" and point the source at it`,
+      );
+      return [
+        {
+          code: "HM2016",
+          severity: "error",
+          message: `the path "${source.path}" of source "${name}" contains a glob character (*, ? or [)`,
+          ...at,
+          help: "rename the file so its path has no *, ? or [",
+          ...(fix ? { fix } : {}),
+          docs: docsCommand("HM2016"),
+        },
+      ];
+    }
+    if (!project.outsideData?.has(name)) return [];
     return [
       {
         code: "HM2074",
         severity: "error",
         message: `the path "${source.path}" of source "${name}" leads outside the project through a link`,
-        file: config.file,
-        pointer,
-        ...config.document.locationOf(pointer),
+        ...at,
         help: "copy the data file into the project, or point the source at a file inside it",
         docs: docsCommand("HM2074"),
-      } satisfies Diagnostic,
+      },
     ];
   });
 }

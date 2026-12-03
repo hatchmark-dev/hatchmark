@@ -3,12 +3,13 @@ import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/s
 import { projectColumns } from "../compiler/index.js";
 import { createHatchmarkServer, type McpHost, type McpSession } from "../mcp/index.js";
 import { answerQuery, queryDashboard } from "../query/index.js";
-import { loadProject } from "../spec/index.js";
+import { loadProject, sourcePathErrors } from "../spec/index.js";
 import { createCachedExecutor } from "./cache.js";
 import { columnValues, openDataSession } from "./data.js";
 import { createDatabaseStore } from "./database.js";
 import { createDuckDbExecutor } from "./duckdb.js";
 import { nodeProjectHost } from "./host.js";
+import { SourceRefused } from "./inside.js";
 
 /**
  * Serves the project at root to MCP tool calls. Each call reloads the project, so an edit shows up
@@ -48,7 +49,15 @@ export function nodeMcpHost(
           }
         },
         values: async (source, columns, limit) => {
-          if (config === undefined) throw new Error("no project");
+          if (project === undefined || config === undefined) throw new Error("no project");
+          const [refused] = sourcePathErrors(project, [source]);
+          if (refused !== undefined) {
+            throw new SourceRefused(
+              refused.code as SourceRefused["code"],
+              refused.message,
+              refused.help ?? "",
+            );
+          }
           return columnValues(() => openDataSession({ root, config, databases }))(
             source,
             columns,

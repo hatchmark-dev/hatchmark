@@ -33,7 +33,7 @@ import {
   planningSources,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { insideProject } from "./inside.js";
+import { insideProject, openableSource } from "./inside.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -338,6 +338,7 @@ export async function createCachedExecutor(options: {
           out.push({ ...(await fingerprint(name, copy.file, true)), fetched_at: copy.stored_at });
           continue;
         }
+        await openableSource(root, s, path.join(root, ...normalizePath(s.path).split("/")));
         out.push(await fingerprint(name, normalizePath(s.path)));
         const companions =
           s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];

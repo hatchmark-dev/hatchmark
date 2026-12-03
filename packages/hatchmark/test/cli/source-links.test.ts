@@ -93,23 +93,23 @@ async function fixture(): Promise<Fixture> {
   return { dir, root, outside, column: header.split(",")[at] ?? "" };
 }
 
-async function refusesEverywhere(f: Fixture): Promise<void> {
+async function refusesEverywhere(f: Fixture, code = "HM2074"): Promise<void> {
   const check = await cli(["check", "--json"], f.root);
-  expect([check.code, check.codes]).toEqual([2, ["HM2074"]]);
+  expect([check.code, check.codes]).toEqual([2, [code]]);
   const dist = path.join(f.dir, "dist");
   const build = await cli(["build", "--json", "--out", dist], f.root);
   expect(build.code).toBe(2);
-  expect(build.codes).toContain("HM2074");
+  expect(build.codes).toContain(code);
   expect(await holds(dist)).toBe(false);
   const host = nodeMcpHost(f.root, {});
   await expect(host.session((s) => s.values("orders", [f.column], 5))).rejects.toMatchObject({
-    code: "HM2074",
+    code,
   });
   const described = await host.session(async (s) =>
     s.project === undefined ? undefined : describeMetric(s.project, "revenue", s.values),
   );
   expect(described?.description).toBeUndefined();
-  expect(described?.diagnostics.map((d) => d.code)).toEqual(["HM2074"]);
+  expect(described?.diagnostics.map((d) => d.code)).toEqual([code]);
   for (const argv of [
     ["data", "describe", "orders", "--json"],
     ["data", "query", "SELECT * FROM orders LIMIT 3", "--json"],
@@ -117,7 +117,7 @@ async function refusesEverywhere(f: Fixture): Promise<void> {
   ]) {
     const result = await cli(argv, f.root);
     expect(result.code, argv.join(" ")).not.toBe(0);
-    expect(result.codes, argv.join(" ")).toContain("HM2074");
+    expect(result.codes, argv.join(" ")).toContain(code);
     expect(result.leaked, argv.join(" ")).toBe(false);
   }
 }
@@ -129,6 +129,13 @@ async function readsInside(f: Fixture, root = f.root): Promise<void> {
 }
 
 const data = (f: Fixture, file = "orders.csv") => path.join(f.root, "data", file);
+
+async function readGlob(f: Fixture): Promise<void> {
+  const config = path.join(f.root, "hatchmark.yaml");
+  const text = await readFile(config, "utf8");
+  expect(text).toContain("path: data/orders.csv");
+  await writeFile(config, text.replace("path: data/orders.csv", "path: data/orders*.csv"));
+}
 
 describe.skipIf(!(await linksWork()))("source paths through links", { timeout: 120_000 }, () => {
   it("refuses a file link to an absolute path outside the project", async () => {
@@ -167,6 +174,22 @@ describe.skipIf(!(await linksWork()))("source paths through links", { timeout: 1
     await symlink(f.outside, path.join(f.root, "links/out"));
     await symlink("../links/out/orders.csv", data(f));
     await refusesEverywhere(f);
+  });
+
+  it("refuses a glob source whose matching file links outside the project", async () => {
+    const f = await fixture();
+    await rm(data(f));
+    await symlink(path.join(f.outside, "orders.csv"), data(f));
+    await readGlob(f);
+    await refusesEverywhere(f, "HM2016");
+  });
+
+  it("refuses a glob source in a data folder that links outside the project", async () => {
+    const f = await fixture();
+    await rm(path.join(f.root, "data"), { recursive: true });
+    await symlink(f.outside, path.join(f.root, "data"));
+    await readGlob(f);
+    await refusesEverywhere(f, "HM2016");
   });
 
   it("refuses a test's data file that links outside the project", async () => {

@@ -7,6 +7,7 @@ import {
   currencyCode,
   customIssue,
   DEFAULT_ANCHORS,
+  GLOB_CHARACTERS,
   identifier,
   monthDay,
   schemaRef,
@@ -171,6 +172,11 @@ const REMOTE_URL = /^(s3|gcs|gs|azure|az):\/\/[^/\s]+\/[^\s]*[^/\s]$/;
 /** Whether a file source's path names an object in cloud storage rather than a project file. */
 export function isRemotePath(file: string): boolean {
   return /^[a-z0-9]+:\/\//.test(file);
+}
+
+/** A file source in the project whose path DuckDB would read as a glob (HM2016). */
+export function isLocalGlob(source: FileSource): boolean {
+  return GLOB_CHARACTERS.test(source.path) && !isRemotePath(source.path);
 }
 
 const sourcePath = z.union([

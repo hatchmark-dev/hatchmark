@@ -212,7 +212,7 @@ describe("a project folder whose path holds glob characters", () => {
     }
   });
 
-  it("expands only the source's own pattern, and allows no file of the sibling", async () => {
+  it("refuses to read a glob source, and allows no file of the sibling", async () => {
     const parts = { type: "csv", path: "parts/*.csv" };
     const sibling = sqlText(path.join(base, "globx", "parts", "a.csv"));
     const root = await project("glob[x]", parts, 7, `(SELECT max(x) FROM read_csv(${sibling}))`);
@@ -233,10 +233,12 @@ describe("a project folder whose path holds glob characters", () => {
         if (found === undefined) throw new Error(`no plan for ${name}`);
         return found;
       };
-      expect(kpi((await executor.execute(query("total"), context)).rows)).toBe("[[7]]");
-      await expect(executor.execute(query("stolen"), context)).rejects.toThrow(
-        /not one of the project's sources/,
-      );
+      await expect(executor.execute(query("total"), context)).rejects.toMatchObject({
+        code: "HM2016",
+      });
+      await expect(executor.execute(query("stolen"), context)).rejects.toMatchObject({
+        code: "HM2016",
+      });
     } finally {
       await executor.close();
     }
