@@ -10,6 +10,7 @@ import {
   matchReports,
   planDashboard,
   projectColumns,
+  repeatedRegionOptions,
   runDashboard,
   symbolSizeDiagnostics,
   thresholdScaleDiagnostics,
@@ -115,10 +116,10 @@ export async function check(
   if (!projectErrors) {
     for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (!selected(file.file)) continue;
+      const planned = planDashboard(project, name);
       diagnostics.push(
-        ...planDashboard(project, name).diagnostics.filter(
-          (d) => LEFT_OUT_CODES.has(d.code) && selected(d.file),
-        ),
+        ...planned.diagnostics.filter((d) => LEFT_OUT_CODES.has(d.code) && selected(d.file)),
+        ...repeatedRegionOptions(file, planned.plan?.params ?? []),
       );
     }
   }

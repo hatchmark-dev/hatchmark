@@ -5,7 +5,7 @@ import { matchRegion } from "../geo/aliases.js";
 import type { Project } from "../spec/index.js";
 import { misreadDefault } from "../spec/select-default.js";
 import { columnLabel, pickValues } from "./assemble.js";
-import { optionKey, type SelectValue } from "./params.js";
+import { optionKey, repeatedRegionOptions, type SelectValue } from "./params.js";
 import { dayCubeQuery } from "./period-build.js";
 import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js";
 import { pickHasRows } from "./pick-rows.js";
@@ -152,7 +152,7 @@ async function selectChoices(
   const { plan, diagnostics } = planDashboard(project, dashboard);
   if (plan === undefined) return { selects: [], mixed: [], unmatched: [], diagnostics };
   const file = project.dashboards.get(dashboard);
-  const unmatched: Diagnostic[] = [];
+  const unmatched: Diagnostic[] = repeatedRegionOptions(file, plan.params);
   const context: ExecutionContext = {
     asOf: base.asOf,
     timezone: base.timezone,
@@ -228,20 +228,7 @@ async function selectChoices(
       const listed = new Map<string, SelectOption>();
       param.options.forEach((value, j) => {
         const key = optionKey(value, param.geos);
-        if (listed.has(key)) {
-          const first = param.options?.find((o) => optionKey(o, param.geos) === key);
-          if (String(first) === String(value)) return;
-          const pointer = `/filters/${at}/options/${j}`;
-          unmatched.push({
-            code: "HM3007",
-            severity: "error",
-            message: `option ${JSON.stringify(value)} of filter "${filter.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
-            ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-            help: "list each region once",
-            docs: docsCommand("HM3007"),
-          });
-          return;
-        }
+        if (listed.has(key)) return;
         listed.set(key, { key, value: options.get(key)?.value ?? value });
         if (options.has(key)) return;
         const pointer = `/filters/${at}/options/${j}`;

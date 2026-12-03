@@ -4,7 +4,7 @@ import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SegmentData, stateKey } from "../../src/compiler/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
+import { buildProject, checkProject, metric, removeProjects, writeProject } from "./fixture.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -208,15 +208,20 @@ it("refuses two spellings of one map region as two options", async () => {
       ],
     },
   });
-  const built = await buildProject(root);
-  expect(built.code).not.toBe(0);
-  expect(
-    (built.report as { diagnostics: Diagnostic[] }).diagnostics.find((d) => d.code === "HM3007"),
-  ).toMatchObject({
-    pointer: "/filters/0/options/1",
-    message:
-      'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
-  });
+  for (const result of [await buildProject(root), await checkProject(root)]) {
+    expect(result.code).not.toBe(0);
+    expect(
+      (result.report as { diagnostics: Diagnostic[] }).diagnostics.filter(
+        (d) => d.code === "HM3007",
+      ),
+    ).toMatchObject([
+      {
+        pointer: "/filters/0/options/1",
+        message:
+          'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
+      },
+    ]);
+  }
 });
 
 describe("select filter on a report", () => {
