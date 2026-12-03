@@ -217,6 +217,29 @@ describe("asking about a page that reads no data", { timeout: 30_000 }, () => {
     ]);
   });
 
+  it("answers a note beside a block that reads data, with the page's fixed as-of", async () => {
+    const { root } = await build(
+      [],
+      [],
+      [
+        "period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }",
+        ...noteDashboard,
+        "  - type: kpi",
+        "    metric: revenue_untimed",
+        "    compare: none",
+      ],
+    );
+    const asked = await cli(
+      ["query", "--json", "--query", JSON.stringify({ dashboard: "monthly", block: "note" })],
+      root,
+    );
+    const report = asked.json();
+    expect(asked.code).toBe(0);
+    expect(report.diagnostics).toEqual([]);
+    expect(report.provenance.as_of).toBe("2026-01-31");
+    expect(report.block).toMatchObject({ id: "note", type: "text" });
+  });
+
   it("fails the MCP query_metric tool with HM4032", async () => {
     const { root } = await build([], [], noteDashboard);
     const [client, server] = InMemoryTransport.createLinkedPair();

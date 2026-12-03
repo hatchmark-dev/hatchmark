@@ -147,8 +147,9 @@ const startOf = (date: string, timezone: string) => fromLocal(parseInstant(date)
  * the as-of date is the last local date before T. Every window is then checked against the supported
  * dates.
  *
- * A plan that reads no data (readsNoData) measures nothing: its context ends at the last supported
- * date, which assembly leaves out of the page.
+ * A plan that reads no data (readsNoData) measures nothing, unless readsData says a page it stands
+ * for does: its context is undated and ends at the last supported date, which assembly leaves out
+ * of the page.
  *
  * Errors: HM4011 when "latest_data" has no voting horizon to resolve from; HM2015 when a horizon
  * cannot be measured or a date is out of range. Warnings: HM4010 for a source more than a day
@@ -164,8 +165,9 @@ export async function executionContext(
   executor: DashboardExecutor,
   now?: Date,
   voting?: ReadonlySet<string>,
+  readsData = false,
 ): Promise<{ context?: ExecutionContext; diagnostics: Diagnostic[] }> {
-  if (readsNoData(plan)) {
+  if (readsNoData(plan) && !readsData) {
     const end = formatInstant(startOf(nextDay(SUPPORTED_DATES.last), plan.timezone));
     return {
       context: {
@@ -176,6 +178,7 @@ export async function executionContext(
         asOfInstant: end,
         horizons: [],
         pageThrough: end,
+        undated: true,
       },
       diagnostics: [],
     };
@@ -523,6 +526,12 @@ export interface RunOptions {
   geographies?: Readonly<Record<string, readonly GeographyId[]>>;
   /** Whether text cards are checked against the cards in their row (HM5051). Defaults to true. */
   textFit?: boolean;
+  /**
+   * Whether the page this plan stands for reads data, such as the dashboard a query's block comes
+   * from: a plan that reads no data of its own then resolves the page's as-of instead of having
+   * none. Defaults to false.
+   */
+  readsData?: boolean;
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>
@@ -567,6 +576,7 @@ export async function runDashboardBindings(
     executor,
     now,
     options.voting === undefined ? undefined : new Set(options.voting.map(horizonKey)),
+    options.readsData,
   );
   diagnostics.push(...resolved.diagnostics);
   const base = resolved.context;

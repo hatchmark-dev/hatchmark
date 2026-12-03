@@ -1,4 +1,9 @@
-import { type DashboardExecutor, planDashboard, runDashboard } from "../compiler/index.js";
+import {
+  type DashboardExecutor,
+  planDashboard,
+  readsNoData,
+  runDashboard,
+} from "../compiler/index.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { SpecDocument } from "../diagnostics/yaml.js";
 import type { Project } from "../spec/index.js";
@@ -99,7 +104,13 @@ async function answerUnfiltered(
     executor,
     now,
     built.bindings ?? {},
-    page === undefined ? {} : { voting: page.horizons.filter((h) => h.votes), geographies },
+    page === undefined
+      ? {}
+      : {
+          voting: page.horizons.filter((h) => h.votes),
+          geographies,
+          readsData: !readsNoData(page),
+        },
   );
   const diagnostics = local(run.diagnostics);
   const plan = planDashboard(

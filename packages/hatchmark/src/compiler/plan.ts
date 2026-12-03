@@ -505,6 +505,8 @@ export interface ExecutionContext {
    * horizon.
    */
   pageThrough?: string;
+  /** Set when no as-of date applies: the plan reads no data, nor does a page it stands for. */
+  undated?: true;
 }
 
 /**

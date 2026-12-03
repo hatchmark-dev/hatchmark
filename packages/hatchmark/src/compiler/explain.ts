@@ -1,6 +1,6 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { leafBlocks, type Project, parseSpecFile, blockId as specBlockId } from "../spec/index.js";
-import { type ExecutionContext, type PlannedQuery, readsNoData } from "./plan.js";
+import type { ExecutionContext, PlannedQuery } from "./plan.js";
 import { planDashboard } from "./planner.js";
 import { blockingErrors, type DashboardExecutor, dataFailure, executionContext } from "./run.js";
 import type { BuiltSql, SqlValue } from "./sql.js";
@@ -95,7 +95,7 @@ export async function explainDashboard(
   }
   return {
     blocks: explained,
-    ...(readsNoData(plan) ? {} : { asOf: context.asOf }),
+    ...(context.undated ? {} : { asOf: context.asOf }),
     diagnostics,
   };
 }

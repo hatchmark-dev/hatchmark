@@ -110,7 +110,7 @@ import type {
   QueryPlan,
   QueryResult,
 } from "./plan.js";
-import { readsNoData, waterfallRows } from "./plan.js";
+import { waterfallRows } from "./plan.js";
 import { tableGroupingSets } from "./planner.js";
 import { elapsedShare, flowTarget, pointTarget, targetBuckets } from "./targets.js";
 import {
@@ -3638,7 +3638,7 @@ export function assembleWith(
     }),
   );
 
-  const dated = !readsNoData(plan);
+  const dated = context.undated !== true;
   const named = dated ? namedWindows(period.range, period.compare, context) : undefined;
   const current = span(named?.current, context.timezone);
   const previous = span(named?.previous, context.timezone);
