@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   type BuiltQuery,
   type ExecutionContext,
+  fanGroupsQuerySql,
   fanQuerySql,
   type PlannedQuery,
   printSql,
@@ -244,6 +245,7 @@ it("fans select filters as an independent DuckDB oracle counts each choice", asy
   const failures: string[] = [];
   let checked = 0;
   let fannedJoin = 0;
+  let grouped = 0;
   const raw = Array.from({ length: N }, (_, i) => ({
     i,
     day: 1 + Math.floor(rnd() * 280),
@@ -493,6 +495,39 @@ it("fans select filters as an independent DuckDB oracle counts each choice", asy
                 failures.push(`${at}: extra group ${key}`);
             checked++;
           }
+          const regrouped = [...choiceSet].reverse().map(
+            (f) =>
+              ({
+                ...base,
+                bindings: {
+                  ...Object.fromEntries((c.other ?? []).map((_, k) => [`o${k}`, []])),
+                  f,
+                },
+              }) as ExecutionContext,
+          );
+          const groups = [contexts, regrouped];
+          let joinedRows: (string | null)[][];
+          try {
+            const joined = fanGroupsQuerySql(source, query, groups);
+            if (joined === undefined) {
+              failures.push(`${label}: groups not fanned`);
+              continue;
+            }
+            joinedRows = await read(printSql(joined));
+          } catch (e) {
+            failures.push(`${label}: grouped error ${String(e).slice(0, 200)}`);
+            continue;
+          }
+          for (const [k, ctx] of groups.flat().entries()) {
+            const one = await read(printSql(querySql(source, query, ctx)));
+            const mine = joinedRows.filter((r) => r[0] === String(k)).map((r) => r.slice(1));
+            const wrong =
+              mine.length > 0
+                ? JSON.stringify(mine) !== JSON.stringify(one)
+                : one.some((r) => Number(r[c.dims.length + 1]) > 0);
+            if (wrong) failures.push(`${label} grouped ctx${k}: grouped != unfanned`);
+            grouped++;
+          }
         }
       }
     }
@@ -500,5 +535,6 @@ it("fans select filters as an independent DuckDB oracle counts each choice", asy
   }
   expect(checked).toBeGreaterThan(0);
   expect(fannedJoin).toBeGreaterThan(0);
+  expect(grouped).toBeGreaterThan(0);
   expect(failures.slice(0, 6)).toEqual([]);
 }, 900_000);

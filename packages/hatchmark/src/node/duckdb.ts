@@ -27,7 +27,8 @@ import {
   columnsNeedingExtent,
   type ExecutionContext,
   fanGroups,
-  fanQuerySql,
+  fanGroupsQuerySql,
+  fans,
   horizonSql,
   isFloat,
   isTimestamp,
@@ -1230,16 +1231,18 @@ async function executeMany(
           .results;
   const results: (QueryResult | undefined)[] = contexts.map(() => undefined);
   const rest: number[] = [];
+  const of = (group: number[]) => group.flatMap((at) => contexts.slice(at, at + 1));
+  const fanning: number[][] = [];
   for (const group of fanGroups(query, contexts)) {
-    const some = group.flatMap((at) => contexts.slice(at, at + 1));
-    const fanned = fanQuerySql(source, query, some);
-    if (fanned === undefined) {
-      rest.push(...group);
-      continue;
-    }
-    const ran = await executeTagged(connection, source, query, some, fanned);
-    for (const [k, result] of ran.results.entries()) results[group[k] ?? -1] = result;
-    rest.push(...ran.empty.flatMap((k) => group.slice(k, k + 1)));
+    if (fans(query, of(group))) fanning.push(group);
+    else rest.push(...group);
+  }
+  const fanned = fanGroupsQuerySql(source, query, fanning.map(of));
+  if (fanned !== undefined) {
+    const order = fanning.flat();
+    const ran = await executeTagged(connection, source, query, of(order), fanned);
+    for (const [k, result] of ran.results.entries()) results[order[k] ?? -1] = result;
+    rest.push(...ran.empty.flatMap((k) => order.slice(k, k + 1)));
   }
   if (rest.length > 0) {
     const rerun = await batch(rest.flatMap((at) => contexts.slice(at, at + 1)));
