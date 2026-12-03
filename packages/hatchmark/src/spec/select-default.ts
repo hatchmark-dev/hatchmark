@@ -24,51 +24,34 @@ export function compareNumerals(a: string, b: string): number | undefined {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/**
- * The digits a decimal numeral has after the point once trailing zeros are dropped: 0 for 3.0,
- * 7 for 1e-7. Undefined when it is not a numeral.
- */
-export function fractionDigits(text: string): number | undefined {
-  const parts = /^-?(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/.exec(text);
-  if (parts === null) return undefined;
-  const [, whole = "", fraction = "", exponent = "0"] = parts;
-  const zeros = `${whole}${fraction}`.length - `${whole}${fraction}`.replace(/0+$/, "").length;
-  return Math.max(0, fraction.length - Number(exponent) - zeros);
-}
-
 /** Whether a DuckDB type holds numbers exactly, digit for digit: an integer or a DECIMAL. */
 export function exactNumberType(type: string | undefined): boolean {
   return type !== undefined && /^(DECIMAL|U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?$)/.test(type);
 }
 
-const INTEGER_BITS: Record<string, number> = { TINY: 8, SMALL: 16, "": 32, BIG: 64, HUGE: 128 };
-
 /**
- * Whether a column of an integer or DECIMAL type can hold the value a numeral spells exactly,
- * without rounding it to the type's scale or overflowing its range: 2.55 fits DECIMAL(4,2) but
- * not DECIMAL(4,1), and 99999 fits neither.
+ * Whether an integer or DECIMAL column holds the value of a numeral DuckDB reads as a number
+ * without rounding it: its digits after the point, once the exponent moves the point and
+ * trailing zeros are dropped, fit the column's scale (none for an integer), and its digits before
+ * the point fit a DECIMAL's precision less its scale. 2.55 fits DECIMAL(4,2) but not
+ * DECIMAL(4,1), 99999 fits neither, and 1e-38 fits no integer or DECIMAL. A spelling that is no
+ * plain or exponent numeral, such as 0x10, is not shown to fit. An integer type's range is left
+ * to DuckDB's cast.
  */
-export function holdsExactly(type: string, text: string): boolean {
-  const digits = fractionDigits(text);
-  if (digits === undefined) return false;
+export function representable(type: string, text: string): boolean {
+  const parts = /^\s*[+-]?(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?\s*$/i.exec(text.replaceAll("_", ""));
+  if (parts === null) return false;
+  const [, whole = "", fraction = "", exponent = "0"] = parts;
+  if (whole === "" && fraction === "") return false;
+  const all = `${whole}${fraction}`;
+  const significant = all.replace(/^0+/, "");
+  const digits = significant.replace(/0+$/, "");
+  if (digits === "") return true;
+  const point = whole.length + Number(exponent) - (all.length - significant.length);
   const decimal = /^DECIMAL\((\d+),\s*(\d+)\)$/.exec(type);
-  if (decimal !== null) {
-    const [, precision = "18", scale = "3"] = decimal;
-    if (digits > Number(scale)) return false;
-    const limit = `1e${Number(precision) - Number(scale)}`;
-    return (compareNumerals(text, limit) ?? 1) < 0 && (compareNumerals(`-${limit}`, text) ?? 1) < 0;
-  }
-  const integer = /^(U?)(TINY|SMALL|BIG|HUGE)?INT(EGER)?$/.exec(type);
-  if (integer === null || digits > 0) return false;
-  const bits = INTEGER_BITS[integer[2] ?? ""] ?? 32;
-  const [low, high] =
-    integer[1] === "U"
-      ? [0n, 2n ** BigInt(bits) - 1n]
-      : [-(2n ** BigInt(bits - 1)), 2n ** BigInt(bits - 1) - 1n];
-  return (
-    (compareNumerals(low.toString(), text) ?? 1) <= 0 &&
-    (compareNumerals(text, high.toString()) ?? 1) <= 0
-  );
+  const scale = Number(decimal?.[2] ?? 0);
+  if (digits.length - point > scale) return false;
+  return decimal === null || point <= Number(decimal[1]) - scale;
 }
 
 /**

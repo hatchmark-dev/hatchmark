@@ -8,7 +8,7 @@ import {
   typeKind,
   WEEKDAYS,
 } from "../spec/index.js";
-import { exactNumberType, holdsExactly } from "../spec/select-default.js";
+import { exactNumberType, representable } from "../spec/select-default.js";
 import { canonicalJson } from "./hash.js";
 import { formatInstant, parseInstant } from "./instants.js";
 import { segmentValues, selectValues } from "./params.js";
@@ -139,36 +139,26 @@ function naiveZone(source: SqlSource, sql: Sql): string {
   return source.timezone === undefined ? "'UTC'" : sql.bind(source.timezone);
 }
 
-/**
- * Whether a value misses every row of an integer column, which cannot hold it without rounding
- * or overflow: 2.5 or 99999999999 on INTEGER, or text that is no number.
- */
-function unheld(type: string, value: string | number | boolean): boolean {
-  return exactNumberType(type) && typeof value !== "boolean" && !holdsExactly(type, String(value));
-}
-
 const DECIMAL_TYPE = /^DECIMAL\((\d+),\s*(\d+)\)$/;
 
-function decimalValue(type: string, value: string | number | boolean): value is string | number {
-  return DECIMAL_TYPE.test(type) && typeof value !== "boolean";
+function exactValue(type: string, value: string | number | boolean): value is string | number {
+  return exactNumberType(type) && typeof value !== "boolean";
 }
 
 /**
- * The value a DECIMAL column holds for a number or numeral, as DuckDB casts it, or NULL when that
- * cast fails or rounds: 2.55 or 99999 on DECIMAL(4,1), or 2,5. DuckDB's cast rounds to the
- * column's scale without failing, so it must also agree with the cast to the widest DECIMAL that
- * holds a value of as many whole digits.
+ * The value an integer or DECIMAL column holds for a number or numeral: DuckDB's cast of it to the
+ * column's type, or NULL when DuckDB reads no number or the column cannot hold it without rounding.
  */
-function heldDecimal(type: string, value: string | number, sql: Sql): string {
-  const [, precision = "18", scale = "3"] = DECIMAL_TYPE.exec(type) ?? [];
-  const whole = Math.max(1, Number(precision) - Number(scale));
-  const wider = Array.from({ length: whole }, (_, i) => `DECIMAL(38,${37 - i})`)
-    .filter((_, i) => 37 - i > Number(scale))
-    .map(
-      (wide) =>
-        ` AND (TRY_CAST("hm_v" AS ${wide}) IS NULL OR TRY_CAST("hm_v" AS ${wide}) = TRY_CAST("hm_n" AS ${wide}))`,
-    );
-  return `(SELECT "hm_n" FROM (SELECT TRY_CAST("hm_v" AS ${type}) AS "hm_n", "hm_v" FROM (SELECT CAST(${sql.bind(String(value))} AS VARCHAR) AS "hm_v")) WHERE "hm_n" IS NOT NULL${wider.join("")})`;
+function heldNumber(type: string, value: string | number, sql: Sql): string {
+  if (
+    !DECIMAL_TYPE.test(type) &&
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    Math.abs(value) < 2 ** 63
+  )
+    return sql.bind(value);
+  if (!representable(type, String(value))) return `CAST(NULL AS ${type})`;
+  return `TRY_CAST(${sql.bind(String(value))} AS ${type})`;
 }
 
 function sides(
@@ -179,10 +169,8 @@ function sides(
   sql: Sql,
 ): [string, string] {
   const { name: actual, type } = column(source, name);
-  if (exactNumberType(type) && typeof value !== "boolean" && !unheld(type, value)) {
-    if (typeof value === "number" && Number.isInteger(value) && !DECIMAL_TYPE.test(type))
-      return [quote(actual), sql.bind(value)];
-    return [quote(actual), `CAST(${sql.bind(String(value))} AS ${type})`];
+  if (DECIMAL_TYPE.test(type) && typeof value !== "boolean" && representable(type, String(value))) {
+    return [quote(actual), `TRY_CAST(${sql.bind(String(value))} AS ${type})`];
   }
   if (type !== "DATE" && !isTimestamp(type)) return [quote(actual), sql.bind(value)];
   const parsed = typeof value === "string" ? parseTemporal(value) : undefined;
@@ -217,8 +205,7 @@ function anyEqual(
   return `(${values
     .map((v) => {
       const { name: actual, type } = column(source, name);
-      if (decimalValue(type, v)) return `${quote(actual)} = ${heldDecimal(type, v, sql)}`;
-      if (unheld(type, v)) return "FALSE";
+      if (exactValue(type, v)) return `${quote(actual)} = ${heldNumber(type, v, sql)}`;
       const [left, right] = sides(source, name, v, context, sql);
       return `${left} = ${right}`;
     })
@@ -313,19 +300,17 @@ function filterSql(source: SqlSource, filter: Filter, context: ExecutionContext,
     }
     case "neq": {
       const { type } = column(source, filter.column);
-      if (decimalValue(type, filter.value)) {
-        const held = heldDecimal(type, filter.value, sql);
+      if (exactValue(type, filter.value)) {
+        const held = heldNumber(type, filter.value, sql);
         return `(${held} IS NULL OR ${q} IS DISTINCT FROM ${held})`;
       }
-      if (unheld(type, filter.value)) return "TRUE";
       const [left, right] = sides(source, filter.column, filter.value, context, sql);
       return `${left} IS DISTINCT FROM ${right}`;
     }
     default: {
       const { type } = column(source, filter.column);
-      if (filter.op === "eq" && decimalValue(type, filter.value))
-        return `${q} = ${heldDecimal(type, filter.value, sql)}`;
-      if (filter.op === "eq" && unheld(type, filter.value)) return "FALSE";
+      if (filter.op === "eq" && exactValue(type, filter.value))
+        return `${q} = ${heldNumber(type, filter.value, sql)}`;
       const [left, right] = sides(source, filter.column, filter.value, context, sql);
       return `${left} ${OPERATORS[filter.op]} ${right}`;
     }
