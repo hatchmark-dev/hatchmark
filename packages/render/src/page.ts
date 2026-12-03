@@ -1389,7 +1389,9 @@ export function pageStyles(
     ...(targets ? [targetStyles(theme), goalFitStyles()] : []),
     ...(notes ? [noteStyles(theme)] : []),
     ...(unfiltered
-      ? [`.hm-kpi .hm-unfiltered{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`]
+      ? [
+          `.hm-unfiltered{overflow-wrap:anywhere}.hm-kpi .hm-unfiltered{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`,
+        ]
       : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
