@@ -461,6 +461,7 @@ export function regionKeySql(geo: GeoId, expr: string): string {
     sqlCache.set(geo, entries);
   }
   // DuckDB binds each entry of a MAP or list literal on every statement (about 0.1 s for the
-  // county aliases); one string literal split at run time keeps that to a few milliseconds.
-  return `(SELECT split_part("__hm_alias", chr(9), 2) FROM unnest(string_split(${entries}, chr(10))) AS "__hm_aliases"("__hm_alias") WHERE split_part("__hm_alias", chr(9), 1) = ${normalizeRegionKeySql(expr)})`;
+  // county aliases); one string literal split at run time keeps that to a few milliseconds. Keys
+  // compare as bytes, since a VARCHAR comparison takes the column's collation.
+  return `(SELECT split_part("__hm_alias", chr(9), 2) FROM unnest(string_split(${entries}, chr(10))) AS "__hm_aliases"("__hm_alias") WHERE encode(split_part("__hm_alias", chr(9), 1)) = encode(${normalizeRegionKeySql(expr)}))`;
 }
