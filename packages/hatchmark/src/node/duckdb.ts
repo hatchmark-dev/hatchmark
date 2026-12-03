@@ -1528,7 +1528,7 @@ export async function openScratch(options: {
   dirs?: string[];
 }): Promise<Scratch> {
   await removeAbandonedScratch(path.join(options.sweep, "tmp"), [
-    "executor-",
+    "hatchmark-executor-",
     "hatchmark-db-",
     "hatchmark-remote-",
   ]);
@@ -1538,7 +1538,7 @@ export async function openScratch(options: {
     (s) => isDatabaseSource(s) || isRemoteSource(s),
   )
     ? await mkdir(stateTmp, { recursive: true })
-        .then(() => mkdtemp(path.join(stateTmp, "executor-")))
+        .then(() => mkdtemp(path.join(stateTmp, "hatchmark-executor-")))
         .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
     : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
   return ownScratch(dir, options.dirs);

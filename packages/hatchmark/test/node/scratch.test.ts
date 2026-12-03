@@ -71,13 +71,17 @@ describe("a data session's start", () => {
     const root = path.join(base, "session", "proj");
     const stateTmp = path.join(root, ".hatchmark", "tmp");
     await mkdir(temp, { recursive: true });
-    for (const name of ["hatchmark-db-killed", "hatchmark-remote-killed", "executor-killed"]) {
+    for (const name of [
+      "hatchmark-db-killed",
+      "hatchmark-remote-killed",
+      "hatchmark-executor-killed",
+    ]) {
       await folder(path.join(stateTmp, name), "stale");
     }
     for (const name of ["hatchmark-db-running", "hatchmark-remote-running"])
       await folder(path.join(stateTmp, name), "fresh");
     const hourAgo = new Date(Date.now() - 60 * 60_000);
-    for (const name of ["db-backup", "remote-backup"]) {
+    for (const name of ["db-backup", "remote-backup", "executor-x"]) {
       await mkdir(path.join(stateTmp, name, "data"), { recursive: true });
       await writeFile(path.join(stateTmp, name, "data", "keep.txt"), "mine");
       await utimes(path.join(stateTmp, name), hourAgo, hourAgo);
@@ -91,13 +95,14 @@ describe("a data session's start", () => {
     try {
       expect((await readdir(stateTmp)).sort()).toEqual([
         "db-backup",
+        "executor-x",
         "hatchmark-db-running",
         "hatchmark-remote-running",
         "remote-backup",
       ]);
-      expect(await readFile(path.join(stateTmp, "db-backup", "data", "keep.txt"), "utf8")).toBe(
-        "mine",
-      );
+      for (const name of ["db-backup", "remote-backup", "executor-x"]) {
+        expect(await readFile(path.join(stateTmp, name, "data", "keep.txt"), "utf8")).toBe("mine");
+      }
       expect(
         (await readdir(temp)).filter((n) => !n.startsWith("hatchmark-executor-")).sort(),
       ).toEqual(["hatchmark-hive-running", "unrelated"]);
