@@ -28,10 +28,10 @@ const rows = (columns: string) =>
 
 const BIND_TIME = [
   "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('lock_configuration') THEN 'cust' ELSE 'k' END) = ' ')",
-  "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('enable_external_access') THEN 'k' ELSE 'cust' END) = ' ')",
+  "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('enable_external_access') THEN 'cust' ELSE 'k' END) = ' ')",
   "count(*) FILTER (WHERE COLUMNS(lambda c: c = CASE WHEN current_setting('lock_configuration') THEN 'cust' ELSE 'k' END) = ' ')",
   "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('disabled_optimizers') = '' THEN 'k' ELSE 'cust' END) = ' ')",
-  "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('autoload_known_extensions') THEN 'k' ELSE 'cust' END) = ' ')",
+  "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('autoload_known_extensions') THEN 'cust' ELSE 'k' END) = ' ')",
   "count(*) FILTER (WHERE COLUMNS(CASE WHEN current_setting('memory_limit') LIKE '128%' THEN 'cust' ELSE 'k' END) = ' ')",
   "max((SELECT count(*) FROM query(CASE WHEN current_setting('lock_configuration') THEN 'SELECT '' '' AS k WHERE false' ELSE 'SELECT k FROM \"__hm_source_sales\"' END) WHERE k = ' '))",
   "max((SELECT count(*) FROM query_table(CASE WHEN current_setting('lock_configuration') THEN '__hm_scan_0' ELSE '__hm_source_sales' END) WHERE COLUMNS(CASE WHEN current_setting('lock_configuration') THEN 'cust' ELSE 'k' END) = ' '))",
