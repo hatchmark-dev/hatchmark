@@ -519,7 +519,7 @@ describe("sideways scroll cue", () => {
     }
   });
 
-  it("leaves keyboard and screen reader users the named scroll region, reached by Tab and scrolled by arrow keys (390px)", async () => {
+  it("leaves keyboard and screen reader users a named scroll group, not a second landmark, reached by Tab and scrolled by arrow keys (390px)", async () => {
     const page = await open("top", 390);
     const title = await page.$eval(".hm-table h2", (h) => h.textContent?.trim() ?? "");
     const region = page.locator(".hm-table-wrap");
@@ -528,7 +528,9 @@ describe("sideways scroll cue", () => {
       tab: (n as HTMLElement).tabIndex,
       name: document.getElementById(n.getAttribute("aria-labelledby") ?? "")?.textContent?.trim(),
     }));
-    expect(named).toEqual({ role: "region", tab: 0, name: title });
+    expect(named).toEqual({ role: "group", tab: 0, name: title });
+    await expect(page.getByRole("region", { name: title, exact: true }).count()).resolves.toBe(1);
+    await expect(page.getByRole("group", { name: title, exact: true }).count()).resolves.toBe(1);
     await page.locator(".hm-csv").focus();
     await page.keyboard.press("Tab");
     expect(await region.evaluate((n) => n === document.activeElement)).toBe(true);
@@ -540,6 +542,9 @@ describe("sideways scroll cue", () => {
       n.scrollLeft = 0;
     });
     await region.evaluate((n) => (n as HTMLElement).blur());
+    await page.waitForFunction(
+      () => (document.querySelector(".hm-more-cue") as HTMLElement | null)?.hidden === false,
+    );
     expect((await cue(page)).visible).toBe(true);
     const tree = await page.locator("section.hm-table").ariaSnapshot();
     await page.locator(".hm-more-cue").evaluate((n) => n.remove());

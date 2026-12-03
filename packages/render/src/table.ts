@@ -321,5 +321,5 @@ export function renderTable(
     block.rows.length > tableRowLimit(ctx.theme, preset ?? "default")
       ? ` hm-tall${overflow === "page" ? " hm-grow" : ""}${preset && !block.total ? " hm-nofoot" : ""}`
       : "";
-  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="region" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${why}${note}`;
+  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="group" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${why}${note}`;
 }

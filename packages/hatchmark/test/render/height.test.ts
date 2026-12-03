@@ -132,7 +132,7 @@ describe("height presets", () => {
       /<div class="hm-table-wrap([^"]*)"([^>]*)>/.exec(html(data, [block]))?.slice(1);
     expect(wrap(compact as TableData)).toEqual([
       " hm-tall",
-      ' data-hm-height="compact" tabindex="0" role="region" aria-labelledby="hm-states_compact-t"',
+      ' data-hm-height="compact" tabindex="0" role="group" aria-labelledby="hm-states_compact-t"',
     ]);
     expect(wrap(short(compact as TableData, 8))?.[0]).toBe(" hm-tall");
     expect(wrap(short(compact as TableData, 7))?.[0]).toBe("");
@@ -143,7 +143,7 @@ describe("height presets", () => {
     expect(wrap(unset)?.[0]).toBe(" hm-tall hm-grow");
     expect(wrap({ ...(compact as TableData), overflow: "page" })).toEqual([
       " hm-tall hm-grow",
-      ' tabindex="0" role="region" aria-labelledby="hm-states_compact-t"',
+      ' tabindex="0" role="group" aria-labelledby="hm-states_compact-t"',
     ]);
     const row = DEFAULT_THEME.density.tableRow;
     const body = row - 4 + Math.round(tokens.compact.desktop.tableRows * row);

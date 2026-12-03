@@ -50,7 +50,7 @@ describe("WebKit keyboard", () => {
       await page.keyboard.press("Tab");
     }
     expect(await wrap.evaluate((w) => w === document.activeElement)).toBe(true);
-    expect(await wrap.getAttribute("role")).toBe("region");
+    expect(await wrap.getAttribute("role")).toBe("group");
     expect(await wrap.evaluate((w) => w.getAttribute("aria-labelledby"))).toMatch(/-t$/);
     for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowRight");
     const inside = await wrap.evaluate((w) => {

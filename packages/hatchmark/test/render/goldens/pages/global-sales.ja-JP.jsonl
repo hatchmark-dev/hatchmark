@@ -1862,7 +1862,7 @@
 "<button type=\"button\" class=\"hm-csv\" data-hm-csv=\"by_country\" aria-label=\"Download CSV of Top countries by revenue\" hidden>Download CSV"
 "</button>"
 "</header>"
-"<div class=\"hm-table-wrap\" tabindex=\"0\" role=\"region\" aria-labelledby=\"hm-by_country-t\">"
+"<div class=\"hm-table-wrap\" tabindex=\"0\" role=\"group\" aria-labelledby=\"hm-by_country-t\">"
 "<table aria-describedby=\"hm-by_country-s\" class=\"hm-table\">"
 "<thead>"
 "<tr>"
