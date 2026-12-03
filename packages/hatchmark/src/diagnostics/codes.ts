@@ -613,7 +613,7 @@ export const CODES = {
   HM4032: {
     title: "nothing to answer",
     explanation:
-      "A query, from hatchmark query or the MCP server, asked about something that reads no data, such as a text block without metric references, or a block whose metrics are all left out (HM4023). It has no numbers and no as-of date, so there is no answer. Ask about a metric, or about a block that shows one.",
+      "A query, from hatchmark query or the MCP server, asked about a block of a dashboard on which no block reads data, such as a page of text notes, or one whose every block that reads data is left out (HM4023). Such a page has no as-of date, so its blocks have no answer. A text block on a dashboard that reads data is answered with that dashboard's as-of date. Ask about a metric, or about a block of a dashboard that reads data.",
   },
   HM4014: {
     title: "partial bucket shown as complete",
