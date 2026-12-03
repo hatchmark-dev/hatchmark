@@ -195,7 +195,7 @@ export const CODES = {
   HM2018: {
     title: "column not in source",
     explanation:
-      "A metric, lookup, target or segment names a column the source does not have. Hatchmark knows the columns of a file source when it can read them (see HM2013), and of lookup sources from their parts (lookup columns read as <table>.<column>); names match case-insensitively for ASCII letters, as in DuckDB.",
+      "A metric, lookup, target or segment names a column the source does not have, or a block groups by (by, split) a column that a source its metrics read does not have, such as the denominator's source of a ratio across two sources. Hatchmark knows the columns of a file source when it can read them (see HM2013), and of lookup sources from their parts (lookup columns read as <table>.<column>); names match case-insensitively for ASCII letters, as in DuckDB.",
   },
   HM2019: {
     title: "lookup of a lookup",

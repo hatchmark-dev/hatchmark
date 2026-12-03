@@ -1,0 +1,115 @@
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { run as cli } from "../../src/cli/main.js";
+import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
+
+vi.setConfig({ testTimeout: 120_000 });
+
+afterAll(removeProjects);
+
+type Diagnostic = { code: string; pointer?: string; message: string };
+
+async function checkProject(root: string): Promise<{ code: number; report: unknown }> {
+  let stdout = "";
+  const code = await cli(["check", "--json", "--cwd", root], {
+    stdout: (t) => {
+      stdout += t;
+    },
+    stderr: () => {},
+    cwd: root,
+    env: {},
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  });
+  return { code, report: JSON.parse(stdout.trim().split("\n").pop() ?? "null") };
+}
+
+const PERIOD = { asOf: "2026-05-31", range: "last_30_days", compare: "none" };
+
+function project(block: Record<string, unknown>) {
+  return writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "axes",
+      timezone: "UTC",
+      sources: {
+        orders: { type: "csv", path: "data/orders.csv" },
+        visits: { type: "csv", path: "data/visits.csv" },
+      },
+    },
+    "data/orders.csv":
+      "ordered_at,channel,Region,amount\n2026-05-02T12:00:00Z,Email,West,10\n2026-05-03T12:00:00Z,Paid,East,20\n",
+    "data/visits.csv":
+      "day,device,region,visits\n2026-05-02,mobile,West,100\n2026-05-03,desktop,East,50\n",
+    "metrics/revenue.yaml": metric({
+      type: "aggregate",
+      time: "ordered_at",
+      table: "orders",
+      aggregate: "sum",
+      column: "amount",
+    }),
+    "metrics/visits.yaml": metric({
+      type: "aggregate",
+      time: "day",
+      table: "visits",
+      aggregate: "sum",
+      column: "visits",
+    }),
+    "metrics/per_visit.yaml": metric({
+      type: "ratio",
+      numerator: "revenue",
+      denominator: "visits",
+    }),
+    "dashboards/d.yaml": { title: "D", period: PERIOD, blocks: [{ id: "b", ...block }] },
+  });
+}
+
+const missing = (report: unknown) =>
+  (report as { diagnostics: Diagnostic[] }).diagnostics
+    .filter((d) => d.code === "HM2018")
+    .map((d) => [d.pointer, d.message]);
+
+describe("by and split columns on a ratio across two sources", () => {
+  it.each([
+    [
+      "the denominator's source lacks the by column",
+      { type: "bar", metrics: ["per_visit"], by: "channel" },
+      "/blocks/0/by",
+      'source "visits" has no column "channel", so "per_visit" cannot be grouped by it',
+    ],
+    [
+      "the numerator's source lacks the by column",
+      { type: "bar", metrics: ["per_visit"], by: "device" },
+      "/blocks/0/by",
+      'source "orders" has no column "device", so "per_visit" cannot be grouped by it',
+    ],
+    [
+      "a source lacks the split column",
+      { type: "line", metrics: ["per_visit"], grain: "day", split: "channel" },
+      "/blocks/0/split",
+      'source "visits" has no column "channel", so "per_visit" cannot be grouped by it',
+    ],
+    [
+      "a source lacks one of a table's grouping columns",
+      { type: "table", metrics: ["per_visit", "visits"], by: ["region", "device"] },
+      "/blocks/0/by/1",
+      'source "orders" has no column "device", so "per_visit" cannot be grouped by it',
+    ],
+  ])("check reports it when %s, as build does", async (_, block, pointer, message) => {
+    const { root } = await project(block);
+    for (const result of [await checkProject(root), await buildProject(root)]) {
+      expect(result.code).not.toBe(0);
+      expect(missing(result.report)).toEqual([[pointer, message]]);
+    }
+  });
+
+  it("builds when both sources have the column, matching it case-insensitively", async () => {
+    const { root } = await project({ type: "bar", metrics: ["per_visit"], by: "region" });
+    const checked = await checkProject(root);
+    expect(missing(checked.report)).toEqual([]);
+    expect(checked.code).toBe(0);
+    const built = await buildProject(root);
+    expect(missing(built.report)).toEqual([]);
+    expect(built.code).toBe(0);
+  });
+});

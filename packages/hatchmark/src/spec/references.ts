@@ -2511,6 +2511,46 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       ].filter((s) => Object.hasOwn(configured, s)),
     );
   });
+  leaves.forEach(({ block, pointer }) => {
+    const axes = [
+      ...("by" in block && block.by !== undefined
+        ? Array.isArray(block.by)
+          ? block.by.map((column, k) => ({ pointer: `${pointer}/by/${k}`, column }))
+          : [{ pointer: `${pointer}/by`, column: block.by }]
+        : []),
+      ...("split" in block && block.split !== undefined
+        ? [{ pointer: `${pointer}/split`, column: block.split }]
+        : []),
+    ];
+    if (axes.length === 0) return;
+    const readers = new Map<string, string[]>();
+    for (const { name } of blockMetricRefs(block)) {
+      for (const source of metricSources(project, name)) {
+        if (!Object.hasOwn(configured, source)) continue;
+        const names = readers.get(source) ?? [];
+        if (!names.includes(name)) names.push(name);
+        readers.set(source, names);
+      }
+    }
+    for (const axis of axes) {
+      for (const [source, names] of [...readers].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        if (columnsOf(project, source)?.has(foldColumn(axis.column)) !== false) continue;
+        const list = columnsOfList(project, source);
+        const close = closestMatch(axis.column, list);
+        r.report(
+          "HM2018",
+          axis.pointer,
+          `source "${source}" has no column "${axis.column}", so ${names.map((n) => `"${n}"`).join(", ")} cannot be grouped by it`,
+          {
+            expected: list,
+            help: close
+              ? `did you mean "${close}"?`
+              : "group by a column every source of the block's metrics has, or show metrics from different sources in separate blocks",
+          },
+        );
+      }
+    }
+  });
   const read = [...new Set(blockSources.flatMap((s) => [...s]))].sort();
   const covers = (columns: string[]) => (source: string) =>
     columns.every((c) => columnsOf(project, source)?.has(foldColumn(c)) === true);
