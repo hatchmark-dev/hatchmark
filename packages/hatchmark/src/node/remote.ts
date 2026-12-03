@@ -28,7 +28,7 @@ import {
   networkSettings,
   operatorEnvironment,
 } from "./network.js";
-import { copyPath, stateDir } from "./state.js";
+import { copyPath, literalGlob, stateDir } from "./state.js";
 
 const FORMAT = 1;
 
@@ -548,9 +548,10 @@ async function hiveColumns(
       files.push(file);
     }
     const list = `[${files.map(sqlText).join(", ")}]`;
+    const read = `[${files.map((file) => sqlText(literalGlob(file))).join(", ")}]`;
     const partitions = (
       await connection.runAndReadAll(
-        `DESCRIBE SELECT * FROM read_parquet(${list}, filename = '__hm_probe_file')`,
+        `DESCRIBE SELECT * FROM read_parquet(${read}, filename = '__hm_probe_file')`,
       )
     )
       .getRows()
@@ -558,7 +559,7 @@ async function hiveColumns(
       .filter((name) => name !== "__hm_probe" && name !== "__hm_probe_file");
     if (partitions.length === 0) return { columns: columns.map(quote).join(", "), join: "" };
     await connection.run(
-      `CREATE TEMP TABLE "__hm_hive" AS SELECT list_position(${list}, "__hm_probe_file") AS ${quote(HIVE_FILE)}, * EXCLUDE ("__hm_probe", "__hm_probe_file") FROM read_parquet(${list}, filename = '__hm_probe_file')`,
+      `CREATE TEMP TABLE "__hm_hive" AS SELECT list_position(${list}, "__hm_probe_file") AS ${quote(HIVE_FILE)}, * EXCLUDE ("__hm_probe", "__hm_probe_file") FROM read_parquet(${read}, filename = '__hm_probe_file')`,
     );
     const overridden = new Set<string>();
     const selected = columns.map((column) => {
@@ -601,7 +602,7 @@ export function createRemoteStore(options: {
     const connection = await instance.connect();
     try {
       const reader = await connection.runAndReadAll(
-        `DESCRIBE SELECT * FROM read_parquet(${sqlText(absolute(file))})`,
+        `DESCRIBE SELECT * FROM read_parquet(${sqlText(literalGlob(absolute(file)))})`,
       );
       return reader.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
     } finally {

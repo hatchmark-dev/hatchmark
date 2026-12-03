@@ -105,7 +105,7 @@ async function hatchmark(root: string, args: string[], env: Record<string, strin
   });
   const report = JSON.parse(stdout) as {
     diagnostics?: { code: string; message: string }[];
-    cache?: { enabled: boolean; dir: string; written: number };
+    cache?: { enabled: boolean; dir: string; written: number; hits: number };
   };
   return { code, report, codes: (report.diagnostics ?? []).map((d) => d.code) };
 }
@@ -140,6 +140,31 @@ describe("HATCHMARK_STATE_DIR", () => {
     expect(await readdir(root)).not.toContain(".hatchmark");
     expect(await readdir(path.join(state, "cache", "v1", "q"))).not.toEqual([]);
     expect(await readdir(path.join(state, "tmp"))).toEqual([]);
+  });
+
+  it("reads its own cache from a state directory whose path holds glob characters", async () => {
+    const root = await project(false);
+    const out = await temporary("hm-state-out-");
+    const warmHits = async (state: string, beside?: string) => {
+      const cold = await hatchmark(root, ["build", "--out", out], { HATCHMARK_STATE_DIR: state });
+      expect(cold.codes).toEqual([]);
+      if (beside !== undefined) {
+        for (const entry of await readdir(state, { recursive: true, withFileTypes: true })) {
+          if (!entry.isFile() || !entry.name.endsWith(".parquet")) continue;
+          const file = path.join(beside, path.relative(state, entry.parentPath), entry.name);
+          await mkdir(path.dirname(file), { recursive: true });
+          await writeFile(file, "not a cache entry");
+        }
+      }
+      const warm = await hatchmark(root, ["build", "--out", out], { HATCHMARK_STATE_DIR: state });
+      expect(warm.codes).toEqual([]);
+      return warm.report.cache?.hits;
+    };
+    const plain = await warmHits(await temporary("hm-state-plain-"));
+    const parent = await temporary("hm-state-glob-");
+    const globbed = await warmHits(path.join(parent, "state[x]"), path.join(parent, "statex"));
+    expect(plain).toBeGreaterThan(0);
+    expect(globbed).toBe(plain);
   });
 
   it("reports the source it cannot read instead of a filter error on every block", async () => {

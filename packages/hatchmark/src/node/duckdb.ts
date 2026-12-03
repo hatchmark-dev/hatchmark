@@ -71,7 +71,7 @@ import {
   type TextUse,
 } from "./database.js";
 import { installExtension, networkSettings } from "./network.js";
-import { copyPath } from "./state.js";
+import { copyPath, literalGlob } from "./state.js";
 
 // @duckdb/node-api decodes every string value with one shared TextDecoder, whose default strips a
 // leading byte-order mark, so "\uFEFFTexas" would come back as "Texas".
@@ -925,8 +925,6 @@ function readerSql(
 }
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
-
-const literalGlob = (file: string) => file.replace(/[*?[]/g, "[$&]");
 
 /** The glob that reads a file source at file: only the source's own path is a pattern. */
 function globPattern(source: FileSource, file: string): string {
