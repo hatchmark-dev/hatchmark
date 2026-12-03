@@ -451,12 +451,16 @@ const sqlCache = new Map<GeoId, string>();
  * not drawn, or NULL for NULL, unmatched and ambiguous values; it agrees with matchRegion.
  */
 export function regionKeySql(geo: GeoId, expr: string): string {
-  let map = sqlCache.get(geo);
-  if (map === undefined) {
-    map = `MAP {${regionAliases(geo)
-      .map(([key, id]) => `${literal(key)}: ${literal(id)}`)
-      .join(", ")}}`;
-    sqlCache.set(geo, map);
+  let entries = sqlCache.get(geo);
+  if (entries === undefined) {
+    entries = literal(
+      regionAliases(geo)
+        .map(([key, id]) => `${key}\t${id}`)
+        .join("\n"),
+    );
+    sqlCache.set(geo, entries);
   }
-  return `map_extract_value(${map}, ${normalizeRegionKeySql(expr)})`;
+  // DuckDB binds each entry of a MAP or list literal on every statement (about 0.1 s for the
+  // county aliases); one string literal split at run time keeps that to a few milliseconds.
+  return `(SELECT split_part("__hm_alias", chr(9), 2) FROM unnest(string_split(${entries}, chr(10))) AS "__hm_aliases"("__hm_alias") WHERE split_part("__hm_alias", chr(9), 1) = ${normalizeRegionKeySql(expr)})`;
 }
