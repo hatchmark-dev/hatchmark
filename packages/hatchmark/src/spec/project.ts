@@ -36,6 +36,7 @@ import {
   faviconProblem,
   looksLikeFavicon,
 } from "./favicon.js";
+import { dashboardDependencies } from "./graph.js";
 import { type Metric, metricSchema } from "./metric.js";
 import { REPORT_EXTENSION, readReport } from "./report.js";
 import { type Segment, segmentSchema } from "./segment.js";
@@ -301,7 +302,8 @@ export interface ProjectHost {
   /**
    * Optional: the column names and types of a source as the host's query engine reads it, with the
    * source's reader options; undefined when it cannot tell. Read only for sources whose columns an
-   * in_table or not_in_table filter compares, or that have a column a block groups by.
+   * in_table or not_in_table filter compares, that have a column a block groups by, or that a
+   * dashboard with a by or split block reads (unless LoadOptions.axisSchemas is false).
    */
   columnTypes?(
     file: string,
@@ -407,6 +409,15 @@ async function listTree(host: ProjectHost, dir: string): Promise<string[]> {
   return [...(await host.listFiles(dir)), ...nested.flat()];
 }
 
+export interface LoadOptions {
+  /**
+   * Whether to read the reader's schema of every source a dashboard with a by or split block reads,
+   * which check and build compare those columns with (HM2018). Defaults to true; a caller that
+   * reloads the project per request and never reports HM2018 sets it to false.
+   */
+  axisSchemas?: boolean;
+}
+
 /**
  * Reads hatchmark.yaml, every metric and dashboard file (dashboards and reports in folders too), and checks that each source's data file
  * exists. Returns undefined for the project when there is no config file. A spec file with another
@@ -414,6 +425,7 @@ async function listTree(host: ProjectHost, dir: string): Promise<string[]> {
  */
 export async function loadProject(
   host: ProjectHost,
+  options: LoadOptions = {},
 ): Promise<{ project?: Project; diagnostics: Diagnostic[] }> {
   const unread: Diagnostic[] = [];
   const flagUnread = (file: string): void => {
@@ -566,7 +578,9 @@ export async function loadProject(
       }
       if (
         host.columnTypes &&
-        (typedSources(project).has(name) || source.type === "sqlite" || source.type === "duckdb")
+        (typedSources(project, options.axisSchemas !== false).has(name) ||
+          source.type === "sqlite" ||
+          source.type === "duckdb")
       ) {
         const types = await host.columnTypes(file, source).catch(() => undefined);
         if (types !== undefined) project.columnTypes.set(name, types);
@@ -670,7 +684,7 @@ function regionColumns(project: Project): string[] {
   return [...new Set(columns)].sort();
 }
 
-function typedSources(project: Project): Set<string> {
+function typedSources(project: Project, axisSchemas: boolean): Set<string> {
   const out = new Set<string>();
   const filters = [
     ...[...project.metrics.values()].flatMap((m) => {
@@ -732,6 +746,15 @@ function typedSources(project: Project): Set<string> {
     ),
   );
   for (const column of categories) for (const source of having(column)) out.add(source);
+  for (const d of axisSchemas ? project.dashboards.values() : []) {
+    const grouped = leafBlocks(d.spec?.blocks ?? []).some(
+      ({ block }) =>
+        ("by" in block && block.by !== undefined) ||
+        ("split" in block && block.split !== undefined),
+    );
+    if (grouped)
+      for (const source of dashboardDependencies(project, d.name).sources) out.add(source);
+  }
   for (const d of project.dashboards.values()) {
     for (const filter of d.spec?.filters ?? []) {
       if (filter.type !== "select" || filter.default === undefined) continue;
