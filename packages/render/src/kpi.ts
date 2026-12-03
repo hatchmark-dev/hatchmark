@@ -17,6 +17,7 @@ import { textWidth, wrapLines } from "./measure.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
 import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
+import { unfilteredNote } from "./unfiltered.js";
 
 /** A KPI's change against its comparison, as its card shows it. */
 export interface KpiDelta {
@@ -303,6 +304,7 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
       .join(" ")}</div>`,
     spark,
     kpiTarget(block, ctx),
+    unfilteredNote(block),
     table,
     "</div>",
   ].join("");

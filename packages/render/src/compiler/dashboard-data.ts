@@ -172,6 +172,12 @@ export interface BlockCommon {
     more?: (string | number | boolean)[];
     label?: string;
   };
+  /**
+   * The labels of the select filters the page shows that leave this block as it is, because none
+   * of the sources it reads has the filter's column; absent when every one filters it. Not set on
+   * a report, whose filter controls sit only above the blocks they reach.
+   */
+  unfiltered?: string[];
 }
 
 export interface KpiData extends BlockCommon {

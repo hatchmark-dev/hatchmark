@@ -3,6 +3,7 @@ import {
   planDashboard,
   readsNoData,
   runDashboard,
+  unboundSelects,
 } from "../compiler/index.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { SpecDocument } from "../diagnostics/yaml.js";
@@ -120,6 +121,20 @@ async function answerUnfiltered(
   ).plan;
   if (run.data === undefined || plan === undefined) return { diagnostics };
   const { asOf } = run.data;
+  const pageFile =
+    query.dashboard === undefined ? undefined : project.dashboards.get(query.dashboard);
+  const unbound =
+    query.block === undefined || page === undefined || pageFile?.report !== undefined
+      ? undefined
+      : unboundSelects(pageFile?.spec?.filters, page);
+  const blocks =
+    unbound === undefined
+      ? run.data.blocks
+      : run.data.blocks.map((block) => {
+          const planned = page?.blocks.find((b) => b.blockId === block.id);
+          const unfiltered = planned === undefined || block.type === "text" ? [] : unbound(planned);
+          return unfiltered.length > 0 ? { ...block, unfiltered } : block;
+        });
   if (asOf === undefined) {
     return {
       diagnostics: [
@@ -142,7 +157,7 @@ async function answerUnfiltered(
       { ...query, metrics: built.metrics ?? query.metrics },
       built.shape,
       built.blocks,
-      { ...run.data, asOf },
+      { ...run.data, blocks, asOf },
       plan,
       built.citable ? built.page : [],
       built.project,
