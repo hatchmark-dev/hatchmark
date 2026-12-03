@@ -230,7 +230,7 @@ describe("insets the data never names", () => {
     expect(block(data, "c").hiddenInsets).toEqual(["HI", "PR"]);
   }, 30_000);
 
-  it("reads a raw SQL metric afresh for each dashboard of a build", async () => {
+  it("runs a raw SQL metric again for each dashboard of a build, against the staged copy", async () => {
     const block = { type: "kpi", id: "k", metric: "adjusted", compare: "none" };
     const period = { asOf: "2026-06-30", range: "all_time", compare: "none" };
     const { root } = await writeProject({
