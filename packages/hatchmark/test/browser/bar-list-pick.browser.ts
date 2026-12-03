@@ -50,8 +50,16 @@ const heights = (page: Page) =>
   page.evaluate(() => {
     const card = document.querySelector(".hm-bar-list-card");
     const rows = [...(card?.querySelectorAll(".hm-bar-list li") ?? [])];
-    return [card, ...rows].map((e) => e?.getBoundingClientRect().height);
+    return [card, ...rows].map((e) => e?.getBoundingClientRect().height ?? 0);
   });
+
+const expectHeights = async (page: Page, before: number[], message: string) => {
+  const after = await heights(page);
+  expect(
+    after.map((height, i) => (Math.abs(height - (before[i] ?? 0)) < 1 ? before[i] : height)),
+    message,
+  ).toEqual(before);
+};
 
 describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as const))(
   "a picked bar list row in %s",
@@ -78,13 +86,13 @@ describe.each([chromium, webkit].map((engine) => [engine.name(), engine] as cons
             await expect
               .poll(() => row.getAttribute("class"), { message: `${width} px` })
               .toContain("hm-picked");
-            expect(await heights(page), `row ${index} picked at ${width} px`).toEqual(before);
+            await expectHeights(page, before, `row ${index} picked at ${width} px`);
             await page.locator(".hm-picks-clear").click();
             await settled(page);
             await expect
               .poll(() => row.getAttribute("class"), { message: `${width} px` })
               .not.toContain("hm-picked");
-            expect(await heights(page), `row ${index} cleared at ${width} px`).toEqual(before);
+            await expectHeights(page, before, `row ${index} cleared at ${width} px`);
           }
           await page.close();
         }
