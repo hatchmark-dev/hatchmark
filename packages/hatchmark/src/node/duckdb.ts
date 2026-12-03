@@ -72,7 +72,7 @@ import {
   type TextUse,
 } from "./database.js";
 import { installExtension, networkSettings } from "./network.js";
-import { copyPath } from "./state.js";
+import { copyPath, literalGlob } from "./state.js";
 
 // @duckdb/node-api decodes every string value with one shared TextDecoder, whose default strips a
 // leading byte-order mark, so "\uFEFFTexas" would come back as "Texas".
@@ -170,6 +170,8 @@ export async function createDuckDbExecutor(options: {
    * when the store belongs to root, else root's .hatchmark.
    */
   state?: string;
+  /** root is a snapshot of the data files that the build makes, and copies into after this starts. */
+  snapshot?: boolean;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
@@ -227,16 +229,31 @@ export async function createDuckDbExecutor(options: {
   }
   const sourceFile = (source: FileSource) =>
     path.join(options.root, ...normalizePath(source.path).split("/"));
-  const access: Access = { paths: [], directories: [scratch] };
+  const owned = options.snapshot ? [scratch, options.root] : [scratch];
+  const access: Access = {
+    paths: [],
+    directories: [...new Set(owned.flatMap((dir) => [dir, literalGlob(dir)]))],
+  };
   for (const source of Object.values(options.config.sources)) {
     if (!isFileSource(source) || isRemoteSource(source)) continue;
     const file = sourceFile(source);
-    access.paths.push(file);
-    if (!GLOB_CHARACTERS.test(file)) continue;
-    const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
-      hm_path: file,
-    });
-    access.paths.push(...listed.getRows().map((row) => String(row[0])));
+    const pattern = globPattern(source, file);
+    const matched = GLOB_CHARACTERS.test(source.path)
+      ? (await connection.runAndReadAll("SELECT file FROM glob($hm_path)", { hm_path: pattern }))
+          .getRows()
+          .map((row) => String(row[0]))
+      : [];
+    const exists = await stat(file).then(
+      () => true,
+      () => false,
+    );
+    access.paths.push(
+      file,
+      ...(exists ? [literalGlob(file)] : []),
+      ...(matched.length > 0 ? [pattern] : []),
+      ...matched,
+      ...matched.map(literalGlob),
+    );
   }
   let staged = 0;
   const stage = async (file: string) => {
@@ -902,7 +919,7 @@ function readerSql(
   }
   const list = `[${files.map((_, i) => `$hm_f${i}`).join(", ")}]`;
   const values: Record<string, DuckDBValue> = Object.fromEntries(
-    files.map((file, i) => [`hm_f${i}`, file]),
+    files.map((file, i) => [`hm_f${i}`, literalGlob(file)]),
   );
   const file = `, hive_partitioning = false${withFile ? ", filename = '__hm_file'" : ""}`;
   switch (source.type) {
@@ -925,6 +942,14 @@ function readerSql(
 }
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/** The glob that reads a file source at file: only the source's own path is a pattern. */
+function globPattern(source: FileSource, file: string): string {
+  const own = path.join(...normalizePath(source.path).split("/"));
+  return GLOB_CHARACTERS.test(source.path) && file.endsWith(own)
+    ? literalGlob(file.slice(0, file.length - own.length)) + own
+    : literalGlob(file);
+}
 
 const DUCKDB_CATALOG = "__hm_duckdb";
 
@@ -1261,7 +1286,7 @@ export async function loadSource(
   options: { fileIndex?: string; copies?: string } = {},
 ): Promise<LoadedSource> {
   const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
-    hm_path: file,
+    hm_path: globPattern(source, file),
   });
   const files = listed
     .getRows()

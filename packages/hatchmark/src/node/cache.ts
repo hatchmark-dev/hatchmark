@@ -33,7 +33,7 @@ import {
   planningSources,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { copyPath, shownPath, stateDir } from "./state.js";
+import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
   query.source,
@@ -226,6 +226,7 @@ export async function createCachedExecutor(options: {
     root: string,
     databases: DatabaseStore | undefined,
     state: string,
+    snapshot: boolean,
   ): Promise<InnerExecutor>;
   readOnly?: boolean;
   /**
@@ -282,9 +283,9 @@ export async function createCachedExecutor(options: {
       ? createDatabaseStore({ root, env: process.env, readOnly: options.readOnly === true })
       : undefined;
   const databases = options.databases ?? ownStore;
-  const projectExecutor = lazy(() => options.createInner(root, databases, state));
+  const projectExecutor = lazy(() => options.createInner(root, databases, state, false));
   const snapshotExecutor = lazy(() =>
-    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark")),
+    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark"), true),
   );
 
   const fingerprints = new Map<string, Promise<DataFile>>();
@@ -379,7 +380,7 @@ export async function createCachedExecutor(options: {
       const rows = (
         await connection.runAndReadAll(
           "SELECT decode(value) FROM parquet_kv_metadata($file) WHERE decode(key) = 'hatchmark'",
-          { file },
+          { file: literalGlob(file) },
         )
       ).getRows();
       const text = rows[0]?.[0];
@@ -405,7 +406,7 @@ export async function createCachedExecutor(options: {
     try {
       const reader = await connection.runAndReadAll(
         "SELECT * FROM read_parquet($file) ORDER BY __hm_row",
-        { file },
+        { file: literalGlob(file) },
       );
       const all = reader.getRows();
       const width = header.storage.length;

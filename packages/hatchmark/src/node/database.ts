@@ -14,7 +14,7 @@ import {
 import { installExtension, networkSettings, operatorEnvironment } from "./network.js";
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
-import { copyPath, shownPath, stateDir } from "./state.js";
+import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -1618,7 +1618,7 @@ async function readHeader(file: string): Promise<Header | undefined> {
     const text = (
       await connection.runAndReadAll(
         "SELECT decode(value) FROM parquet_kv_metadata($file) WHERE decode(key) = 'hatchmark'",
-        { file },
+        { file: literalGlob(file) },
       )
     ).getRows()[0]?.[0];
     if (typeof text !== "string") return undefined;
