@@ -3505,7 +3505,7 @@ function unboundSelects(
 ): (block: BlockPlan) => string[] {
   const queries = new Map(plan.queries.map((q) => [q.id, q]));
   const shown = plan.params.flatMap((param) =>
-    param.kind === "select" && param.sources.length > 0 && !param.crossfilter
+    param.kind === "select" && !param.crossfilter && bindsSelect(plan, param.id)
       ? [
           {
             id: param.id,
@@ -3516,15 +3516,11 @@ function unboundSelects(
         ]
       : [],
   );
-  return (block) =>
-    block.queryIds.length === 0
-      ? []
-      : shown
-          .filter(
-            ({ id }) =>
-              !block.queryIds.some((q) => queries.get(q)?.params.some((p) => p.id === id)),
-          )
-          .map(({ label }) => label);
+  return (block) => {
+    if (block.queryIds.length === 0) return [];
+    const reads = { queries: block.queryIds.flatMap((q) => queries.get(q) ?? []) };
+    return shown.filter(({ id }) => !bindsSelect(reads, id)).map(({ label }) => label);
+  };
 }
 
 /**
