@@ -1,5 +1,5 @@
-import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { constants, rmSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -184,9 +184,14 @@ export async function createDuckDbExecutor(options: {
     (s) => isDatabaseSource(s) || isRemoteSource(s),
   )
     ? await mkdir(stateTmp, { recursive: true })
-        .then(() => mkdtemp(path.join(stateTmp, "executor-")))
-        .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
-    : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
+        .then(async () => {
+          await removeAbandonedScratch(stateTmp);
+          return mkdtemp(path.join(stateTmp, `executor-${process.pid}-`));
+        })
+        .catch(() => mkdtemp(path.join(tmpdir(), `hatchmark-executor-${process.pid}-`)))
+    : await mkdtemp(path.join(tmpdir(), `hatchmark-executor-${process.pid}-`));
+  const removeScratch = () => rmSync(scratch, { recursive: true, force: true });
+  process.on("exit", removeScratch);
   const instance = await DuckDBInstance.create(":memory:", {
     ...CONFINED,
     temp_directory: path.join(scratch, "spill"),
@@ -560,6 +565,7 @@ export async function createDuckDbExecutor(options: {
       }
       connection.closeSync();
       instance.closeSync();
+      process.off("exit", removeScratch);
       await rm(scratch, { recursive: true, force: true });
       await ownStore?.close();
     },
@@ -1453,6 +1459,24 @@ const CONFINED = {
   autoload_known_extensions: "false",
   autoinstall_known_extensions: "false",
 };
+
+/** Removes the scratch directories in dir that belong to processes no longer running. */
+async function removeAbandonedScratch(dir: string): Promise<void> {
+  for (const entry of await readdir(dir)) {
+    const pid = Number(/^executor-(\d+)-/.exec(entry)?.[1]);
+    if (!Number.isInteger(pid) || pid <= 0 || running(pid)) continue;
+    await rm(path.join(dir, entry), { recursive: true, force: true });
+  }
+}
+
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
+  }
+}
 
 /** The files and directories a confined connection may still read. */
 interface Access {

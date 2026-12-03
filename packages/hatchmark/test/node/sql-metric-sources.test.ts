@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, type Server } from "node:http";
@@ -346,6 +347,38 @@ describe("a sql metric reads no file the build keeps beside the sources", () => 
       else process.env.TMPDIR = systemTmp;
     }
     expect(await readdir(path.join(written.root, ".hatchmark", "tmp"))).toEqual([]);
+
+    const listening = new Set(process.listeners("exit"));
+    const executor = await createDuckDbExecutor({ root: written.root, config, databases: store });
+    try {
+      await runDashboard(written.project, "total", executor);
+      expect(await readdir(path.join(written.root, ".hatchmark", "tmp"))).toHaveLength(1);
+      const added = process.listeners("exit").filter((l) => !listening.has(l));
+      expect(added).toHaveLength(1);
+      added[0]?.(0);
+      expect(await readdir(path.join(written.root, ".hatchmark", "tmp"))).toEqual([]);
+    } finally {
+      await executor.close();
+    }
+    expect(process.listeners("exit").filter((l) => !listening.has(l))).toEqual([]);
+
+    const stateTmp = path.join(written.root, ".hatchmark", "tmp");
+    const stopped = spawnSync(process.execPath, ["-e", ""]).pid;
+    const abandoned = `executor-${stopped}-abandoned`;
+    const live = `executor-${process.pid}-live`;
+    for (const dir of [abandoned, live]) {
+      await mkdir(path.join(stateTmp, dir));
+      await writeFile(path.join(stateTmp, dir, "copy-0.parquet"), "");
+    }
+    const next = await createDuckDbExecutor({ root: written.root, config, databases: store });
+    try {
+      const left = await readdir(stateTmp);
+      expect(left).not.toContain(abandoned);
+      expect(left).toContain(live);
+    } finally {
+      await next.close();
+      await rm(path.join(stateTmp, live), { recursive: true, force: true });
+    }
   });
 });
 
