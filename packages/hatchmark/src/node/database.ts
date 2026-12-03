@@ -92,8 +92,11 @@ export interface TextUse {
   filters: Filter[];
   /** Columns of select controls, whose values a reader may bind. */
   selected: string[];
-  /** The query runs SQL written in the project, which may read any column. */
-  sql: boolean;
+  /**
+   * The query runs SQL written in the project: the source columns DuckDB scans for it, or true
+   * when they are unknown and the SQL may read any column.
+   */
+  sql: boolean | readonly string[];
 }
 
 interface Select {
@@ -1373,10 +1376,13 @@ async function postgresResultTypes(
 }
 
 function checkChars(name: string, source: DatabaseSource, chars: readonly string[], use: TextUse) {
-  const read = [...use.grouped, ...use.selected, ...use.filters.map((f) => f.column)].map((c) =>
-    c.toLowerCase(),
-  );
-  const column = chars.find((c) => use.sql || read.includes(c.toLowerCase()));
+  const read = [
+    ...use.grouped,
+    ...use.selected,
+    ...use.filters.map((f) => f.column),
+    ...(use.sql === true || use.sql === false ? [] : use.sql),
+  ].map((c) => c.toLowerCase());
+  const column = chars.find((c) => use.sql === true || read.includes(c.toLowerCase()));
   if (column === undefined) return;
   throw new DatabaseError(
     "HM2043",

@@ -240,12 +240,32 @@ export async function createDuckDbExecutor(options: {
     return load(name);
   };
 
-  const planned = async (query: PlannedQuery): Promise<LoadedSource> => {
+  const scans = new Map<string, Promise<string[] | undefined>>();
+  const planned = async (query: PlannedQuery, context: ExecutionContext): Promise<LoadedSource> => {
     const source = await current(query.source, query.input);
+    const loaded: Record<string, LoadedSource> = {};
+    for (const [name, input] of Object.entries(query.tables ?? {})) {
+      loaded[name] = await current(name, input);
+    }
+    const typed = source.empty ? typedEmpty(source, query, loaded) : source;
+    const read =
+      query.tables === undefined
+        ? typed
+        : { ...typed, tables: typedKeyTables(typed, query, loaded) };
     const use = textUse(query);
     const configured = options.config.sources[query.source];
     if (isDatabaseSource(configured)) {
-      await (databases as DatabaseStore).verify(query.source, configured, use);
+      let scanned: Promise<string[] | undefined> | undefined;
+      if (use.sql && configured.type === "postgres") {
+        scanned = scans.get(query.id) ?? scannedColumns(connection, read, query, context);
+        scans.set(query.id, scanned);
+      }
+      const columns = await scanned;
+      await (databases as DatabaseStore).verify(
+        query.source,
+        configured,
+        columns === undefined ? use : { ...use, sql: columns },
+      );
     }
     for (const f of use.filters) {
       if (f.op !== "in_table" && f.op !== "not_in_table") continue;
@@ -258,15 +278,8 @@ export async function createDuckDbExecutor(options: {
         sql: false,
       });
     }
-    const loaded: Record<string, LoadedSource> = {};
-    for (const [name, input] of Object.entries(query.tables ?? {})) {
-      loaded[name] = await current(name, input);
-    }
     covered(query);
-    const read = source.empty ? typedEmpty(source, query, loaded) : source;
-    return query.tables === undefined
-      ? read
-      : { ...read, tables: typedKeyTables(read, query, loaded) };
+    return read;
   };
 
   const pushable = (name: string) => {
@@ -314,7 +327,6 @@ export async function createDuckDbExecutor(options: {
     const configured = pushable(query.source);
     if (configured === undefined) return undefined;
     const pushing = await target(query.source, configured);
-    (databases as DatabaseStore).checkChars(query.source, configured, textUse(query));
     const extents: Record<string, ColumnExtent> = {};
     const read = new Set([
       ...columnsNeedingExtent(query),
@@ -332,6 +344,7 @@ export async function createDuckDbExecutor(options: {
     }
     const pushed = pushdownSql(pushing.remote, query, context, extents);
     if ("reason" in pushed) return pushed;
+    (databases as DatabaseStore).checkChars(query.source, configured, textUse(query));
     return { text: pushed.text };
   };
   const pushedResult = async (query: PlannedQuery, context: ExecutionContext, text: string) => {
@@ -356,7 +369,7 @@ export async function createDuckDbExecutor(options: {
       const result = await pushedResult(query, context, pushed.text).catch(() => undefined);
       if (result !== undefined) return result;
     }
-    return execute(connection, await planned(query), query, context);
+    return execute(connection, await planned(query, context), query, context);
   };
 
   return {
@@ -370,14 +383,19 @@ export async function createDuckDbExecutor(options: {
         for (const context of contexts) out.push(await run(query, context));
         return out;
       }
-      return executeMany(connection, await planned(query), query, contexts);
+      return executeMany(
+        connection,
+        await planned(query, contexts[0] as ExecutionContext),
+        query,
+        contexts,
+      );
     },
     async sql(query, context): Promise<BuiltSql> {
       const pushed = await push(query, context);
       if (pushed !== undefined && "text" in pushed) {
         return { text: `-- runs in PostgreSQL\n${pushed.text}`, params: {} };
       }
-      const { text, params } = querySql(await planned(query), query, context);
+      const { text, params } = querySql(await planned(query, context), query, context);
       return pushed === undefined
         ? { text, params }
         : { text: `-- runs on the local copy: ${pushed.reason}\n${text}`, params };
@@ -1261,6 +1279,116 @@ async function executeTagged(
     results: byTag.map((rows) => resultOf(query, built, types, rows, imprecise)),
     empty: byTag.flatMap((rows, at) => (rows.length === 0 ? [at] : [])),
   };
+}
+
+const TABLELESS_SCANS = new Set([
+  "CTE_SCAN",
+  "RECURSIVE_CTE_SCAN",
+  "DELIM_SCAN",
+  "DUMMY_SCAN",
+  "COLUMN_DATA_SCAN",
+  "EXPRESSION_SCAN",
+]);
+
+/**
+ * The columns of the source's relation that DuckDB scans for the query, read from its physical
+ * plan over empty tables of the same columns in a DuckDB instance of its own, where unused_columns
+ * is the only optimizer: statistics propagation and filter pushdown can drop a column whose values
+ * decide the result from a scan's projections. Undefined when the plan cannot be read.
+ */
+async function scannedColumns(
+  connection: DuckDBConnection,
+  source: SqlSource,
+  query: PlannedQuery,
+  context: ExecutionContext,
+): Promise<string[] | undefined> {
+  const instance = await DuckDBInstance.create(":memory:", {
+    enable_external_access: "false",
+    autoinstall_known_extensions: "false",
+    autoload_known_extensions: "false",
+  });
+  const explainer = await instance.connect();
+  try {
+    const optimizers = (
+      await explainer.runAndReadAll(
+        "SELECT name FROM duckdb_optimizers() WHERE name <> 'unused_columns'",
+      )
+    ).getRows();
+    await explainer.run(
+      `SET disabled_optimizers = ${sqlText(optimizers.map((row) => String(row[0])).join(","))}`,
+    );
+    await explainer.run("SET lock_configuration = true");
+    const tables = Object.entries(source.tables ?? {});
+    const relations = [source.relation, ...tables.map(([, t]) => t.relation)];
+    for (const [i, relation] of relations.entries()) {
+      const described = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation}`);
+      const columns = described
+        .getRows()
+        .map((row) => `${quote(String(row[0]))} ${String(row[1])}`);
+      await explainer.run(`CREATE TABLE __hm_scan_${i} (${columns.join(", ")})`);
+    }
+    const built = querySql(
+      {
+        ...source,
+        relation: "__hm_scan_0",
+        ...(source.tables === undefined
+          ? {}
+          : {
+              tables: Object.fromEntries(
+                tables.map(([name, t], i) => [name, { ...t, relation: `__hm_scan_${i + 1}` }]),
+              ),
+            }),
+      },
+      query,
+      context,
+    );
+    const prepared = await explainer.prepare(`EXPLAIN (FORMAT JSON) ${built.text}`);
+    const bound = boundParams(built.params);
+    prepared.bind(bound.values, bound.types);
+    const plan: unknown = JSON.parse(String((await prepared.runAndReadAll()).getRows()[0]?.[1]));
+    const read: string[] = [];
+    let scans = 0;
+    const pending = [plan];
+    while (pending.length > 0) {
+      const node = pending.pop();
+      if (Array.isArray(node)) {
+        pending.push(...node);
+        continue;
+      }
+      const {
+        name,
+        children,
+        extra_info: info,
+      } = node as {
+        name?: unknown;
+        children?: unknown[];
+        extra_info?: { Table?: unknown; Projections?: unknown; Filters?: unknown };
+      };
+      if (typeof name !== "string" || !Array.isArray(children)) return undefined;
+      pending.push(...children);
+      if (info?.Table === undefined) {
+        if (name.includes("SCAN") && !TABLELESS_SCANS.has(name)) return undefined;
+        continue;
+      }
+      if (info.Table !== "memory.main.__hm_scan_0") continue;
+      if (name !== "SEQ_SCAN" || (info.Filters ?? "") !== "") return undefined;
+      const projected = info.Projections;
+      if (typeof projected === "string") {
+        if (projected !== "") read.push(projected);
+      } else if (Array.isArray(projected) && projected.every((p) => typeof p === "string")) {
+        read.push(...projected);
+      } else {
+        return undefined;
+      }
+      scans += 1;
+    }
+    return scans > 0 ? read : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    explainer.closeSync();
+    instance.closeSync();
+  }
 }
 
 async function run(connection: DuckDBConnection, built: BuiltQuery) {

@@ -963,7 +963,62 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
-  it('A26 every sql metric on a source with a "char" column stops, however its SQL reaches the column', async () => {
+  const spaceDecides = async (column: string, sql: string) => {
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    const value = async (first: string) => {
+      await connection.run(
+        'CREATE OR REPLACE TABLE "__hm_source_sales" AS SELECT * FROM (VALUES ' +
+          [first, "''"]
+            .map(
+              (k) =>
+                "(1, " +
+                k +
+                ", 'c1', 2.50, 1, TIMESTAMPTZ '2025-02-01 00:00:00+00', DATE '2025-02-01')",
+            )
+            .join(", ") +
+          ") AS v(id, " +
+          ident(column) +
+          ', cust, amount, qty, "at", day)',
+      );
+      return JSON.stringify(
+        (
+          await connection.runAndReadAll(
+            "SELECT CAST((" +
+              sql +
+              ') AS VARCHAR) FROM (SELECT * FROM "__hm_source_sales") AS "hm_rows"',
+          )
+        ).getRows(),
+      );
+    };
+    try {
+      return (await value("' '")) !== (await value("''"));
+    } catch {
+      return undefined;
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  };
+  const sqlSpec = (table: string, sql: string): Spec => ({
+    table,
+    metrics: {
+      raw: {
+        label: "M",
+        format: { type: "number" },
+        better: "up",
+        type: "sql",
+        table: "sales",
+        sql,
+        time: "at",
+        additive: true,
+      },
+    },
+    dashboards: {
+      d: { title: "D", period: ALL, blocks: [{ type: "kpi", id: "raw", metric: "raw" }] },
+    },
+  });
+  const sqlChar = async () => {
     const t = await make(
       "hm_sqlchar",
       base('"char"', "text"),
@@ -975,45 +1030,95 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
         ident(t),
     );
     tables.push("hm_sqlchar_u");
+    return t;
+  };
+
+  it('A26 a sql metric that reaches a "char" column stops, however its SQL reaches the column', async () => {
+    const t = await sqlChar();
     const cases: [string, string, string][] = [
-      [t, "k", "sum(amount)"],
       [t, "k", "count(DISTINCT k)"],
       [t, "k", 'count(DISTINCT "K")'],
+      [t, "k", 'count(DISTINCT "k")'],
       [t, "k", "count(*) FILTER (WHERE COLUMNS('^[j-l]$') = ' ')"],
       [t, "k", "sum(CASE WHEN COLUMNS('^[j-l]$') = ' ' THEN amount ELSE 0 END)"],
       [t, "k", "count(DISTINCT COLUMNS(lambda c: length(c) = 1))"],
+      [t, "k", "max(length(concat_ws('|', COLUMNS(*))))"],
+      [t, "k", "sum(amount) FILTER (WHERE k = ' ')"],
+      [t, "k", "sum(CASE WHEN hm_rows.k = ' ' THEN amount ELSE 0 END)"],
+      [t, "k", 'sum(CASE WHEN "HM_ROWS"."K" = \' \' THEN amount ELSE 0 END)'],
+      [t, "k", "count(DISTINCT hm_rows)"],
+      [t, "k", 'count(DISTINCT "Hm_Rows")'],
+      [t, "k", "max(length(CAST(hm_rows AS VARCHAR)))"],
+      [t, "k", "count(DISTINCT (SELECT x FROM (SELECT hm_rows.*) AS x))"],
+      [t, "k", "count(DISTINCT (SELECT x FROM (SELECT * FROM (SELECT hm_rows.*)) AS x))"],
+      [
+        t,
+        "k",
+        "sum((SELECT count(*) FROM (SELECT hm_rows.k) AS a NATURAL JOIN (SELECT ' ' AS k) AS b))",
+      ],
+      [
+        t,
+        "k",
+        "sum((SELECT count(*) FROM (SELECT hm_rows.k) AS a JOIN (SELECT ' ' AS k) AS b USING (k)))",
+      ],
+      [t, "k", "sum((WITH c AS (SELECT hm_rows.k AS v) SELECT count(*) FROM c WHERE v = ' '))"],
+      [t, "k", "sum((SELECT CASE WHEN x = ' ' THEN 1 ELSE 0 END FROM (SELECT k AS x) AS s))"],
+      [t, "k", "sum((SELECT count(*) FROM (SELECT k AS amount) AS s WHERE amount = ' '))"],
+      [t, "k", 'max((SELECT count(DISTINCT k) FROM "__hm_source_sales"))'],
       ["hm_sqlchar_u", "código", "count(DISTINCT código)"],
       ["hm_sqlchar_u", "código", "sum(CASE WHEN código = ' ' THEN amount ELSE 0 END)"],
       ["hm_sqlchar_u", "código", "sum(CASE WHEN \"CÓDIGO\" = ' ' THEN amount ELSE 0 END)"],
+      ["hm_sqlchar_u", "código", "count(DISTINCT hm_rows)"],
     ];
     for (const [table, column, sql] of cases) {
-      const spec: Spec = {
-        table,
-        metrics: {
-          raw: {
-            label: "M",
-            format: { type: "number" },
-            better: "up",
-            type: "sql",
-            table: "sales",
-            sql,
-            time: "at",
-            additive: true,
-          },
-        },
-        dashboards: {
-          d: { title: "D", period: ALL, blocks: [{ type: "kpi", id: "raw", metric: "raw" }] },
-        },
-      };
+      const decides = await spaceDecides(column, sql);
+      console.log("[A26 oracle] " + sql + " -> " + String(decides));
+      expect(decides, "oracle " + sql).toBe(sql.includes("CÓDIGO") ? undefined : true);
       for (const read of ["window", "aggregate"]) {
         expect(
-          errors(await dashboard(await project(spec, read), "d", url)),
+          errors(await dashboard(await project(sqlSpec(table, sql), read), "d", url)),
           read + " " + sql,
         ).toEqual([
           "HM2043 column " +
             JSON.stringify(column) +
             ' of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
         ]);
+      }
+    }
+  });
+
+  it('A27 a sql metric that never reads the "char" column runs, and matches PostgreSQL', async () => {
+    const t = await sqlChar();
+    const cases: [string, string, string][] = [
+      [t, "sum(amount)", "sum(amount)"],
+      [
+        t,
+        "sum(CASE WHEN cust = 'k' THEN amount ELSE qty END)",
+        "sum(CASE WHEN cust = 'k' THEN amount ELSE qty END)",
+      ],
+      [
+        t,
+        "count(*) FILTER (WHERE cust = 'c3') + count(DISTINCT cust)",
+        "count(*) FILTER (WHERE cust = 'c3') + count(DISTINCT cust)",
+      ],
+      [t, "sum(amount * 2) + (SELECT count(*) FROM range(3))", "sum(amount * 2) + 3"],
+      [t, 'sum(hm_rows.qty) - count("HM_ROWS".id)', "sum(qty) - count(id)"],
+      [
+        "hm_sqlchar_u",
+        "sum(amount) FILTER (WHERE cust <> 'código')",
+        "sum(amount) FILTER (WHERE cust <> 'código')",
+      ],
+    ];
+    for (const [table, sql, postgres] of cases) {
+      expect(await spaceDecides(table === t ? "k" : "código", sql), "oracle " + sql).toBe(false);
+      const [[expected]] = (await query(
+        "SELECT (" + postgres + ")::float8 FROM " + ident(table),
+      )) as [[number]];
+      for (const read of ["window", "aggregate"]) {
+        const result = await dashboard(await project(sqlSpec(table, sql), read), "d", url);
+        expect(errors(result), read + " " + sql).toEqual([]);
+        const block = result.data?.blocks[0] as { value?: unknown } | undefined;
+        expect(Number(block?.value), read + " " + sql).toBeCloseTo(Number(expected), 6);
       }
     }
   });
