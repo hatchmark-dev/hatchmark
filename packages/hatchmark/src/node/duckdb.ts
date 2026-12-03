@@ -71,6 +71,7 @@ import {
   type DatabaseStore,
   type TextUse,
 } from "./database.js";
+import { openableSource } from "./inside.js";
 import { installExtension, networkSettings } from "./network.js";
 import { ownScratch, removeAbandonedScratch, type Scratch } from "./scratch.js";
 import { copyPath, literalGlob } from "./state.js";
@@ -263,7 +264,9 @@ export async function createDuckDbExecutor(options: {
             await stage(copyPath(options.root, state, copy.file)),
           );
         })
-      : beat().then(() => loadSource(into, name, source, sourceFile(source), { copies: scratch }));
+      : beat()
+          .then(() => openableSource(options.root, source, sourceFile(source)))
+          .then(() => loadSource(into, name, source, sourceFile(source), { copies: scratch }));
   };
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);

@@ -14,6 +14,7 @@ import {
   metricSources,
   type Project,
   parseExpr,
+  sourcePathErrors,
   timeNature,
 } from "../spec/index.js";
 import { exposedColumns, isExposed, queryableColumns } from "./exposure.js";
@@ -278,6 +279,8 @@ export async function describeMetric(
     };
   }
   const sources = [...metricSources(project, name)].sort();
+  const refused = sourcePathErrors(project, sources);
+  if (refused.length > 0) return { diagnostics: refused };
   const configured = project.config.spec?.sources ?? {};
   const nature = natureOf(name, metrics);
   const timed = nature !== undefined && nature !== "static";

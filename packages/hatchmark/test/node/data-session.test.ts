@@ -224,13 +224,11 @@ describe("a data session in folders whose paths hold glob characters", () => {
     }
   }
 
-  it("reads a DuckDB source and a glob source's own files", async () => {
-    expect(
-      await attempt(
-        () =>
-          "SELECT (SELECT count(*) FROM deals), (SELECT string_agg(v::VARCHAR, ',' ORDER BY v) FROM parts)",
-      ),
-    ).toBe('OK [[10,"1,2"]]');
+  it("reads a DuckDB source and refuses a glob source", async () => {
+    expect(await attempt(() => "SELECT count(*) FROM deals")).toBe("OK [[10]]");
+    expect(await attempt(() => "SELECT string_agg(v::VARCHAR, ',') FROM parts")).toBe(
+      'ERR the path "parts/*.csv" contains a glob character (*, ? or [)',
+    );
   });
 
   const reads: [string, (own: string) => string, string[]?][] = [

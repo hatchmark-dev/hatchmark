@@ -101,6 +101,11 @@ export interface Project {
   /** Source names whose data file is missing; filled by loadProject. */
   missingData: Set<string>;
   /**
+   * Source names whose path leads outside the project once links are resolved
+   * (ProjectHost.leavesProject); filled by loadProject, which reads nothing from them.
+   */
+  outsideData?: Set<string>;
+  /**
    * Column names by source: CSV headers, and the columns of other files when the host can read
    * them (ProjectHost.columns). A source missing from the map has unknown columns.
    */
@@ -288,6 +293,12 @@ export interface ProjectHost {
   listNames?(dir: string): Promise<string[]>;
   /** Whether the path is an existing file. */
   isFile(file: string): Promise<boolean>;
+  /**
+   * Optional: whether the path exists and, after resolving every link in it, leads outside the
+   * project's own resolved directory. False when the path is missing or cannot be resolved, such as
+   * a link loop. Hosts without links leave it out.
+   */
+  leavesProject?(file: string): Promise<boolean>;
   /**
    * Up to the first bytes of a file decoded as UTF-8, and whether that is the whole file; undefined
    * when it cannot be read.
@@ -526,6 +537,11 @@ export async function loadProject(
     }
     if (GLOB_CHARACTERS.test(source.path)) continue;
     const file = normalizePath(source.path);
+    if (await host.leavesProject?.(file)) {
+      project.outsideData ??= new Set();
+      project.outsideData.add(name);
+      continue;
+    }
     if (await host.isFile(file)) {
       if (source.type === "csv" && source.header !== false) {
         const header = await readCsvHeader(host, file, source.delimiter ?? ",");

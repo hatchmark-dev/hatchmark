@@ -8,7 +8,9 @@ name is lowercase snake_case, such as `orders` or `web_sessions`, and metrics na
 ## Files
 
 **`path` is relative to `hatchmark.yaml`**, not to `dataDir`: a file at `data/orders.csv` is
-`path: data/orders.csv`. Paths stay inside the project: no absolute paths and no `..`.
+`path: data/orders.csv`. Paths stay inside the project: no absolute paths, no `..`, and no link
+(to the file or a folder on the way) that leads outside the project (HM2074). Links that stay inside
+the project work.
 
 | `type`    | Options                                                                                                     |
 | --------- | ----------------------------------------------------------------------------------------------------------- |

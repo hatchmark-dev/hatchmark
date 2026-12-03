@@ -25,5 +25,6 @@ export {
 } from "./database.js";
 export { createDuckDbExecutor, describeColumns } from "./duckdb.js";
 export { nodeProjectHost, projectPath } from "./host.js";
+export { SourceRefused } from "./inside.js";
 export { nodeMcpHost, serveMcp } from "./mcp.js";
 export { stateDir } from "./state.js";
