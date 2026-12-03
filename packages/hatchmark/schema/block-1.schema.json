@@ -3531,10 +3531,6 @@
           "type": "string",
           "description": "Project name from hatchmark.yaml."
         },
-        "asOf": {
-          "type": "string",
-          "description": "The resolved end date of every window (latest_data resolved once per plan). Absent when no block on the page reads data, which also leaves out period.current, period.previous, asOfTime and periodFilter."
-        },
         "asOfTime": {
           "type": "string",
           "description": "The instant the page's data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it is before the end of the as-of date (RFC 0001 section 6.6): partway through that date, or on an earlier date when a fixed as-of is later than the data. Absent when the data is complete through the whole date."
@@ -3587,19 +3583,24 @@
         "anchors": {
           "$ref": "#/$defs/Anchors",
           "description": "Where week, quarter and year buckets begin (hatchmark.yaml anchors)."
+        },
+        "asOf": {
+          "type": "string",
+          "description": "The resolved end date of every window (latest_data resolved once per plan)."
         }
       },
       "required": [
-        "version",
-        "name",
-        "title",
-        "project",
-        "horizons",
-        "period",
-        "locale",
+        "anchors",
+        "asOf",
         "currency",
+        "horizons",
+        "locale",
+        "name",
+        "period",
+        "project",
         "timezone",
-        "anchors"
+        "title",
+        "version"
       ],
       "additionalProperties": false,
       "description": "The dashboard-level fields block renderers read."
