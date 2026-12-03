@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -26,7 +26,7 @@ import {
 } from "../spec/index.js";
 import { DatabaseError, type DatabaseStore } from "./database.js";
 import { type LoadedSource, loadSource } from "./duckdb.js";
-import { copyPath } from "./state.js";
+import { copyPath, literalGlob } from "./state.js";
 
 export type ColumnKind = "time" | "number" | "boolean" | "text" | "other";
 export type JsonValue =
@@ -244,11 +244,21 @@ export async function openDataSession(options: {
             ),
         )
       ).filter((file) => file !== undefined);
-      await connection.run(
-        `SET allowed_paths = [${files.map((f) => `'${f.replaceAll("'", "''")}'`).join(", ")}]`,
+      const existing = await Promise.all(
+        files.map((file) =>
+          stat(file).then(
+            () => [file, literalGlob(file)],
+            () => [file],
+          ),
+        ),
       );
+      const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
       await connection.run(
-        `SET allowed_directories = ['${`${copies}${path.sep}`.replaceAll("'", "''")}']`,
+        `SET allowed_paths = [${[...new Set(existing.flat())].map(text).join(", ")}]`,
+      );
+      const folders = [...new Set([copies, literalGlob(copies)])];
+      await connection.run(
+        `SET allowed_directories = [${folders.map((dir) => text(`${dir}${path.sep}`)).join(", ")}]`,
       );
       await lock(connection);
       const parsed = JSON.parse(

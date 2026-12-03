@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -45,11 +45,11 @@ function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
-async function withProject(fn: (dir: string) => Promise<void>) {
+async function withProject(fn: (dir: string) => Promise<void>, name = "p") {
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-data-"));
   try {
-    expect((await cli(["init", "p"], dir)).code).toBe(0);
-    await fn(path.join(dir, "p"));
+    expect((await cli(["init", name], dir)).code).toBe(0);
+    await fn(path.join(dir, name));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -373,7 +373,7 @@ describe("hatchmark data query", () => {
 });
 
 describe("data query and column values on DuckDB and SQLite files", () => {
-  async function withFiles(fn: (p: string) => Promise<void>) {
+  async function withFiles(fn: (p: string) => Promise<void>, name = "p") {
     await withProject(async (p) => {
       const instance = await DuckDBInstance.create(path.join(p, "data/sales.duckdb"));
       const connection = await instance.connect();
@@ -397,7 +397,7 @@ describe("data query and column values on DuckDB and SQLite files", () => {
         ),
       );
       await fn(p);
-    });
+    }, name);
   }
 
   it("reads each file, alone and joined with a CSV source", async () => {
@@ -450,6 +450,48 @@ describe("data query and column values on DuckDB and SQLite files", () => {
         status: { values: ["closed"], more: true },
       });
     });
+  });
+
+  it("reads every source type when the project and temp folders hold glob characters", async () => {
+    const own = await mkdtemp(path.join(tmpdir(), "hatchmark-tmp-"));
+    const temp = path.join(own, "t[1]");
+    await mkdir(temp);
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = temp;
+    try {
+      await withFiles(async (p) => {
+        const sibling = path.join(path.dirname(p), "p1");
+        await mkdir(path.join(sibling, "data"), { recursive: true });
+        await writeFile(path.join(sibling, "data/orders.csv"), "region\nsibling\n");
+        const rows = parseCsv(await readFile(path.join(p, "data/orders.csv"), "utf8")).length;
+        const counts = await cli(
+          [
+            "data",
+            "query",
+            "SELECT (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM deals) AS deals, (SELECT count(*) FROM tickets) AS tickets",
+          ],
+          p,
+        );
+        expect(counts.json().diagnostics ?? []).toEqual([]);
+        expect(counts.code).toBe(0);
+        expect(counts.json().rows).toEqual([[rows, 300, 50]]);
+        const regions = await cli(["data", "query", "SELECT DISTINCT region FROM orders"], p);
+        expect(regions.json().rows).not.toContainEqual(["sibling"]);
+        for (const name of ["orders", "deals", "tickets"]) {
+          expect((await cli(["data", "describe", name], p)).code, name).toBe(0);
+        }
+        const leak = await cli(
+          ["data", "query", `SELECT * FROM read_csv('${path.join(sibling, "data/orders.csv")}')`],
+          p,
+        );
+        expect(leak.json().ok).toBe(false);
+      }, "p[1]");
+      expect(await readdir(temp)).toEqual([]);
+    } finally {
+      process.env.TMPDIR = saved;
+      if (saved === undefined) delete process.env.TMPDIR;
+      await rm(own, { recursive: true, force: true });
+    }
   });
 
   it("keeps other files out of reach and removes its copies", async () => {
