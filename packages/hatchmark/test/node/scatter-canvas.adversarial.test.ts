@@ -9,13 +9,14 @@ import {
   renderDashboardPage,
 } from "@hatchmark/render/index.js";
 import { CANVAS_FROM, renderScatter } from "@hatchmark/render/scatter.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COUNTY_GROWTH } from "../../gallery/county-growth.js";
 import { GALLERY } from "../../gallery/variants.js";
 import { textComparer } from "../../src/compiler/assemble.js";
 import { densityOracle, densityPages, countyVariant as variant } from "./scatter-density-oracle.js";
 
 const FULL = process.env.HM_SWEEP === "full";
+if (FULL) vi.setConfig({ testTimeout: 60_000 });
 const assets = { runtime: "hatchmark.js", fonts: {} };
 
 const attr = (svg: string, name: string) =>
