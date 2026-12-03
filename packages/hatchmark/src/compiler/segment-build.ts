@@ -302,10 +302,31 @@ async function selectChoices(
       return { selects: [], mixed: [], unmatched: [], diagnostics: [misread] };
     if (misread !== undefined) unmatched.push(misread);
     const held = [...options.keys()];
-    const holds = (value: SelectValue, key: string) =>
-      options.has(key) ||
-      (exact && held.some((k) => compareNumerals(String(value), k) === 0)) ||
-      (uuid && options.has(key.toLowerCase()));
+    const matched = new Set<string>();
+    if (exact) {
+      for (const value of [...(param.options ?? []), ...param.default]) {
+        const key = optionKey(value, param.geos);
+        if (options.has(key) || matched.has(key) || typeof value === "boolean") continue;
+        for (const source of param.sources) {
+          const read = plan.queries.find((q) => q.source === source);
+          if (read === undefined) continue;
+          const shape: Omit<PlannedQuery, "id"> = {
+            source,
+            input: read.input,
+            measures: [ROWS_MEASURE],
+            dimensions: [],
+            groupingSets: [[]],
+            window: { range: "all_time", shift: "none" },
+            params: [],
+            where: [{ column: param.column, op: "eq", value }],
+          };
+          const result = await executor.execute({ id: queryId(shape), ...shape }, context);
+          if (Number(result.rows[0]?.[0] ?? 0) > 0) matched.add(key);
+        }
+      }
+    }
+    const holds = (key: string) =>
+      options.has(key) || matched.has(key) || (uuid && options.has(key.toLowerCase()));
     if (param.options !== undefined) {
       const at = index;
       const listed = new Map<string, SelectOption>();
@@ -313,7 +334,7 @@ async function selectChoices(
         const key = optionKey(value, param.geos);
         if (listed.has(key)) return;
         listed.set(key, { key, value: options.get(key)?.value ?? (text ? String(value) : value) });
-        if (holds(value, key)) return;
+        if (holds(key)) return;
         const pointer = `/filters/${at}/options/${j}`;
         unmatched.push({
           code: "HM4028",
@@ -344,7 +365,7 @@ async function selectChoices(
       types.add(typeof value);
       const key = optionKey(value, param.geos);
       if (options.has(key)) return;
-      const equivalent = holds(value, key);
+      const equivalent = holds(key);
       options.set(key, { key, value });
       if (equivalent) return;
       const pointer = `/filters/${index}/default${Array.isArray(file?.spec?.filters?.[index]?.default) ? `/${j}` : ""}`;

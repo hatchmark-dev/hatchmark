@@ -19,7 +19,10 @@ INSERT INTO t VALUES
  ('2026-06-06', 2.500000000000000001, 0.1, 12345678901234567891, 1, NULL, 32),
  ('2026-06-07', NULL, 0.1, 1, 1, NULL, 64),
  ('2026-06-08', -1.000000000000000001, 0, 1, 1, NULL, 128),
- ('2026-06-09', 0.000000000000000001, 0, 1, 1, NULL, 256)`;
+ ('2026-06-09', 0.000000000000000001, 0, 1, 1, NULL, 256);
+ALTER TABLE t ADD COLUMN hu HUGEINT;
+ALTER TABLE t ADD COLUMN cust VARCHAR;
+UPDATE t SET hu = CAST(big AS HUGEINT), cust = 'c' || (amount % 3)`;
 
 const UPPER = "A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11";
 const PERIOD = { asOf: "2026-06-30", range: "all_time", compare: "none" };
@@ -34,7 +37,7 @@ type Block = {
     key: Key;
     keys: Key[];
     value: number;
-    values: Record<string, number>;
+    values: Record<string, number | null>;
     share?: Record<string, number>;
   }[];
   slices?: { key: Key; value: number }[];
@@ -74,7 +77,7 @@ async function project(dashboard: unknown, files: Record<string, unknown> = {}) 
       name: "Exact categories",
       timezone: "UTC",
       sources: { t: { type: "duckdb", path: "t.duckdb", table: "t" } },
-      query: { columns: { t: ["w", "big", "u"] } },
+      query: { columns: { t: ["w", "big", "u", "hu"] } },
     },
     "metrics/total.yaml": metric({
       type: "aggregate",
@@ -97,8 +100,8 @@ async function project(dashboard: unknown, files: Record<string, unknown> = {}) 
   return root;
 }
 
-async function build(dashboard: unknown) {
-  const root = await project(dashboard);
+async function build(dashboard: unknown, files: Record<string, unknown> = {}) {
+  const root = await project(dashboard, files);
   const out = path.join(root, "out");
   const { code, report } = await buildProject(root, ["--out", out]);
   const diagnostics = (report as Report).diagnostics.filter((d) => d.code !== "HM4010");
@@ -347,6 +350,142 @@ describe("DECIMAL, BIGINT and UUID categories against DuckDB", { timeout: 60_000
       expect(diagnostics).toEqual([]);
       expect(state(segments, [written])?.blocks[0]?.value).toBe(await sum(holds));
     }
+  });
+
+  it("folds Other of non-additive metrics by DECIMAL and HUGEINT keys over exactly the folded rows", async () => {
+    const columns = ["w", "big", "hu"];
+    const { code, segments } = await build(
+      {
+        title: "D",
+        period: PERIOD,
+        blocks: [
+          ...columns.map((column) => ({
+            type: "table",
+            id: column,
+            metrics: ["total", "mean", "buyers"],
+            by: [column],
+            limit: 2,
+            other: true,
+          })),
+          { type: "table", id: "x", metrics: ["total"], by: ["bi"] },
+        ],
+      },
+      {
+        "metrics/mean.yaml": metric({
+          type: "aggregate",
+          aggregate: "avg",
+          table: "t",
+          column: "amount",
+          time: "day",
+        }),
+        "metrics/buyers.yaml": metric({
+          type: "aggregate",
+          aggregate: "count_distinct",
+          table: "t",
+          column: "cust",
+          time: "day",
+        }),
+      },
+    );
+    expect(code).toBe(0);
+    for (const column of columns) {
+      const rows = state(segments, [])?.blocks.find((b) => b.id === column)?.rows ?? [];
+      const kept: string[] = [];
+      for (const row of rows.slice(0, 2)) {
+        const key = row.keys[0] ?? null;
+        kept.push(key === null ? `${column} IS NULL` : await exactly(column, key));
+      }
+      const [folded] = await oracle.rows(
+        `SELECT CAST(sum(amount) AS INTEGER) AS total, avg(amount) AS mean FROM t WHERE NOT coalesce(${kept.join(" OR ")}, FALSE)`,
+      );
+      const other = rows[2];
+      expect(other, column).toBeTruthy();
+      expect(other?.values.total, column).toBe(folded?.total);
+      expect(other?.values.mean, column).toBeCloseTo(folded?.mean as number, 9);
+      expect(other?.values.buyers, column).toBeNull();
+    }
+  });
+
+  it("keeps each select choice on DECIMAL(38,0), HUGEINT and BIGINT columns to its own rows", async () => {
+    for (const column of ["big", "hu", "bi"]) {
+      const { code, diagnostics, segments } = await build({
+        title: "D",
+        period: PERIOD,
+        filters: [{ type: "select", id: "pick", column }],
+        blocks: [
+          { type: "kpi", id: "k", metric: "total" },
+          { type: "table", id: "by", metrics: ["total"], by: [column] },
+        ],
+      });
+      expect(code, JSON.stringify(diagnostics)).toBe(0);
+      const options = segments?.selects[0]?.options ?? [];
+      expect(options.length, column).toBeGreaterThan(2);
+      for (const option of options) {
+        expect(state(segments, [option.key])?.blocks[0]?.value, `${column} ${option.key}`).toBe(
+          await sum(await exactly(column, option.key)),
+        );
+      }
+    }
+  });
+
+  it("keeps a multiple select and a query 'in' filter to exactly the listed DECIMAL values", async () => {
+    const listed = [2.5, "1.000000000000000001"];
+    const { code, segments } = await build({
+      title: "D",
+      period: PERIOD,
+      filters: [{ type: "select", id: "pick", column: "w", multiple: true, default: listed }],
+      blocks: [{ type: "kpi", id: "k", metric: "total" }],
+    });
+    expect(code).toBe(0);
+    const expected = await sum(
+      "w IN (CAST('2.5' AS DECIMAL(38,18)), CAST('1.000000000000000001' AS DECIMAL(38,18)))",
+    );
+    const opened = Object.values(segments?.states ?? {}).find(
+      (s) =>
+        JSON.stringify([...(s.data.selectFilters?.[0]?.selected ?? [])].sort()) ===
+        JSON.stringify(["1.000000000000000001", "2.5"]),
+    );
+    expect(opened?.data.blocks[0]?.value).toBe(expected);
+    const root = await project({
+      title: "D",
+      period: PERIOD,
+      blocks: [{ type: "kpi", id: "k", metric: "total" }],
+    });
+    const answer = await query(root, {
+      metrics: ["total"],
+      range: RANGE,
+      filters: [{ column: "w", op: "in", values: listed }],
+    });
+    expect(answer.values[0]?.value).toBe(expected);
+  });
+
+  it("sorts DECIMAL categories descending as ORDER BY w DESC NULLS LAST", async () => {
+    const { code, segments } = await build({
+      title: "D",
+      period: PERIOD,
+      blocks: [
+        { type: "table", id: "t", metrics: ["total"], by: ["w"], sort: { by: "w", order: "desc" } },
+        { type: "table", id: "x", metrics: ["total"], by: ["bi"] },
+      ],
+    });
+    expect(code).toBe(0);
+    const shown: (string | null)[] = [];
+    for (const row of state(segments, [])?.blocks[0]?.rows ?? []) {
+      const key = row.keys[0] ?? null;
+      if (key === null) shown.push(null);
+      else {
+        const [spelled] = await oracle.rows(
+          `SELECT CAST(CAST('${String(key)}' AS DECIMAL(38,18)) AS VARCHAR) AS k`,
+        );
+        shown.push(String(spelled?.k));
+      }
+    }
+    const expected = (
+      await oracle.rows(
+        "SELECT DISTINCT CAST(w AS VARCHAR) AS k, w FROM t ORDER BY w DESC NULLS LAST",
+      )
+    ).map((row) => (row.k === null ? null : String(row.k)));
+    expect(shown).toEqual(expected);
   });
 
   it("stops on an unquoted BIGINT default past 2^53", async () => {

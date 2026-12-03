@@ -140,11 +140,35 @@ function naiveZone(source: SqlSource, sql: Sql): string {
 }
 
 /**
- * Whether a value misses every row of an integer or DECIMAL column, which cannot hold it without
- * rounding or overflow: 2.55 on DECIMAL(4,1), 99999 on DECIMAL(4,1), or text that is no number.
+ * Whether a value misses every row of an integer column, which cannot hold it without rounding
+ * or overflow: 2.5 or 99999999999 on INTEGER, or text that is no number.
  */
 function unheld(type: string, value: string | number | boolean): boolean {
   return exactNumberType(type) && typeof value !== "boolean" && !holdsExactly(type, String(value));
+}
+
+const DECIMAL_TYPE = /^DECIMAL\((\d+),\s*(\d+)\)$/;
+
+function decimalValue(type: string, value: string | number | boolean): value is string | number {
+  return DECIMAL_TYPE.test(type) && typeof value !== "boolean";
+}
+
+/**
+ * The value a DECIMAL column holds for a number or numeral, as DuckDB casts it, or NULL when that
+ * cast fails or rounds: 2.55 or 99999 on DECIMAL(4,1), or 2,5. DuckDB's cast rounds to the
+ * column's scale without failing, so it must also agree with the cast to the widest DECIMAL that
+ * holds a value of as many whole digits.
+ */
+function heldDecimal(type: string, value: string | number, sql: Sql): string {
+  const [, precision = "18", scale = "3"] = DECIMAL_TYPE.exec(type) ?? [];
+  const whole = Math.max(1, Number(precision) - Number(scale));
+  const wider = Array.from({ length: whole }, (_, i) => `DECIMAL(38,${37 - i})`)
+    .filter((_, i) => 37 - i > Number(scale))
+    .map(
+      (wide) =>
+        ` AND (TRY_CAST("hm_v" AS ${wide}) IS NULL OR TRY_CAST("hm_v" AS ${wide}) = TRY_CAST("hm_n" AS ${wide}))`,
+    );
+  return `(SELECT "hm_n" FROM (SELECT TRY_CAST("hm_v" AS ${type}) AS "hm_n", "hm_v" FROM (SELECT CAST(${sql.bind(String(value))} AS VARCHAR) AS "hm_v")) WHERE "hm_n" IS NOT NULL${wider.join("")})`;
 }
 
 function sides(
@@ -156,6 +180,8 @@ function sides(
 ): [string, string] {
   const { name: actual, type } = column(source, name);
   if (exactNumberType(type) && typeof value !== "boolean" && !unheld(type, value)) {
+    if (typeof value === "number" && Number.isInteger(value) && !DECIMAL_TYPE.test(type))
+      return [quote(actual), sql.bind(value)];
     return [quote(actual), `CAST(${sql.bind(String(value))} AS ${type})`];
   }
   if (type !== "DATE" && !isTimestamp(type)) return [quote(actual), sql.bind(value)];
@@ -190,7 +216,9 @@ function anyEqual(
 ): string {
   return `(${values
     .map((v) => {
-      if (unheld(column(source, name).type, v)) return "FALSE";
+      const { name: actual, type } = column(source, name);
+      if (decimalValue(type, v)) return `${quote(actual)} = ${heldDecimal(type, v, sql)}`;
+      if (unheld(type, v)) return "FALSE";
       const [left, right] = sides(source, name, v, context, sql);
       return `${left} = ${right}`;
     })
@@ -284,13 +312,20 @@ function filterSql(source: SqlSource, filter: Filter, context: ExecutionContext,
       return filter.op === "in_table" ? match : `NOT ${match}`;
     }
     case "neq": {
-      if (unheld(column(source, filter.column).type, filter.value)) return "TRUE";
+      const { type } = column(source, filter.column);
+      if (decimalValue(type, filter.value)) {
+        const held = heldDecimal(type, filter.value, sql);
+        return `(${held} IS NULL OR ${q} IS DISTINCT FROM ${held})`;
+      }
+      if (unheld(type, filter.value)) return "TRUE";
       const [left, right] = sides(source, filter.column, filter.value, context, sql);
       return `${left} IS DISTINCT FROM ${right}`;
     }
     default: {
-      if (filter.op === "eq" && unheld(column(source, filter.column).type, filter.value))
-        return "FALSE";
+      const { type } = column(source, filter.column);
+      if (filter.op === "eq" && decimalValue(type, filter.value))
+        return `${q} = ${heldDecimal(type, filter.value, sql)}`;
+      if (filter.op === "eq" && unheld(type, filter.value)) return "FALSE";
       const [left, right] = sides(source, filter.column, filter.value, context, sql);
       return `${left} ${OPERATORS[filter.op]} ${right}`;
     }
