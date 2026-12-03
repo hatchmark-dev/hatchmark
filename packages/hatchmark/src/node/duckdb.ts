@@ -230,12 +230,13 @@ export async function createDuckDbExecutor(options: {
   for (const source of Object.values(options.config.sources)) {
     if (!isFileSource(source) || isRemoteSource(source)) continue;
     const file = sourceFile(source);
-    access.paths.push(file);
-    if (!GLOB_CHARACTERS.test(file)) continue;
-    const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
-      hm_path: file,
-    });
-    access.paths.push(...listed.getRows().map((row) => String(row[0])));
+    const pattern = globPattern(source, file);
+    const matched = GLOB_CHARACTERS.test(source.path)
+      ? (await connection.runAndReadAll("SELECT file FROM glob($hm_path)", { hm_path: pattern }))
+          .getRows()
+          .map((row) => String(row[0]))
+      : [];
+    access.paths.push(file, pattern, ...matched, ...matched.map(literalGlob));
   }
   let staged = 0;
   const stage = async (file: string) => {
@@ -901,7 +902,7 @@ function readerSql(
   }
   const list = `[${files.map((_, i) => `$hm_f${i}`).join(", ")}]`;
   const values: Record<string, DuckDBValue> = Object.fromEntries(
-    files.map((file, i) => [`hm_f${i}`, file]),
+    files.map((file, i) => [`hm_f${i}`, literalGlob(file)]),
   );
   const file = `, hive_partitioning = false${withFile ? ", filename = '__hm_file'" : ""}`;
   switch (source.type) {
@@ -924,6 +925,16 @@ function readerSql(
 }
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+const literalGlob = (file: string) => file.replace(/[*?[]/g, "[$&]");
+
+/** The glob that reads a file source at file: only the source's own path is a pattern. */
+function globPattern(source: FileSource, file: string): string {
+  const own = path.join(...normalizePath(source.path).split("/"));
+  return GLOB_CHARACTERS.test(source.path) && file.endsWith(own)
+    ? literalGlob(file.slice(0, file.length - own.length)) + own
+    : literalGlob(file);
+}
 
 const DUCKDB_CATALOG = "__hm_duckdb";
 
@@ -1260,7 +1271,7 @@ export async function loadSource(
   options: { fileIndex?: string; copies?: string } = {},
 ): Promise<LoadedSource> {
   const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
-    hm_path: file,
+    hm_path: globPattern(source, file),
   });
   const files = listed
     .getRows()
