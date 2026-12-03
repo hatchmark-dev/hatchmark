@@ -1015,7 +1015,7 @@ describe("map numbers against an independent DuckDB oracle", () => {
         };
         const list = [
           ...fig.matchAll(
-            /<li data-hm-r="([^"]+)"><span class="hm-ml-k">([^<]*)<\/span><span class="hm-ml-n"[^>]*>[^<]*<\/span><span class="hm-ml-bar">(?:<i class="hm-bg-([^" ]+)"[^>]*><\/i>)?<\/span>/g,
+            /<li data-hm-r="([^"]+)"><span class="hm-ml-k">([^<]*)<\/span><span class="hm-ml-n"[^>]*><span>[^<]*<\/span><\/span><span class="hm-ml-bar">(?:<i class="hm-bg-([^" ]+)"[^>]*><\/i>)?<\/span>/g,
           ),
         ].map((x) => ({ id: x[1] as string, rank: x[2] as string, color: x[3] }));
         const paths = new Map(
