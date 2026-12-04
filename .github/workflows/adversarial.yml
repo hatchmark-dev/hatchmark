@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  HATCHMARK_TELEMETRY_DISABLED: "1"
   HM_SWEEP: full
 
 jobs:
