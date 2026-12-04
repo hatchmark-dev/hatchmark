@@ -14,6 +14,8 @@ import {
   TELEMETRY_NOTICE,
   type TelemetryBatch,
   type TelemetryEvent,
+  validBatch,
+  validEvent,
 } from "../../src/cli/telemetry.js";
 
 const START = Date.UTC(2026, 10, 30, 12, 0, 0);
@@ -583,6 +585,25 @@ describe("telemetry sender", () => {
       },
     );
   }, 15_000);
+});
+
+describe("telemetry.schema.json", () => {
+  const fixture = async (name: string) =>
+    JSON.parse(
+      await readFile(new URL(`../fixtures/telemetry/${name}.json`, import.meta.url), "utf8"),
+    ) as { name: string; batch: TelemetryBatch; errors?: string[] }[];
+
+  it("accepts every valid fixture as it is, batch and events", async () => {
+    for (const { name, batch } of await fixture("valid")) {
+      expect(validBatch(batch), name).toEqual(batch);
+      for (const event of batch.events) expect(validEvent(event), name).toEqual(event);
+    }
+  });
+
+  it("refuses every invalid fixture", async () => {
+    for (const { name, batch } of await fixture("invalid"))
+      expect(validBatch(batch), name).toBeUndefined();
+  });
 });
 
 describe("errorCodes", () => {

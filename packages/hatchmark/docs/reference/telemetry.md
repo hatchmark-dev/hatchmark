@@ -36,7 +36,9 @@ random ID and every event queued since the last request:
 }
 ```
 
-`id` belongs to the request; each event has the fields below.
+`id` belongs to the request; each event has the fields below. The same format ships in the package
+as a JSON Schema, `dist/cli/telemetry.schema.json`, and every request is checked against it before
+it is sent.
 
 | Field         | What it holds                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,8 +63,9 @@ dated when the request arrives, so their times are accurate to about an hour.
   events are kept; when the queue is full, the oldest event is dropped. Commands that run at the
   same moment take turns on the file; a command that finds it busy skips recording its event
   rather than wait.
-- Before sending, every queued event is checked against the format above, and anything that
-  doesn't match, such as an edited file with extra fields, is dropped.
+- Before sending, every queued event is checked against the format above. Fields that aren't in
+  the format, such as ones added by editing the file, are removed, and an event that still
+  doesn't match is dropped.
 - When a command finishes and an hour or more has passed since the last request (or since the
   notice), Hatchmark empties the queue and sends all of it in one request. A separate background
   process sends it once, with a 3 second timeout, so a slow or missing network never slows a

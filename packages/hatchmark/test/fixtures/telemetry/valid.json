@@ -1,0 +1,143 @@
+[
+  {
+    "name": "the documented example",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "e41a5f08-3b7c-4d92-a6e1-7c0b9f2d5a84",
+          "command": "check",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 412,
+          "agent": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a command Hatchmark doesn't know",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": null,
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "the most codes an event carries",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": [
+            "HM1000",
+            "HM1001",
+            "HM1002",
+            "HM1003",
+            "HM1004",
+            "HM1005",
+            "HM1006",
+            "HM1007",
+            "HM1008",
+            "HM1009",
+            "HM1010",
+            "HM1011",
+            "HM1012",
+            "HM1013",
+            "HM1014",
+            "HM1015",
+            "HM1016",
+            "HM1017",
+            "HM1018",
+            "HM1019"
+          ],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a prerelease version with build metadata",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "1.2.3-rc.1+sha.abc123",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "the shortest and longest durations",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 0,
+          "agent": true
+        },
+        {
+          "uuid": "e41a5f08-3b7c-4d92-a6e1-7c0b9f2d5a84",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 2147483647,
+          "agent": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "a command name with a hyphen",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "dev-server",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "os": "win32",
+          "duration_ms": 1834,
+          "agent": false
+        }
+      ]
+    }
+  }
+]
