@@ -40,6 +40,7 @@ const defaultDeps: DevDeps = {
     new Promise((resolve) => {
       process.once("SIGINT", () => resolve());
       process.once("SIGTERM", () => resolve());
+      process.once("SIGHUP", () => resolve());
     }),
 };
 

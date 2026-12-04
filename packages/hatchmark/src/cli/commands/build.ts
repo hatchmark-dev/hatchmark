@@ -29,6 +29,7 @@ import {
 } from "@hatchmark/render/index.js";
 import { zoomable } from "@hatchmark/render/zoom.js";
 import {
+  appliedFilters,
   blockReach,
   type CombineData,
   type DashboardData,
@@ -39,7 +40,9 @@ import {
   PAGE_BUDGET,
   type PeriodData,
   pageWeight,
+  planDashboard,
   projectColumns,
+  reusingResults,
   runCrossfilterStates,
   runCubeData,
   runDashboard,
@@ -52,6 +55,7 @@ import {
   stateKey,
   symbolSizeDiagnostics,
   thresholdScaleDiagnostics,
+  unusedPeriods,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -62,6 +66,7 @@ import {
   createDuckDbExecutor,
   type DatabaseStore,
   nodeProjectHost,
+  type StagedSources,
   stateDir,
 } from "../../node/index.js";
 import { apiFiles } from "../../serve/api-files.js";
@@ -122,6 +127,8 @@ export interface BuildDeps {
     config: ProjectConfig;
     databases?: DatabaseStore;
     state?: string;
+    snapshot?: boolean;
+    staged?: StagedSources;
   }): Promise<DashboardExecutor & { close(): Promise<void> }>;
   runDashboard: typeof runDashboard;
 }
@@ -283,6 +290,20 @@ export async function build(
   flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
   deps: BuildDeps = defaultDeps,
 ): Promise<CommandResult> {
+  const terminate = () => process.exit(143);
+  process.once("SIGTERM", terminate);
+  try {
+    return await buildOnce(ctx, flags, deps);
+  } finally {
+    process.off("SIGTERM", terminate);
+  }
+}
+
+async function buildOnce(
+  ctx: CommandContext,
+  flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
+  deps: BuildDeps,
+): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env });
   const { project, diagnostics: loadDiagnostics } = await loadProject(
     nodeProjectHost(ctx.root, ctx.io.env, databases),
@@ -348,7 +369,17 @@ export async function build(
   }
   const sources = sourceNames(config);
   const links = pageLinks(
-    pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
+    pages.map(({ data }) => {
+      const spec = project.dashboards.get(data.name)?.spec;
+      const plan = planDashboard(project, data.name).plan;
+      return {
+        name: data.name,
+        spec:
+          spec === undefined || plan === undefined
+            ? spec
+            : { filters: appliedFilters(spec.filters ?? [], plan) },
+      };
+    }),
   );
   const nav = siteNav(project);
   const manifest: SplitManifest = {
@@ -399,6 +430,7 @@ export async function build(
           ...(pick ? { pick } : {}),
           href: name,
         })),
+        stubs: split.stubs,
         engine: pageAssets.periods,
         palette: look.theme.palette,
         geo: (Object.keys(geographies) as GeographyId[]).flatMap(
@@ -414,7 +446,8 @@ export async function build(
     const heavy = pageWeight(project, data.name, html, periods, segments);
     if (heavy) diagnostics.push(heavy);
   }
-  if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
+  if (nav.first !== undefined)
+    files.set("index.html", renderRootPage(config.name ?? "", nav.first));
   if (flags.freshness && !flags.split)
     for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
 
@@ -431,12 +464,15 @@ export async function build(
   const maps = pages.flatMap(({ data: p }) => matchReports(p));
   const relative = path.relative(ctx.root, outDir);
   const outLabel = relative.startsWith("..") ? outDir : relative.split(path.sep).join("/") || ".";
-  const written = pages.map(({ data: p }) => ({
-    dashboard: p.name,
-    path: `${outLabel}/${p.name}/index.html`,
-    data_through: dataThrough(p).day,
-    blocks: blockDigests(p, look.theme),
-  }));
+  const written = pages.map(({ data: p }) => {
+    const through = dataThrough(p);
+    return {
+      dashboard: p.name,
+      path: `${outLabel}/${p.name}/index.html`,
+      ...(through === undefined ? {} : { data_through: through.day }),
+      blocks: blockDigests(p, look.theme),
+    };
+  });
   const json = {
     ...report,
     out_dir: outLabel,
@@ -1082,7 +1118,8 @@ export async function runAll(
     ? await createCachedExecutor({
         root,
         config,
-        createInner: (at, _, state) => deps.createExecutor({ root: at, config, databases, state }),
+        createInner: (at, _, state, snapshot) =>
+          deps.createExecutor({ root: at, config, databases, state, snapshot }),
         sweep: only === undefined,
         databases,
       })
@@ -1099,10 +1136,15 @@ export async function runAll(
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();
-      const result = await deps.runDashboard(crossed, name, executor, now);
+      const reusing = reusingResults(executor);
+      const result = await deps.runDashboard(crossed, name, reusing, now);
       for (const d of result.diagnostics) add(d);
       if (result.data === undefined) continue;
-      const page = await periodPage(crossed, name, executor, result.data, now);
+      const file = project.dashboards.get(name);
+      if (result.data.asOf === undefined && file !== undefined) {
+        for (const d of unusedPeriods(file)) add(d);
+      }
+      const page = await periodPage(crossed, name, reusing, result.data, now);
       for (const d of page.diagnostics) add(d);
       distinct.push(...page.distinct);
       pages.push(page.page);

@@ -2,16 +2,22 @@ import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashbo
 import type { SelectChoices, SelectOption } from "@hatchmark/render/select.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion } from "../geo/aliases.js";
-import type { Project } from "../spec/index.js";
-import { misreadDefault } from "../spec/select-default.js";
+import { type Project, sameColumn } from "../spec/index.js";
+import { compareNumerals, exactNumberType, misreadNumber } from "../spec/select-default.js";
 import { columnLabel, pickValues } from "./assemble.js";
+import { columnKind } from "./crossfilter.js";
 import { optionKey, type SelectValue } from "./params.js";
 import { dayCubeQuery } from "./period-build.js";
 import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js";
 import { pickHasRows } from "./pick-rows.js";
 import type { ExecutionContext, ParamBindings, PlannedQuery } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
-import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run.js";
+import {
+  blockingErrors,
+  type DashboardExecutor,
+  dataFailure,
+  runDashboardBindings,
+} from "./run.js";
 
 /**
  * What a static page embeds so its segment and select filters work without a server: the
@@ -116,18 +122,77 @@ export function stateKey(selects: readonly (readonly string[])[], segments: stri
 
 const TYPE_ORDER = { boolean: 0, number: 1, string: 2 } as const;
 
-export function compareOptions(locale: string): (a: SelectOption, b: SelectOption) => number {
+export function compareOptions(
+  locale: string,
+  numeric = false,
+): (a: SelectOption, b: SelectOption) => number {
   const supported = Intl.Collator.supportedLocalesOf(locale).length > 0;
   const text = new Intl.Collator(supported ? locale : "en-US", { numeric: true }).compare;
   return (a, b) => {
     const ta = typeof a.value;
     const tb = typeof b.value;
+    if (numeric && ta !== "boolean" && tb !== "boolean") {
+      const order = compareNumerals(String(a.value), String(b.value));
+      if (order) return order;
+    }
     if (ta !== tb) {
-      return TYPE_ORDER[ta as keyof typeof TYPE_ORDER] - TYPE_ORDER[tb as keyof typeof TYPE_ORDER];
+      const order =
+        TYPE_ORDER[ta as keyof typeof TYPE_ORDER] - TYPE_ORDER[tb as keyof typeof TYPE_ORDER];
+      if (ta === "boolean" || tb === "boolean") return order;
+      return compareNumerals(String(a.value), String(b.value)) || order;
     }
     if (ta === "string") return text(a.key, b.key) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
     return Number(a.value) - Number(b.value);
   };
+}
+
+/**
+ * HM3007 for each listed option of a select filter that names the same map region as an earlier
+ * one under another spelling, since both would fall under one choice. Only filters a planned block
+ * reads are checked, and none whose id another filter repeats. Errors in other dashboards don't stop
+ * it; errors in this one do, as they stop its build.
+ */
+export function repeatedRegionOptions(project: Project, dashboard: string): Diagnostic[] {
+  const file = project.dashboards.get(dashboard);
+  if (file === undefined || blockingErrors(project, dashboard).length > 0) return [];
+  const { plan } = planDashboard(project, dashboard);
+  if (plan === undefined) return [];
+  const read = new Set(plan.queries.flatMap((q) => q.params.map((p) => p.id)));
+  const ids = (file.spec?.filters ?? []).map((f) => f.id);
+  return plan.params.flatMap((param) => {
+    if (
+      param.kind !== "select" ||
+      param.options === undefined ||
+      param.geos === undefined ||
+      !read.has(param.id) ||
+      ids.indexOf(param.id) !== ids.lastIndexOf(param.id)
+    )
+      return [];
+    const at = ids.indexOf(param.id);
+    const firsts = new Map<string, SelectValue>();
+    return param.options.flatMap((value, j): Diagnostic[] => {
+      const key = optionKey(value, param.geos);
+      const first = firsts.get(key);
+      if (first === undefined) {
+        firsts.set(key, value);
+        return [];
+      }
+      if (String(first) === String(value)) return [];
+      const pointer = `/filters/${at}/options/${j}`;
+      return [
+        {
+          code: "HM3007",
+          severity: "error",
+          message: `option ${JSON.stringify(value)} of filter "${param.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
+          file: file.file,
+          pointer,
+          ...file.document.locationOf(pointer),
+          help: "list each region once",
+          docs: docsCommand("HM3007"),
+        },
+      ];
+    });
+  });
 }
 
 /**
@@ -148,7 +213,9 @@ async function selectChoices(
   diagnostics: Diagnostic[];
 }> {
   const shown = base.selectFilters ?? [];
-  if (shown.length === 0) return { selects: [], mixed: [], unmatched: [], diagnostics: [] };
+  if (shown.length === 0 || base.asOf === undefined) {
+    return { selects: [], mixed: [], unmatched: [], diagnostics: [] };
+  }
   const { plan, diagnostics } = planDashboard(project, dashboard);
   if (plan === undefined) return { selects: [], mixed: [], unmatched: [], diagnostics };
   const file = project.dashboards.get(dashboard);
@@ -217,33 +284,57 @@ async function selectChoices(
       }
     }
     const index = file?.spec?.filters?.findIndex((f) => f.id === filter.id) ?? -1;
+    const text =
+      types.size === 1 &&
+      types.has("string") &&
+      param.sources.every((source) => columnKind(project, source, param.column) !== "number");
+    const typed = param.sources.map(
+      (source) =>
+        project.columnTypes.get(source)?.find((c) => sameColumn(c.name, param.column))?.type,
+    );
+    const exact = typed.some(exactNumberType);
+    const uuid = typed.includes("UUID");
     const misread =
-      file && types.size === 1 && types.has("string")
-        ? misreadDefault(file, index, param)
+      file && (text || exact)
+        ? misreadNumber(file, index, param, text ? "text" : "exact")
         : undefined;
-    if (misread !== undefined)
+    if (misread?.severity === "error")
       return { selects: [], mixed: [], unmatched: [], diagnostics: [misread] };
+    if (misread !== undefined) unmatched.push(misread);
+    const held = [...options.keys()];
+    const matched = new Set<string>();
+    if (exact) {
+      for (const value of [...(param.options ?? []), ...param.default]) {
+        const key = optionKey(value, param.geos);
+        if (options.has(key) || matched.has(key) || typeof value === "boolean") continue;
+        for (const source of param.sources) {
+          const read = plan.queries.find((q) => q.source === source);
+          if (read === undefined) continue;
+          const shape: Omit<PlannedQuery, "id"> = {
+            source,
+            input: read.input,
+            measures: [ROWS_MEASURE],
+            dimensions: [],
+            groupingSets: [[]],
+            window: { range: "all_time", shift: "none" },
+            params: [],
+            where: [{ column: param.column, op: "eq", value }],
+          };
+          const result = await executor.execute({ id: queryId(shape), ...shape }, context);
+          if (Number(result.rows[0]?.[0] ?? 0) > 0) matched.add(key);
+        }
+      }
+    }
+    const holds = (key: string) =>
+      options.has(key) || matched.has(key) || (uuid && options.has(key.toLowerCase()));
     if (param.options !== undefined) {
       const at = index;
       const listed = new Map<string, SelectOption>();
       param.options.forEach((value, j) => {
         const key = optionKey(value, param.geos);
-        if (listed.has(key)) {
-          const first = param.options?.find((o) => optionKey(o, param.geos) === key);
-          if (String(first) === String(value)) return;
-          const pointer = `/filters/${at}/options/${j}`;
-          unmatched.push({
-            code: "HM3007",
-            severity: "error",
-            message: `option ${JSON.stringify(value)} of filter "${filter.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
-            ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-            help: "list each region once",
-            docs: docsCommand("HM3007"),
-          });
-          return;
-        }
-        listed.set(key, { key, value: options.get(key)?.value ?? value });
-        if (options.has(key)) return;
+        if (listed.has(key)) return;
+        listed.set(key, { key, value: options.get(key)?.value ?? (text ? String(value) : value) });
+        if (holds(key)) return;
         const pointer = `/filters/${at}/options/${j}`;
         unmatched.push({
           code: "HM4028",
@@ -269,18 +360,36 @@ async function selectChoices(
       });
       continue;
     }
-    const text = types.size === 1 && types.has("string");
-    for (const written of param.default) {
+    param.default.forEach((written, j) => {
       const value = text ? String(written) : written;
       types.add(typeof value);
       const key = optionKey(value, param.geos);
-      if (!options.has(key)) options.set(key, { key, value });
-    }
+      if (options.has(key)) return;
+      const equivalent = holds(key);
+      options.set(key, { key, value });
+      if (equivalent) return;
+      const pointer = `/filters/${index}/default${Array.isArray(file?.spec?.filters?.[index]?.default) ? `/${j}` : ""}`;
+      unmatched.push({
+        code: "HM4099",
+        severity: "warning",
+        message: `default ${JSON.stringify(written)} of filter "${filter.id}" matches no row of column "${param.column}", so the page opens with no data`,
+        ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+        help: `write it as the column holds it${
+          held.length > 0
+            ? `, such as ${held
+                .slice(0, 3)
+                .map((k) => JSON.stringify(k))
+                .join(", ")}`
+            : ""
+        }, or remove it`,
+        docs: docsCommand("HM4099"),
+      });
+    });
     if (types.size > 1) mixed.push(filter.id);
     selects.push({
       id: filter.id,
       multiple: param.multiple,
-      options: [...options.values()].sort(compare),
+      options: [...options.values()].sort(exact ? compareOptions(base.locale, true) : compare),
       ...(param.multiple && (blank || (empty && !options.has("")))
         ? { blanks: true as const }
         : {}),
@@ -326,6 +435,8 @@ export async function runSegmentData(
   const filter = file?.spec?.filters?.find((f) => f.type === "segment");
   const segment = filter !== undefined && base.segmentFilter !== undefined ? filter : undefined;
   if (segment === undefined && (base.selectFilters ?? []).length === 0) return { diagnostics: [] };
+  const repeated = repeatedRegionOptions(project, dashboard);
+  if (repeated.length > 0) return { diagnostics: repeated };
   const choices = await selectChoices(project, dashboard, executor, base);
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
   const { selects, mixed, unmatched } = choices;

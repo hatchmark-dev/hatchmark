@@ -16,6 +16,7 @@ const VERBATIM = new Set([
   "HM3005",
   "HM3006",
   "HM3007",
+  "HM4032",
 ]);
 
 /**

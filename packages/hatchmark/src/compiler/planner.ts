@@ -9,6 +9,7 @@ import {
   blockTarget,
   type Comparison,
   type Dashboard,
+  type DashboardFilter,
   DEFAULT_PERIOD,
   type Filter,
   type GeographyId,
@@ -45,6 +46,7 @@ import { planHorizons, type TimeColumn } from "./horizons.js";
 import { paramsForQuery, resolveParams } from "./params.js";
 import {
   type BlockPlan,
+  bindsSelect,
   type Compiler,
   type MeasureComponent,
   type MeasureExpression,
@@ -58,6 +60,7 @@ import {
   type PlanParam,
   type PlanResult,
   type QueryPlan,
+  readsNoData,
   type SnapshotPick,
   waterfallRows,
 } from "./plan.js";
@@ -1425,6 +1428,49 @@ export function planDashboard(
     },
     diagnostics,
   };
+}
+
+/**
+ * HM4029 for the period and the period filter of a dashboard on which no block reads data
+ * (readsNoData), which therefore has no as-of date.
+ */
+export function unusedPeriods(file: SpecFile<"dashboard">): Diagnostic[] {
+  const spec = file.spec;
+  if (spec === undefined) return [];
+  const filters = (spec.filters ?? []).flatMap((filter, i) =>
+    filter.type === "period"
+      ? [{ pointer: `/filters/${i}`, what: `period filter "${filter.id}"` }]
+      : [],
+  );
+  const periods = [
+    ...(spec.period === undefined ? [] : [{ pointer: "/period", what: "period" }]),
+    ...filters,
+  ];
+  return periods.map(({ pointer, what }) => ({
+    code: "HM4029",
+    severity: "warning",
+    message: `the page sets a ${what}, but no block on it reads data, so the page has no as-of date and the ${what} has no effect`,
+    file: file.file,
+    pointer,
+    ...file.document.locationOf(pointer),
+    help: `remove the ${what}, or add a block that reads data`,
+    docs: docsCommand("HM4029"),
+  }));
+}
+
+/**
+ * The filters of a dashboard that its page applies: a period filter only when a block reads data,
+ * and a select only when a query of the plan binds it.
+ */
+export function appliedFilters(
+  filters: readonly DashboardFilter[],
+  plan: Pick<QueryPlan, "queries" | "horizons">,
+): DashboardFilter[] {
+  return filters.filter((filter) => {
+    if (filter.type === "period") return !readsNoData(plan);
+    if (filter.type !== "select") return true;
+    return bindsSelect(plan, filter.id);
+  });
 }
 
 /** Plans one block; its queries carry the same ids as in planDashboard's plan. */

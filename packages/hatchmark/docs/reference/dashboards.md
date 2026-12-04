@@ -61,6 +61,10 @@ Every block reads the same window. Without `period`, a dashboard uses
 `{ asOf: latest_data, range: last_12_months, compare: previous_period }`. Windows are calendar dates
 in the project time zone; [numbers.md](numbers.md#time) has the exact rules.
 
+A page on which no block reads data, such as text-only notes or a report whose every block is left
+out, has no as-of date: it builds without a period caption, a "Data through" line or a period
+control, and a `period` or period filter on it has no effect (HM4029).
+
 ### asOf
 
 - **Type:** `latest_data`, `latest_common_data` or a date `YYYY-MM-DD`
@@ -230,6 +234,9 @@ the same view, and links between a project's pages carry it to pages with the sa
 ### Select filter
 
 Keeps the rows whose `column` equals the chosen value, in every block whose sources have the column.
+A block whose sources don't have the column stays as it is, and says so under its title: "Not
+filtered by Region", with the filter's label. On a report, the filter's control sits only above the
+blocks it reaches, so blocks carry no such note.
 
 | Field      | Type                             | Default                       | Description                            |
 | ---------- | -------------------------------- | ----------------------------- | -------------------------------------- |
@@ -246,7 +253,15 @@ Keeps the rows whose `column` equals the chosen value, in every block whose sour
   keyboard and screen readers.
 - Without `options`, the choices are "All" and every value of the column across those sources:
   numbers ascending, text in the project locale's order. Rows with a null or empty value show under
-  "All" only.
+  "All" only. A DECIMAL value that a number can't hold exactly, such as 1.000000000000000001, is
+  its own choice, written with every digit of the column's scale. Build warns about a `default`
+  that no row holds (HM4099).
+- On a text column (VARCHAR, ENUM, UUID), a `default` or an option is compared as text. Quote a
+  number that YAML reads other than written, such as `"1.0"` or `"1e3"`, and on an integer or
+  DECIMAL column one with more digits than a number keeps, such as `"1.000000000000000001"`.
+  Unquoted, build stops (HM4098); an option on a text column only warns and keeps the value YAML
+  reads. A value an integer or DECIMAL column can't hold exactly, such as `"2.55"` on
+  `DECIMAL(4,1)`, matches no row.
 - With `options`, the choices are exactly those values, in that order, with no "All": every view is
   filtered to one of them. Use it when adding the values together means nothing, such as a scenario
   column (Budget, Forecast, Actual), a currency, or overlapping groups. Write each option as the
@@ -331,7 +346,8 @@ none.
 
 - Every other block whose sources have the column shows only the rows that hold the picked value,
   as a `select` filter on the column would. Blocks that group by the column keep every category
-  and mark the picked one.
+  and mark the picked one. Blocks whose sources don't have the column stay as they are, with no
+  note.
 - A column that a `select` filter of the dashboard already filters is picked with that filter.
   On a map, a pick keeps every spelling of the region, as a `select` filter does.
 - One category is picked at a time. Picking another replaces it; picking it again, or the clear
@@ -390,8 +406,10 @@ values in those blocks (`limit`), drop a header filter, or move blocks to anothe
 | HM4025 | More than 256 filter combinations; build stops.                                        |
 | HM4026 | More than 16 filter combinations.                                                      |
 | HM4028 | A select option that no row of the column holds.                                       |
+| HM4029 | A `period` or period filter on a page on which no block reads data.                    |
 | HM4041 | A metric can't be added up over a custom range.                                        |
-| HM4098 | A number default on a text column that YAML reads other than written.                  |
+| HM4098 | A number default or option that YAML reads other than written.                         |
+| HM4099 | A select default that no row of the column holds.                                      |
 | HM5002 | The page is over 3 MB.                                                                 |
 
 `hatchmark explain <code>` explains a check and how to fix it.

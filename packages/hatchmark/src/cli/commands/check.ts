@@ -8,11 +8,15 @@ import {
   type MapMatchReport,
   matchDiagnostics,
   matchReports,
+  missingAxisColumns,
   planDashboard,
   projectColumns,
+  readsNoData,
+  repeatedRegionOptions,
   runDashboard,
   symbolSizeDiagnostics,
   thresholdScaleDiagnostics,
+  unusedPeriods,
 } from "../../compiler/index.js";
 import {
   createReport,
@@ -112,15 +116,16 @@ export async function check(
   const projectErrors = diagnostics.some((d) => d.severity === "error");
   diagnostics.push(...explainDefaults(project));
   diagnostics = diagnostics.filter((d) => selected(d.file));
-  if (!projectErrors) {
-    for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      if (!selected(file.file)) continue;
-      diagnostics.push(
-        ...planDashboard(project, name).diagnostics.filter(
-          (d) => LEFT_OUT_CODES.has(d.code) && selected(d.file),
-        ),
-      );
-    }
+  for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!selected(file.file)) continue;
+    diagnostics.push(...repeatedRegionOptions(project, name));
+    if (projectErrors) continue;
+    const planned = planDashboard(project, name);
+    diagnostics.push(
+      ...planned.diagnostics.filter((d) => LEFT_OUT_CODES.has(d.code) && selected(d.file)),
+      ...(planned.plan === undefined ? [] : missingAxisColumns(project, name, planned.plan)),
+      ...(planned.plan !== undefined && readsNoData(planned.plan) ? unusedPeriods(file) : []),
+    );
   }
 
   const sql: { dashboard: string; block: string; queries: ExplainedQuery[] }[] = [];

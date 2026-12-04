@@ -62,6 +62,7 @@ import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText }
 import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { inPage, type PageSelect, pageSections, reportBands } from "./report-layout.js";
+import { isRestricted, restrictedCard, restrictedKpi, restrictedStyles } from "./restricted.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, type SelectChoices, selectControl, selectStyles } from "./select.js";
@@ -82,6 +83,7 @@ import {
 import { type NavGroup, pageHref, pageRoot } from "./spec/nav.js";
 import type { FaviconFile, GeographyId } from "./spec-types.js";
 import { esc, scriptJson } from "./svg.js";
+import { unfilteredNote } from "./unfiltered.js";
 import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 
 export { scriptJson };
@@ -101,7 +103,7 @@ import {
   MAP_COLORS,
   type Mode,
   modeRules,
-  onMapColor,
+  onTileColor,
   sizeCss,
   type Theme,
   type ThemeRoot,
@@ -528,7 +530,7 @@ function grainCard(
     };
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
-  const head = `<header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${grainControl(
+  const head = `<header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}${unfilteredNote(block)}</div>${grainControl(
     options,
     selected,
     `Grain: ${
@@ -560,25 +562,25 @@ function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): strin
 function barListCard(block: BarListData, ctx: RenderContext): string {
   const { title, subtitle } = barListHeading(block, ctx, humanize);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
+  return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderBarList(block, ctx)}</section>`;
 }
 
 function funnelCard(block: FunnelData, ctx: RenderContext): string {
   const { title, subtitle } = funnelHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-funnel-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderFunnel(block, ctx)}</section>`;
+  return `<section class="hm-card hm-funnel-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderFunnel(block, ctx)}</section>`;
 }
 
 function heatmapCard(block: HeatmapData, ctx: RenderContext): string {
   const { title, subtitle } = heatmapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-heatmap-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderHeatmap(block, ctx)}</section>`;
+  return `<section class="hm-card hm-heatmap-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderHeatmap(block, ctx)}</section>`;
 }
 
 function cohortCard(block: CohortData, ctx: RenderContext): string {
   const { title, subtitle } = cohortHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderCohort(block, ctx)}</section>`;
+  return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${renderCohort(block, ctx)}</section>`;
 }
 
 function partsWithoutRows(view: MapData): Record<string, string> {
@@ -648,7 +650,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
           : world;
   if (block.values === undefined) {
     const body = mapBody(block, ctx, title, widths, geography(block));
-    return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+    return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${body}</section>`;
   }
   const options = metricViews(block, ctx);
   const selected = options[0]?.key ?? "";
@@ -671,7 +673,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
   const control = grainControl(options, selected, `Metric: ${block.title ?? title}`);
-  return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains data-hm-values="${esc(block.id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains data-hm-values="${esc(block.id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}${unfilteredNote(block)}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function card(
@@ -701,10 +703,10 @@ function card(
         ? facetBody(block, ctx, title, rowHeight, slot.outerWidths)
         : chartBody(block, ctx, title, rowHeight, slot);
   if (block.type === "table") {
-    const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download ${esc(title)} as CSV" hidden>Download CSV</button>`;
-    return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
+    const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download CSV of ${esc(title)}" hidden>Download CSV</button>`;
+    return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</div>${download}</header>${body}</section>`;
   }
-  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${body}</section>`;
 }
 
 /** What a time chart's card needs to draw itself again over a zoom range in the browser. */
@@ -740,7 +742,7 @@ function zoomScript(
       name,
       title,
       project,
-      asOf,
+      ...(asOf === undefined ? {} : { asOf }),
       ...(asOfTime === undefined ? {} : { asOfTime }),
       horizons,
       period,
@@ -778,9 +780,22 @@ function strip(
   stacks: readonly number[] = [],
 ): GridItem {
   const lone = ctx.alone === true && kpis.length === 1;
-  const period = lone ? undefined : stripPeriod(kpis, ctx.data);
-  const parts = kpis.map((k) => renderKpi(k, ctx, period !== undefined));
-  const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
+  const open = kpis.filter((k) => !isRestricted(k));
+  const period = lone ? undefined : stripPeriod(open, ctx.data);
+  const parts = kpis.map((k) =>
+    isRestricted(k) ? restrictedKpi(k) : renderKpi(k, ctx, period !== undefined),
+  );
+  const fit = deltaFit(
+    open,
+    kpis.length,
+    ctx,
+    height,
+    span,
+    direction,
+    grouped,
+    outerWidths,
+    stacks,
+  );
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -817,6 +832,7 @@ interface DeltaFit {
 
 function deltaFit(
   kpis: readonly KpiData[],
+  tiles: number,
   ctx: RenderContext,
   height: HeightPreset,
   span: number,
@@ -842,7 +858,7 @@ function deltaFit(
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
-      : layout.mobile || ((grouped || ctx.alone === true) && kpis.length === 1);
+      : layout.mobile || ((grouped || ctx.alone === true) && tiles === 1);
     const sizes = figures.map(({ kpi, value, delta }) => {
       const preset = layout.grid ? height : (kpi.height ?? "default");
       const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
@@ -968,8 +984,9 @@ function gridItem(
   const block = shown[0] as Exclude<BlockData, KpiData>;
   return {
     blocks: [block.id],
-    html:
-      block.type === "map"
+    html: isRestricted(block)
+      ? restrictedCard(block, ctx, slot.span)
+      : block.type === "map"
         ? mapCard(block, ctx, slot)
         : block.type === "text"
           ? renderText(block, ctx)
@@ -1093,10 +1110,10 @@ function layoutGroupStyles(theme: Theme): string {
 function tileStyles(theme: Theme, root: ThemeRoot): string {
   const keys = MAP_COLORS.filter((k) => k !== "land");
   const vars = (mode: Mode) =>
-    keys.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
+    keys.map((k) => `--hm-tile-on-${k}:${onTileColor(theme, mode, k)}`).join(";");
   return [
     ...modeRules(root, vars("light"), vars("dark")),
-    keys.map((k) => `.hm-on-${k}{fill:var(--hm-on-${k})}`).join(""),
+    keys.map((k) => `.hm-tile-on-${k}{fill:var(--hm-tile-on-${k})}`).join(""),
   ].join("\n");
 }
 
@@ -1156,6 +1173,8 @@ export function usesGroups(data: DashboardData): boolean {
 
 export interface PageFeatures {
   groups?: boolean;
+  /** Blocks the reader can't open may be drawn in place (restrictedCard, restrictedKpi). */
+  restricted?: boolean;
   layoutGroups?: boolean;
   segments?: boolean;
   selects?: boolean;
@@ -1182,6 +1201,8 @@ export interface PageFeatures {
   nav?: boolean;
   facets?: boolean;
   notes?: boolean;
+  /** A block says which select filters leave it as it is (BlockCommon.unfiltered). */
+  unfiltered?: boolean;
   /** A reader can pick a category in a block to filter the others. */
   picks?: boolean;
 }
@@ -1213,6 +1234,7 @@ export function pageStyles(
     cohorts = false,
     funnels = false,
     heatmaps = false,
+    restricted = false,
     report = false,
     freshness = false,
     pages = false,
@@ -1220,6 +1242,7 @@ export function pageStyles(
     nav = false,
     facets = false,
     notes = false,
+    unfiltered = false,
   }: PageFeatures = {},
   frame?: StyleFrame,
 ): string {
@@ -1252,7 +1275,7 @@ export function pageStyles(
           : ""
         : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}${layoutGroups ? ".hm-strip-col{display:grid}.hm-strip-one{--cols:1}.hm-group-row{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-group-row>*+*{border-left:0;border-top:1px solid var(--hm-border)}" : ""}`;
       const mobile = layout.mobile
-        ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:12px}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:8px}.hm-kpi-note{display:none}.hm-kpi-about{display:block}.hm-kpi-label:not(:has(.hm-kpi-about)),.hm-kpi-lt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.hm-kpi-note-m{display:block}.hm-kpi-note-m>span{display:inline-block;max-width:100%}.hm-kpi-note-m>span:not(:last-child)::after{content:"\\a0·"}.hm-strip-period{display:block}.hm-kt-note{display:flex;flex-direction:column}.hm-kt-sep{display:none}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:block}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
+        ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:12px}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:8px}.hm-kpi-note{display:none}.hm-kpi-about{display:block}.hm-kpi-label:not(:has(.hm-kpi-about)),.hm-kpi-lt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.hm-kpi-note-m{display:block}.hm-kpi-note-m>span{display:inline-block;max-width:100%}.hm-kpi-note-m>span:not(:last-child)::after{content:"\\a0·"}.hm-strip-period{display:block}.hm-kt-note{display:flex;flex-direction:column}.hm-kt-sep{display:none}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>.hm-sort{display:none}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-ohead{display:block}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:block}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
         : "";
       const rows = layout.mobile ? kpiRowStyles(targets) : "";
       const title =
@@ -1314,7 +1337,8 @@ export function pageStyles(
     `.hm-table-note{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}`,
     `.hm-table thead th{position:sticky;top:0;z-index:2;background:var(--hm-card)}.hm-table thead tr>:first-child{z-index:3}.hm-tall{max-height:${d.tableRow - 4 + Math.round(15.5 * d.tableRow) + d.tableRow}px;overflow:auto;margin-right:-16px;padding-right:16px}.hm-tall thead th{border-bottom:0;box-shadow:inset 0 -1px 0 var(--hm-border-strong)}.hm-tall tfoot th,.hm-tall tfoot td{position:sticky;bottom:0;z-index:2;background:var(--hm-card);border-top:0;box-shadow:inset 0 1px 0 var(--hm-border-strong)}.hm-tall tfoot tr>:first-child{z-index:3}`,
     `.hm-sort{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-align:inherit;white-space:nowrap}.hm-sort:hover,.hm-table th[aria-sort=ascending],.hm-table th[aria-sort=descending]{color:var(--hm-text)}.hm-sort:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}.hm-caret{flex:none;visibility:hidden}.hm-sort:hover .hm-caret{visibility:visible;opacity:.5}[aria-sort=ascending] .hm-caret,[aria-sort=descending] .hm-caret{visibility:visible;opacity:1}[aria-sort=ascending] .hm-caret{transform:rotate(180deg)}`,
-    `.hm-table-wrap{scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}.hm-tall.hm-grow{max-height:none;margin-right:0;padding-right:0}.hm-table .hm-key span.hm-m{display:none}.hm-table tr[data-hm-solo]{display:none}.hm-table .hm-subtotal>*,.hm-table tr[data-hm-lead]>*{border-top:1px solid var(--hm-border)}.hm-table .hm-subtotal>*{font-weight:500}.hm-table .hm-other{color:var(--hm-text-muted)}.hm-track{position:relative}.hm-zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--hm-baseline)}`,
+    `.hm-more-cue{display:none}@media screen{section.hm-table{position:relative}.hm-more-cue:not([hidden]){position:absolute;z-index:4;display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin:0;padding:0;translate:-100% -50%;color:var(--hm-text-muted);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:50%;box-shadow:var(--hm-shadow);cursor:pointer}.hm-more-cue:hover{color:var(--hm-text)}section.hm-table:has(.hm-table-wrap:focus-visible,.hm-table-wrap :focus-visible) .hm-more-cue{display:none}.hm-table-wrap.hm-more:not(:focus-visible,:has(:focus-visible,.hm-winw:hover,.hm-open)){mask-image:linear-gradient(to left,transparent,#000 48px)}.hm-sx .hm-table tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-sx.hm-tall .hm-table thead tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-sx.hm-tall .hm-table tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}}`,
+    `.hm-table-wrap{scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}.hm-tall.hm-grow{max-height:none;margin-right:0;padding-right:0}.hm-table .hm-key span.hm-m,.hm-table .hm-key span.hm-ohead{display:none}.hm-table tr[data-hm-solo]{display:none}.hm-table .hm-subtotal>*,.hm-table tr[data-hm-lead]>*{border-top:1px solid var(--hm-border)}.hm-table .hm-subtotal>*{font-weight:500}.hm-table .hm-other{color:var(--hm-text-muted)}.hm-track{position:relative}.hm-zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--hm-baseline)}`,
     `.hm-csv{flex:none;font:inherit;${typeCss(theme.type.label)};padding:3px 10px;border:1px solid var(--hm-border);border-radius:${theme.radius.control}px;background:var(--hm-card-alt);color:var(--hm-text-muted);cursor:pointer}.hm-csv:hover{color:var(--hm-text)}.hm-csv:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}.hm-csv[hidden]{display:none}`,
     `@media print{.hm-tall{max-height:none;overflow:visible}.hm-grow th,.hm-grow td{transform:none!important}.hm-csv{display:none}}`,
     `.hm-footer{display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;padding-top:4px}`,
@@ -1341,6 +1365,7 @@ export function pageStyles(
     ...(cohorts ? [cohortStyles(theme, root)] : []),
     ...(funnels ? [funnelStyles(theme)] : []),
     ...(heatmaps ? [heatmapStyles(theme, root)] : []),
+    ...(restricted ? [restrictedStyles(theme, edges)] : []),
     ...(facets ? [facetStyles(ladder, edges)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
@@ -1363,6 +1388,11 @@ export function pageStyles(
       : []),
     ...(targets ? [targetStyles(theme), goalFitStyles()] : []),
     ...(notes ? [noteStyles(theme)] : []),
+    ...(unfiltered
+      ? [
+          `.hm-unfiltered{overflow-wrap:anywhere}.hm-kpi .hm-unfiltered{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`,
+        ]
+      : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
     ...(pages ? [PAGE_STYLES] : []),
@@ -1450,7 +1480,7 @@ function sectionItems(data: DashboardData, ctx: RenderContext) {
 function placedBands(data: DashboardData, items: readonly GridItem[]) {
   const plan = data.report?.bands;
   if (plan === undefined) return reportBands(data, items).map((band) => ({ ...band, idle: [] }));
-  const shown = new Set(data.blocks.map((b) => b.id));
+  const shown = new Set(data.blocks.flatMap((b) => (isRestricted(b) ? [] : [b.id])));
   const byId = new Map((data.selectFilters ?? []).map((f) => [f.id, f]));
   return plan.map((band) => {
     const own = new Set(band.blocks);
@@ -1548,7 +1578,7 @@ function shareMeta(meta: { title: string; site: string; description?: string | u
   return [
     ...(description ? [tag("name", "description", description)] : []),
     tag("property", "og:type", "website"),
-    tag("property", "og:site_name", meta.site),
+    ...(meta.site ? [tag("property", "og:site_name", meta.site)] : []),
     tag("property", "og:title", meta.title),
     ...(description ? [tag("property", "og:description", description)] : []),
     tag("name", "twitter:card", "summary"),
@@ -1654,7 +1684,12 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx = context(data, theme, options.geographies, options.nav ? NAV_LAYOUTS : undefined);
   const locale = data.locale;
-  const asOf = `<p class="hm-asof">Data through ${esc(formatThrough(data))}</p>`;
+  const through = formatThrough(data);
+  const asOf = through === undefined ? "" : `<p class="hm-asof">Data through ${esc(through)}</p>`;
+  const caption =
+    data.asOf === undefined
+      ? ""
+      : `<p class="hm-caption" data-hm-caption>${esc(periodCaption(data))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(
     (id) => options.assets.geo?.[id as GeographyId] ?? [],
   );
@@ -1690,7 +1725,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
     : "";
-  const header = `<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div><div class="hm-title"><h1>${esc(data.title)}</h1><p class="hm-caption" data-hm-caption>${esc(periodCaption(data))}</p>${note}</div></div>${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
+  const header = `<header class="hm-header"><div class="hm-titles">${data.project !== "" || options.logo !== undefined ? `<div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div>` : ""}<div class="hm-title"><h1>${esc(data.title)}</h1>${caption}${note}</div></div>${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
   const embedded = [
     options.periods
       ? `<script type="application/json" data-hm-periods>${scriptJson(options.periods)}</script>`
@@ -1705,7 +1740,9 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     ? ""
     : options.sources?.length
       ? `Source: ${options.sources.join(", ")}`
-      : `Source: ${data.project}`;
+      : data.project
+        ? `Source: ${data.project}`
+        : "";
   const updated =
     options.status === undefined
       ? ""
@@ -1729,9 +1766,10 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     : `<main class="hm-grid"${engine}>${renderBlocks(data.blocks, ctx)}</main>`;
   const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
-    `${data.title} \u00B7 ${data.project}`,
+    data.project ? `${data.title} \u00B7 ${data.project}` : data.title,
     `${pageHead(options.assets, theme, {
       ...blockFeatures(options.whole?.data ?? data),
+      restricted: options.whole !== undefined,
       layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
       selects: (data.selectFilters?.length ?? 0) > 0,
@@ -1740,7 +1778,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
       nav: options.nav !== undefined,
-    })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
+    })}${options.nav ? `<style>${navStyles(theme, data.project)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,
     { title: data.title, site: data.project, description: data.description },
@@ -1768,6 +1806,7 @@ export function blockFeatures(data: DashboardData): PageFeatures {
       (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
     ),
     notes: usesNotes(data),
+    unfiltered: data.blocks.some((b) => (b.unfiltered?.length ?? 0) > 0),
   };
 }
 
@@ -1802,7 +1841,7 @@ export function renderRootPage(project: string, first: { name: string; title: st
 <meta name="generator" content="Hatchmark">
 <script>location.replace((location.protocol === "file:" ? ${JSON.stringify(`${href}index.html`)} : ${JSON.stringify(href)}) + location.search + location.hash);</script>
 <noscript><meta http-equiv="refresh" content="0; url=${esc(href)}index.html"></noscript>
-<title>${esc(project)}</title>
+<title>${esc(project || first.title)}</title>
 </head>
 <body>
 <p><a href="${esc(href)}index.html">${esc(first.title)}</a></p>
@@ -1838,12 +1877,18 @@ function navHtml(nav: PageNav, project: string, logo: string | undefined): strin
   const first = nav.groups[0]?.links[0]?.name ?? nav.current;
   const current = nav.groups.flatMap((g) => g.links).find((l) => l.name === nav.current);
   const brand = `${logo === undefined ? "" : logoHtml(logo)}<span class="hm-nav-name">${esc(project)}</span><span class="hm-nav-here" aria-hidden="true">${esc(current?.label ?? "")}</span>`;
-  const name = `<a class="hm-nav-project" href="${esc(pageRoot(nav.current) + pageHref(first))}">${brand}</a>`;
+  const named = project !== "" || logo !== undefined;
+  const name =
+    project !== ""
+      ? `<a class="hm-nav-project" href="${esc(pageRoot(nav.current) + pageHref(first))}">${brand}</a>`
+      : named
+        ? `<div class="hm-nav-project">${brand}</div>`
+        : "";
   const find = `<button type="button" class="hm-find" aria-haspopup="dialog" data-hm-find>${FIND_ICON}<span>Find a page</span><kbd hidden></kbd></button>`;
   const search = `<button type="button" class="hm-nav-menu" aria-label="Find a page" aria-haspopup="dialog" data-hm-find>${SEARCH_ICON}</button>`;
   const menu = `<button type="button" class="hm-nav-menu" aria-label="Pages" aria-controls="hm-sheet" aria-expanded="false" data-hm-sheet-open>${MENU_ICON}</button>`;
   const sidebar = `<nav class="hm-nav" aria-label="Pages" data-hm-nav>${name}${find}${search}${menu}<div class="hm-nav-list">${navList(nav, "hm-nav")}</div></nav>`;
-  const sheet = `<dialog class="hm-sheet" id="hm-sheet" aria-label="Pages"><div class="hm-sheet-head"><p class="hm-nav-project">${brand}</p>${search}<button type="button" class="hm-nav-menu" aria-label="Close" data-hm-sheet-close>${CLOSE_ICON}</button></div><nav aria-label="Pages" class="hm-sheet-list">${navList(nav, "hm-sheet")}</nav></dialog>`;
+  const sheet = `<dialog class="hm-sheet" id="hm-sheet" aria-label="Pages"><div class="hm-sheet-head">${named ? `<p class="hm-nav-project">${brand}</p>` : ""}${search}<button type="button" class="hm-nav-menu" aria-label="Close" data-hm-sheet-close>${CLOSE_ICON}</button></div><nav aria-label="Pages" class="hm-sheet-list">${navList(nav, "hm-sheet")}</nav></dialog>`;
   return `<a class="hm-skip" href="#hm-content">Skip to content</a>${sidebar}${sheet}`;
 }
 
@@ -1852,7 +1897,7 @@ const MENU_ICON =
 const CLOSE_ICON =
   '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>';
 
-function navStyles(theme: Theme): string {
+function navStyles(theme: Theme, project: string): string {
   const r = theme.radius;
   const s = `(min-width:${NAV_SIDEBAR_MIN}px)`;
   const narrow = `(max-width:${NAV_SIDEBAR_MIN - 0.02}px)`;
@@ -1873,7 +1918,7 @@ function navStyles(theme: Theme): string {
     `.hm-nav-menu,.hm-sheet{display:none}#hm-content:focus{outline:none}`,
     `@media ${s}{.hm-shell{display:grid;grid-template-columns:${NAV_WIDTH}px minmax(0,1fr)}.hm-shell>.hm-root{width:100%}.hm-nav{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;overflow-y:auto;padding:20px 12px 24px;border-right:1px solid var(--hm-border)}.hm-nav .hm-nav-project{margin-bottom:12px}.hm-page>.hm-header .hm-brand{display:none}`,
     `.hm-find{display:flex;gap:8px;width:100%;height:32px;margin:0 0 16px;padding:0 8px 0 10px;font:inherit;font-size:13px;line-height:18px;text-align:left;background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${r.control}px}.hm-find:hover{color:var(--hm-text);border-color:var(--hm-border-strong)}.hm-find span{flex:1}.hm-find kbd{font:inherit;font-size:12px;color:var(--hm-text-subtle)}.hm-find:focus-visible{outline:2px solid var(--hm-focus);outline-offset:-2px}}`,
-    `@media ${narrow}{:root{--hm-bar-l:16px;--hm-bar-r:4px}.hm-nav,.hm-sheet-head{display:flex;align-items:center;gap:4px;box-sizing:border-box;flex-shrink:0;height:${BAR_HEIGHT}px;padding:0 var(--hm-bar-r) 0 var(--hm-bar-l);background:var(--hm-page);border-bottom:1px solid var(--hm-border)}.hm-nav{position:sticky;top:0;z-index:20}.hm-nav-list{display:none}.hm-page>.hm-header .hm-brand{display:none}`,
+    `@media ${narrow}{:root{--hm-bar-l:16px;--hm-bar-r:4px}.hm-nav,.hm-sheet-head{display:flex;align-items:center;gap:4px;box-sizing:border-box;flex-shrink:0;height:${BAR_HEIGHT}px;padding:0 var(--hm-bar-r) 0 var(--hm-bar-l);background:var(--hm-page);border-bottom:1px solid var(--hm-border)}.hm-nav{position:sticky;top:0;z-index:20}.hm-nav-list{display:none}.hm-page>.hm-header .hm-brand{display:none}${project === "" ? ".hm-nav-menu[data-hm-find]{margin-left:auto}" : ""}`,
     `.hm-nav .hm-nav-project,.hm-sheet-head .hm-nav-project{flex:1;min-width:0;margin:0;padding:0;font-size:16px;line-height:24px}`,
     `[data-hm-scrolled] .hm-nav-project.hm-nav-project{display:grid;grid-template-columns:minmax(0,1fr);gap:0}[data-hm-scrolled] .hm-nav-project .hm-logo{display:none}[data-hm-scrolled] .hm-nav-name{font-size:12px;line-height:16px;font-weight:500;color:var(--hm-text-muted)}[data-hm-scrolled] .hm-nav-here{display:block;font-size:14px;line-height:20px;font-weight:600}@keyframes hm-rise{from{opacity:0;transform:translateY(4px)}}@keyframes hm-back{from{opacity:0;transform:translateY(-4px)}}`,
     `.hm-nav-menu{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;padding:0;color:var(--hm-text);background:transparent;border:0;border-radius:${r.control}px;cursor:pointer}.hm-nav-menu:active{background:var(--hm-border)}.hm-sheet-head{position:relative;z-index:1}`,

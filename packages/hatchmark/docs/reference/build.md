@@ -54,10 +54,11 @@ dist/
   browser icon ([theme.md](../guides/theme.md#favicon)).
 - With more than one dashboard, a link from one page to another (the navigation, or a relative
   link in a `text` block such as `[Markets](../../markets/)`) keeps the reader's choice for each
-  filter the target page also has, with the same `type` and `id` (and, for `select`, the same
-  `column`). A period and region picked on one page open the next page on the same view; filters
-  the target lacks are left behind, and a value written into the link itself
-  (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and
+  filter the target page also has and applies, with the same `type` and `id` (and, for `select`,
+  the same `column`). A period and region picked on one page open the next page on the same view;
+  filters the target lacks or can't apply (a period filter on a page on which no block reads data,
+  a select whose column no block it draws reads) are left behind, and a value written into the link
+  itself (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and
   Chromium browsers render it ahead. Once a page is idle, Chromium browsers also fetch up to ten
   navigation links in view (on a phone, once the Pages menu opens), unless the reader saves data or
   is on a 2G connection. A tab left open across a rebuild or redeploy can show a page it fetched
@@ -134,10 +135,10 @@ an offline host, install Chrome or Chromium from your own package source and set
 
 ## The page
 
-- Header with the project name, dashboard title, the period ("Nov 2025 – Oct 2026 compared with
-  Nov 2024 – Oct 2025 · USD"), the description, and the data date. Footer with the source files.
-  The period caption lists each currency once, in the order its amounts first appear. No currency
-  amounts means no currency list. A `.change_pct` reference alone doesn't add a currency.
+- Header with the project name (when `hatchmark.yaml` sets one), dashboard title, the period
+  ("Nov 2025 – Oct 2026 compared with Nov 2024 – Oct 2025 · USD"), the description, and the data
+  date. Footer with the source files. The period caption lists each currency once, in the order its
+  amounts first appear. No currency amounts means no currency list. A `.change_pct` reference alone doesn't add a currency.
 - Consecutive `kpi` blocks form one KPI strip. Other blocks are cards in a 12-column grid, as
   wide as their `span`. Line, area and bar charts are at least 3 columns wide (HM2024 warns when
   `span` is smaller); a card that no longer fits beside the cards before it starts the next row.
@@ -177,7 +178,8 @@ See [components/](../components/) for each block type.
 
 `index` is the page at the site root, which opens the first page of the navigation. Each page's
 `data_through` is the day (`YYYY-MM-DD`, in the project time zone) its data runs through, the day
-the page shows after "Data through". Each page lists its `blocks` in page order with a `digest` of
+the page shows after "Data through". A page on which no block reads data has no `data_through`
+([dashboards.md](dashboards.md#period)). Each page lists its `blocks` in page order with a `digest` of
 the block's card as `hatchmark render --block` draws it in the page's default state: its markup
 laid out with its row, and the theme. The page title, filter labels and navigation don't enter it.
 Two builds draw a card the same when its digest matches; a KPI's digest also covers the strip it sits in, which is how the

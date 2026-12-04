@@ -75,10 +75,10 @@ export function partialPositions(
   return out;
 }
 
-function coveredLabel(from: string, to: string, asOf: string, locale: string): string {
+function coveredLabel(from: string, to: string, asOf: string | undefined, locale: string): string {
   const start = parseDate(from);
   const end = parseDate(plusDays(to, -1));
-  const asOfYear = Number(asOf.slice(0, 4));
+  const asOfYear = Number(asOf?.slice(0, 4));
   const year = start.getUTCFullYear() !== asOfYear || end.getUTCFullYear() !== asOfYear;
   return formatRange(start, end, locale, { day: true, year });
 }

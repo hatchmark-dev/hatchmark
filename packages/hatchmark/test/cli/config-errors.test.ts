@@ -29,7 +29,7 @@ const CASES = [
   },
   {
     name: "a missing required field",
-    text: GOOD.replace("name: Global Sales\n", ""),
+    text: GOOD.replace("version: 1\n", ""),
     code: "HM3001",
     at: { line: 2, column: 1 },
   },

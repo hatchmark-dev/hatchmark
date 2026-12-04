@@ -683,7 +683,7 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
     const cells = [...table.rows].flatMap((row) => [...row.cells]);
     const cut = cells.filter((cell) => cell.getBoundingClientRect().right > right);
     const heads = table.tHead?.rows[table.tHead.rows.length - 1]?.cells ?? [];
-    const omitted = [...heads].filter((cell) => cut.includes(cell)).map((cell) => cell.textContent.trim());
+    const omitted = [...heads].filter((cell) => cut.includes(cell)).map((cell) => (cell.querySelector(".hm-sort") ?? cell).textContent.trim());
     for (const cell of cut) cell.style.display = "none";
     if (omitted.length > 0) {
       const p = document.createElement("p");
@@ -795,16 +795,17 @@ function printDiagnostics(
   ];
 }
 
-function footerTemplate(title: string, through: string, edge: number): string {
-  return `<div style="box-sizing:border-box;width:100%;padding:0 ${edge}px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font-family:Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact,Arial,sans-serif;font-size:8px;line-height:12px;color:#6e6e73"><span style="min-width:0">${esc(title)} \u00B7 Data through ${esc(through)}</span><span style="flex:none;white-space:nowrap"><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
+function footerTemplate(title: string, through: string | undefined, edge: number): string {
+  return `<div style="box-sizing:border-box;width:100%;padding:0 ${edge}px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font-family:Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact,Arial,sans-serif;font-size:8px;line-height:12px;color:#6e6e73"><span style="min-width:0">${esc(title)}${through === undefined ? "" : ` \u00B7 Data through ${esc(through)}`}</span><span style="flex:none;white-space:nowrap"><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
 }
 
 /**
  * Chromium stamps the print time into the PDF's CreationDate and ModDate, so the same page would
- * print different bytes every run. Both become midnight UTC of the data's as-of date, written in
- * place at the same length so the cross-reference offsets stay valid.
+ * print different bytes every run. Both become midnight UTC of the data's as-of date, or of
+ * 1970-01-01 for a page that reads no data, written in place at the same length so the
+ * cross-reference offsets stay valid.
  */
-export function pinDates(pdf: Uint8Array, asOf: string): Uint8Array {
+export function pinDates(pdf: Uint8Array, asOf = "1970-01-01"): Uint8Array {
   const text = Buffer.from(pdf).toString("latin1");
   const stamp = `D:${asOf.replaceAll("-", "")}000000+00'00'`;
   const pinned = text.replace(

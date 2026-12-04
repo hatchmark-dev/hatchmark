@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
+import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -33,10 +34,13 @@ import {
   sourceNames,
 } from "../cli/commands/build.js";
 import {
+  appliedFilters,
   type DashboardData,
   type DashboardExecutor,
   planDashboard,
+  reusingResults,
   runDashboard,
+  unusedPeriods,
 } from "../compiler/index.js";
 import {
   createReport,
@@ -50,7 +54,9 @@ import {
   createDatabaseStore,
   createDuckDbExecutor,
   nodeProjectHost,
+  openStagedSources,
   projectPath,
+  type StagedSources,
 } from "../node/index.js";
 import {
   CONFIG_FILE,
@@ -63,6 +69,7 @@ import {
   normalizePath,
   type Project,
   type ProjectConfig,
+  type ProjectHost,
   pageHref,
   pageRoot,
   parseDiagnostics,
@@ -85,6 +92,11 @@ const DEBOUNCE_MS = 20;
 // Vite's bundled chokidar drops a repeat change event for the same path within 50 ms, so a
 // second save inside that window gets no event.
 const RECHECK_MS = 100;
+// Many editors save by truncating the file and then writing it, so the watcher can report a file
+// that is still empty. Rebuilds keep reading its content from the last successful rebuild until it
+// is written, removed, or the wait ends.
+const EMPTY_SAVE_WAIT_MS = 1000;
+const EMPTY_POLL_MS = 10;
 const INDEX = "/";
 const WATCH_READY_MS = 15_000;
 
@@ -148,6 +160,8 @@ export interface DevOptions {
   onEvent?(event: DevEvent): void;
   /** Where database sources' connection strings come from; process.env when absent. */
   env?: Readonly<Record<string, string | undefined>>;
+  /** How long a project file that a save left empty keeps its last content; 1000 ms when absent. */
+  emptySaveWaitMs?: number;
 }
 
 export interface DevServer {
@@ -227,7 +241,26 @@ export async function startDevServer(
   const deps = options.deps ?? { createExecutor: createDuckDbExecutor, runDashboard };
   const env = options.env ?? process.env;
   const databases = createDatabaseStore({ root, env });
-  const host = nodeProjectHost(root, env, databases);
+  let texts = new Map<string, string>();
+  let reading: Map<string, string> | undefined;
+  let invalidated = new Set<string>();
+  const held = new Map<string, object>();
+  const forget = (file: string) => {
+    texts.delete(file);
+    reading?.delete(file);
+    invalidated.add(file);
+    held.delete(file);
+  };
+  const nodeHost = nodeProjectHost(root, env, databases);
+  const host: ProjectHost = {
+    ...nodeHost,
+    readText: async (file) => {
+      const at = projectPath(root, file);
+      const text = (held.has(at) ? texts.get(at) : undefined) ?? (await nodeHost.readText(file));
+      if (text && !invalidated.has(at)) reading?.set(at, text);
+      return text;
+    },
+  };
   const first = await loadProject(host);
   if (first.project === undefined) return { report: createReport(first.diagnostics) };
 
@@ -240,6 +273,7 @@ export async function startDevServer(
   let project: Project | undefined;
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;
+  let staged: StagedSources | undefined;
   const pages = new Map<string, Rendered>();
   let settled = true;
   let links: PageLink[] | undefined;
@@ -314,7 +348,14 @@ export async function startDevServer(
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
     const started = performance.now();
-    for (const file of changed === "all" ? [] : changed) stamps.set(file, await stamp(file));
+    for (const file of changed === "all" ? [] : changed) {
+      const now = await stat(file).catch(() => undefined);
+      stamps.set(file, now ? stampOf(now) : "missing");
+      if (now === undefined) forget(file);
+      else if (now.size === 0 && texts.has(file)) hold(file);
+    }
+    reading = new Map();
+    invalidated = new Set();
     const loaded = await loadProject(host);
     const next = loaded.project;
     const spec = next?.config.spec;
@@ -349,7 +390,27 @@ export async function startDevServer(
       const segmentsChanged = [
         ...new Set([...(project?.segments.keys() ?? []), ...next.segments.keys()]),
       ].some((name) => textOf(project?.segments, name) !== textOf(next.segments, name));
-      const nextLinks = pageLinks([...next.dashboards.values()]);
+      const nextPlans = new Map(
+        [...next.dashboards.keys()].map((name) => {
+          try {
+            return [name, planDashboard(next, name).plan];
+          } catch {
+            return [name, undefined];
+          }
+        }),
+      );
+      const nextLinks = pageLinks(
+        [...next.dashboards].map(([name, { spec }]) => {
+          const plan = nextPlans.get(name);
+          return {
+            name,
+            spec:
+              spec === undefined || plan === undefined
+                ? spec
+                : { filters: appliedFilters(spec.filters ?? [], plan) },
+          };
+        }),
+      );
       const linksToggled = (nextLinks === undefined) !== (links === undefined);
       const reloadAll = !settled || JSON.stringify(nextLinks) !== JSON.stringify(links);
       const recovering = !settled;
@@ -361,11 +422,13 @@ export async function startDevServer(
       if (configChanged || dataChanged.size > 0 || executor === undefined || pushes) {
         await executor?.close();
         executor = undefined;
+        staged ??= await openStagedSources({ config: spec, state: databases.state });
         executor = await deps.createExecutor({
           root,
           config: spec,
           databases,
           state: databases.state,
+          staged,
         });
       }
       const nextIcons = faviconAssets(next);
@@ -395,12 +458,7 @@ export async function startDevServer(
         runDiagnostics.delete(name);
       }
       for (const name of [...next.dashboards.keys()].sort()) {
-        let plan: ReturnType<typeof planDashboard>["plan"];
-        try {
-          plan = planDashboard(next, name).plan;
-        } catch {
-          plan = undefined;
-        }
+        const plan = nextPlans.get(name);
         const planKey = plan === undefined ? undefined : JSON.stringify(plan);
         const reads = new Set([
           ...(plan?.queries.flatMap((q) => [q.source, ...Object.keys(q.tables ?? {})]) ?? []),
@@ -428,13 +486,16 @@ export async function startDevServer(
         if (!affected) continue;
         const now = new Date();
         const crossed: Project = { ...next, crossfilter: true };
-        const result = await deps.runDashboard(crossed, name, executor, now);
+        const reusing = reusingResults(executor);
+        const result = await deps.runDashboard(crossed, name, reusing, now);
         if (result.data === undefined) {
           runDiagnostics.set(name, result.diagnostics);
           continue;
         }
-        const period = await periodPage(crossed, name, executor, result.data, now);
-        runDiagnostics.set(name, [...result.diagnostics, ...period.diagnostics]);
+        const file = next.dashboards.get(name);
+        const unused = result.data.asOf === undefined && file ? unusedPeriods(file) : [];
+        const period = await periodPage(crossed, name, reusing, result.data, now);
+        runDiagnostics.set(name, [...result.diagnostics, ...unused, ...period.diagnostics]);
         const rendered = render(period.page);
         pages.set(name, rendered);
         const cards = page === undefined ? undefined : diffPages(page, rendered);
@@ -473,11 +534,10 @@ export async function startDevServer(
       }
       indexKey = key;
     }
-    report(
-      dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]),
-      updates,
-      performance.now() - started,
-    );
+    const diagnostics = dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]);
+    texts = diagnostics.some((d) => d.severity === "error") ? new Map() : (reading ?? new Map());
+    reading = undefined;
+    report(diagnostics, updates, performance.now() - started);
   };
 
   const report = (diagnostics: Diagnostic[], updates: PageEvent[], ms: number) => {
@@ -513,12 +573,28 @@ export async function startDevServer(
   };
 
   const stamps = new Map<string, string>();
-  const stamp = (file: string) =>
-    stat(file).then(
-      (s) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`,
-      () => "missing",
-    );
+  const stampOf = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+  const stamp = (file: string) => stat(file).then(stampOf, () => "missing");
   const rechecks = new Set<ReturnType<typeof setTimeout>>();
+  const hold = (file: string) => {
+    if (held.has(file)) return;
+    const token = {};
+    held.set(file, token);
+    const deadline = performance.now() + (options.emptySaveWaitMs ?? EMPTY_SAVE_WAIT_MS);
+    const poll = () => {
+      const timeout = setTimeout(async () => {
+        rechecks.delete(timeout);
+        const now = await stat(file).catch(() => undefined);
+        if (closed || held.get(file) !== token) return;
+        if (now?.size === 0 && performance.now() < deadline) return poll();
+        held.delete(file);
+        if (now?.size === 0) texts.delete(file);
+        onFile(file);
+      }, EMPTY_POLL_MS);
+      rechecks.add(timeout);
+    };
+    poll();
+  };
   const recheck = (changed: ReadonlySet<string>) => {
     const timeout = setTimeout(() => {
       rechecks.delete(timeout);
@@ -538,6 +614,8 @@ export async function startDevServer(
     chain = chain.then(() =>
       rebuild(changed).catch((error: unknown) => {
         options.log(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+        texts = new Map();
+        reading = undefined;
         report([...projectDiagnostics, internal(error)], [], 0);
       }),
     );
@@ -585,7 +663,7 @@ export async function startDevServer(
         () => (links && name ? pageLinksScript(links, name) : ""),
       );
     } else if (name === undefined && nav.first !== undefined && config) {
-      html = renderRootPage(config.name, nav.first);
+      html = renderRootPage(config.name ?? "", nav.first);
     } else {
       html = statePage(
         pageAssets(name === undefined ? "" : pageRoot(name)),
@@ -608,7 +686,11 @@ export async function startDevServer(
     configureServer(server) {
       watcherReady = waitForWatcher(server.watcher, WATCH_READY_MS);
       watcherReady.catch(() => undefined);
-      server.watcher.on("all", (_event, file) => onFile(path.resolve(file)));
+      server.watcher.on("all", (event, file) => {
+        const at = path.resolve(file);
+        if (event === "unlink") forget(at);
+        onFile(at);
+      });
       server.ws.on("hatchmark:ready", (data: { version?: string }, client) => {
         client.send(data.version === version() ? "hatchmark:live" : "hatchmark:reload", {});
       });
@@ -695,6 +777,7 @@ export async function startDevServer(
   } catch (error) {
     await vite.close();
     await executor?.close();
+    await staged?.close();
     if (error instanceof Error && /^Port \d+ is already in use/.test(error.message)) {
       throw Object.assign(error, { code: "EADDRINUSE" });
     }
@@ -724,6 +807,7 @@ export async function startDevServer(
         await chain;
         await server.close();
         await executor?.close();
+        await staged?.close();
       },
     },
   };

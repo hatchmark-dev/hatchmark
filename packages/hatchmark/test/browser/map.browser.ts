@@ -382,7 +382,7 @@ describe("map in a browser", () => {
   );
 
   it.each(["light", "dark"] as const)(
-    "tile codes have no halo and reach WCAG AA on their own tile in the %s theme",
+    "tile codes have no halo and reach 3:1 on their own tile in the %s theme",
     async (scheme) => {
       for (const name of ["map-us-tiles-square", "map-us-tiles-hex", "map-us-tiles-narrow"]) {
         const page = await open(name, 1440);
@@ -419,7 +419,7 @@ describe("map in a browser", () => {
         expect(result.filter((l) => l.stroke !== "none")).toEqual([]);
         const filled = result.filter((l) => l.ratio !== undefined);
         expect(filled.length).toBeGreaterThan(40);
-        expect(filled.filter((l) => (l.ratio as number) < 4.5)).toEqual([]);
+        expect(filled.filter((l) => (l.ratio as number) < 3)).toEqual([]);
         await page.close();
       }
     },

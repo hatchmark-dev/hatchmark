@@ -18,6 +18,7 @@ import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fi
 
 const FULL = process.env.HM_SWEEP === "full";
 const CASES = Number(process.env.HM_KEYS_CASES ?? (FULL ? 120 : 10));
+const BUDGET = Math.max(1_200_000, CASES * 60_000);
 const SEED0 = Number(process.env.HM_KEYS_SEED ?? 1);
 
 function rng(seed: number): () => number {
@@ -706,9 +707,9 @@ async function checkCase(seed: number): Promise<string[]> {
 }
 
 describe("in_table segment toggles against a SQL oracle over raw rows", () => {
-  it("every combination, preset and custom range matches", async () => {
+  it("every combination, preset and custom range matches", { timeout: BUDGET }, async () => {
     const all: string[] = [];
     for (let i = 0; i < CASES; i++) all.push(...(await checkCase(SEED0 + i)));
     expect(all.slice(0, 30)).toEqual([]);
-  }, 1_200_000);
+  });
 });

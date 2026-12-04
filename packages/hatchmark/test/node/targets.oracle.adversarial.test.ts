@@ -18,6 +18,7 @@ import {
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { dayStart } from "./todate.oracle.js";
 
 vi.setConfig({ testTimeout: 1_800_000, hookTimeout: 120_000 });
 
@@ -151,7 +152,9 @@ function generate(seed: number) {
     : pick([undefined, "none"] as const);
   const inline = maybe(0.4);
   const cols = inline ? [] : pick([["region", "channel"], ["region"], ["channel"], []]);
-  const endDay = dn("2026-11-26") + Math.floor(r() * 300) - 60;
+  const endOffset = Math.floor(r() * 300);
+  const repeatedMidnight = tz === "America/Havana" && endOffset % 10 === 0;
+  const endDay = repeatedMidnight ? dn("2026-11-01") : dn("2026-11-26") + endOffset - 60;
   const midnight = maybe(0.15);
   const endWall =
     ds(endDay) +
@@ -306,11 +309,11 @@ function generate(seed: number) {
             .replace(/^02$/, "04") +
           ":30:00";
     orders.push(
-      "(timezone(" +
-        q(tz) +
-        ", TIMESTAMP " +
-        q(wall) +
-        "), " +
+      "(" +
+        (i === 0 && repeatedMidnight
+          ? "TIMESTAMPTZ '2026-11-01 04:30:00+00'"
+          : "timezone(" + q(tz) + ", TIMESTAMP " + q(wall) + ")") +
+        ", " +
         q(pick(REGIONS)) +
         ", " +
         q(pick(CHANNELS)) +
@@ -802,10 +805,22 @@ async function oracle(built: Awaited<ReturnType<typeof build>>): Promise<string[
     );
   }
   const asOfDay = g.fixed ? dn(g.fixed) : dn(nodeWall);
-  const horizon = Math.min(
+  const measured = Math.min(
     maxWall + 0.001,
     g.fixed ? (dn(g.fixed) + 1) * DAY_MS : Number.POSITIVE_INFINITY,
   );
+  const startMs = (day: number) => Number(dayStart(ds(day), g.tz) / 1000n);
+  const reached = Math.min(
+    Number(tr[0]?.t) + 0.001,
+    g.fixed ? startMs(dn(g.fixed) + 1) : Number.POSITIVE_INFINITY,
+  );
+  const today = Math.floor(measured / DAY_MS);
+  const beforeToday = startMs(today) > reached;
+  const lastComplete = (beforeToday ? today - 1 : today) * DAY_MS;
+  const horizon =
+    g.rangeKind === "explicit" && dn((g.range as { end: string }).end) * DAY_MS > lastComplete
+      ? lastComplete
+      : measured;
 
   const k = data.blocks.find((b) => b.id === "k") as KpiData;
   const cur = k.current;
@@ -814,8 +829,9 @@ async function oracle(built: Awaited<ReturnType<typeof build>>): Promise<string[
     const s = startOf(asOfDay, g.rangeUnit, g.cal);
     period = { s, e: nextOf(s, g.rangeUnit) };
   } else if (g.rangeKind === "complete" && g.rangeUnit) {
-    let s = startOf(asOfDay, g.rangeUnit, g.cal);
-    if (nextOf(s, g.rangeUnit) !== asOfDay + 1) s = startOf(s - 1, g.rangeUnit, g.cal);
+    const day = (beforeToday ? today - 1 : today) - 1;
+    let s = startOf(day, g.rangeUnit, g.cal);
+    if (nextOf(s, g.rangeUnit) !== day + 1) s = startOf(s - 1, g.rangeUnit, g.cal);
     period = { s, e: nextOf(s, g.rangeUnit) };
   } else if (g.rangeKind === "explicit") {
     const x = g.range as { start: string; end: string };
@@ -832,9 +848,11 @@ async function oracle(built: Awaited<ReturnType<typeof build>>): Promise<string[
     fail("HARNESS period start", data.period.current, ds(period.s));
   }
   const windowEnd = cur
-    ? cur.endAt === undefined
-      ? dn(cur.end) * DAY_MS
-      : wallMs(cur.endAt)
+    ? g.rangeKind === "explicit"
+      ? Math.min(horizon, dn((g.range as { end: string }).end) * DAY_MS)
+      : cur.endAt === undefined
+        ? dn(cur.end) * DAY_MS
+        : wallMs(cur.endAt)
     : undefined;
   const pending: (() => void)[] = [];
   const proratedB = new Set<string>();

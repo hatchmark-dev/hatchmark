@@ -90,11 +90,11 @@ const daysBetween = (a: string, b: string) =>
 const nextDate = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
 
-function shortSpan(start: string, last: string, asOf: string, locale: string): string {
+function shortSpan(start: string, last: string, asOf: string | undefined, locale: string): string {
   const day = (d: string) => new Date(`${d}T00:00:00Z`);
   const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
-  const year = last.slice(0, 4) === asOf.slice(0, 4) ? "" : `, ${last.slice(0, 4)}`;
+  const year = last.slice(0, 4) === asOf?.slice(0, 4) ? "" : `, ${last.slice(0, 4)}`;
   if (start === last) return `${date.format(day(start))}${year}`;
   if (start.slice(0, 7) === last.slice(0, 7))
     return `${month.format(day(start))} ${Number(start.slice(8))}\u2013${Number(last.slice(8))}${year}`;
@@ -105,7 +105,7 @@ function progressText(
   partial: NonNullable<CohortCell["partial"]>,
   grain: CohortData["grain"],
   locale: string,
-  asOf: string,
+  asOf: string | undefined,
 ): string {
   const { through, period } = partial;
   if (through === undefined || period === undefined) return "in progress";

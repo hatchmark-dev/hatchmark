@@ -54,6 +54,7 @@ import {
 } from "./grains.js";
 import { HEATMAPS } from "./heatmaps.js";
 import { MAPS } from "./maps.js";
+import { RESTRICTED } from "./restricted.js";
 import { SCATTER_COLORS } from "./scatter-colors.js";
 import { SCATTER_COUNTIES } from "./scatter-counties.js";
 import {
@@ -96,6 +97,7 @@ export const GALLERY_COMPONENTS = {
   line: "svg",
   map: "html",
   pie: "svg",
+  restricted: "html",
   scatter: "svg",
   stacked: "svg",
   table: "html",
@@ -1915,6 +1917,7 @@ export const GALLERY: GalleryVariant[] = [
   ...ANNOTATIONS,
   ...FUNNELS,
   ...HEATMAPS,
+  ...RESTRICTED,
 ].map((v) => ({ ...v, data: withCurrencies(v.data) }));
 
 export type { KpiData };

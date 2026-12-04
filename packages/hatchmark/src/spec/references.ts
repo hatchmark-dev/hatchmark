@@ -40,20 +40,14 @@ import { regionName } from "../geo/aliases.js";
 import { resolveFocus } from "../geo/focus-presets.js";
 import {
   foldColumn,
-  GLOB_CHARACTERS,
   type Grain,
   grainKey,
   keyComparison,
   resolveGrain,
   sameColumn,
+  typeKind,
 } from "./common.js";
-import {
-  isFileSource,
-  isRemotePath,
-  projectAnchors,
-  type Source,
-  testsOfSource,
-} from "./config.js";
+import { isFileSource, isLocalGlob, projectAnchors, type Source, testsOfSource } from "./config.js";
 import {
   type Block,
   blockId,
@@ -94,7 +88,7 @@ import {
   type TableMetric,
 } from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
-import { misreadDefault } from "./select-default.js";
+import { exactNumberType, misreadNumber } from "./select-default.js";
 import {
   currencyUnit,
   exprCurrency,
@@ -2548,8 +2542,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (filter.type !== "select") return;
     const typeIn = (source: string) =>
       project.columnTypes.get(source)?.find((c) => sameColumn(c.name, filter.column))?.type;
-    if (!read.some((source) => typeIn(source) === "VARCHAR")) return;
-    const misread = misreadDefault(file, i, filter);
+    const text = read.some((source) => typeKind(typeIn(source) ?? "") === "text");
+    if (!text && !read.some((source) => exactNumberType(typeIn(source)))) return;
+    const misread = misreadNumber(file, i, filter, text ? "text" : "exact");
     if (misread !== undefined) out.push(misread);
   });
 
@@ -2901,34 +2896,55 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   });
 }
 
-// DuckDB reads a source path with glob characters as several files.
-function checkSourcePaths(project: Project, out: Diagnostic[]): void {
+export function checkSourcePaths(project: Project, out: Diagnostic[]): void {
+  out.push(...sourcePathErrors(project, Object.keys(project.config.spec?.sources ?? {})));
+}
+
+/**
+ * The errors that keep the named sources' files from being read: HM2016 for a path with glob
+ * characters, which DuckDB would read as several files, and HM2074 for a path that leads outside
+ * the project through a link.
+ */
+export function sourcePathErrors(project: Project, names: readonly string[]): Diagnostic[] {
   const config = project.config;
-  for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
-    if (!isFileSource(source) || !GLOB_CHARACTERS.test(source.path) || isRemotePath(source.path)) {
-      continue;
-    }
+  return names.flatMap((name): Diagnostic[] => {
+    const source = config.spec?.sources[name];
     const pointer = `/sources/${name}/path`;
-    const renamed = source.path.replace(/[*?[\]]/g, "_");
-    const fix = replaceValueFix(
-      config.document,
-      pointer,
-      renamed,
-      "unsafe",
-      `rename the file to "${renamed}" and point the source at it`,
-    );
-    out.push({
-      code: "HM2016",
-      severity: "error",
-      message: `the path "${source.path}" of source "${name}" contains a glob character (*, ? or [)`,
-      file: config.file,
-      pointer,
-      ...config.document.locationOf(pointer),
-      help: "rename the file so its path has no *, ? or [",
-      ...(fix ? { fix } : {}),
-      docs: docsCommand("HM2016"),
-    });
-  }
+    const at = { file: config.file, pointer, ...config.document.locationOf(pointer) };
+    if (!isFileSource(source)) return [];
+    if (isLocalGlob(source)) {
+      const renamed = source.path.replace(/[*?[\]]/g, "_");
+      const fix = replaceValueFix(
+        config.document,
+        pointer,
+        renamed,
+        "unsafe",
+        `rename the file to "${renamed}" and point the source at it`,
+      );
+      return [
+        {
+          code: "HM2016",
+          severity: "error",
+          message: `the path "${source.path}" of source "${name}" contains a glob character (*, ? or [)`,
+          ...at,
+          help: "rename the file so its path has no *, ? or [",
+          ...(fix ? { fix } : {}),
+          docs: docsCommand("HM2016"),
+        },
+      ];
+    }
+    if (!project.outsideData?.has(name)) return [];
+    return [
+      {
+        code: "HM2074",
+        severity: "error",
+        message: `the path "${source.path}" of source "${name}" leads outside the project through a link`,
+        ...at,
+        help: "copy the data file into the project, or point the source at a file inside it",
+        docs: docsCommand("HM2074"),
+      },
+    ];
+  });
 }
 
 function checkReservedColumns(project: Project, out: Diagnostic[]): void {

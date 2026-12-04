@@ -505,6 +505,8 @@ export interface ExecutionContext {
    * horizon.
    */
   pageThrough?: string;
+  /** Set when no as-of date applies: the plan reads no data, nor does a page it stands for. */
+  undated?: true;
 }
 
 /**
@@ -599,6 +601,19 @@ export interface QueryExecutor {
    * Optional: an executor that has it can run the contexts as one statement.
    */
   executeMany?(query: PlannedQuery, contexts: ExecutionContext[]): Promise<QueryResult[]>;
+}
+
+/**
+ * Whether a plan reads no data: no query, and no horizon another plan lends it to vote on an
+ * as-of date. Such a plan has no as-of date, and its DashboardData leaves asOf out.
+ */
+export function readsNoData(plan: Pick<QueryPlan, "queries" | "horizons">): boolean {
+  return plan.queries.length === 0 && plan.horizons.length === 0;
+}
+
+/** Whether a query of the plan binds the select filter id, so the page applies it. */
+export function bindsSelect(plan: Pick<QueryPlan, "queries">, id: string): boolean {
+  return plan.queries.some((q) => q.params.some((p) => p.kind === "select" && p.id === id));
 }
 
 /** True when a measure of the query runs raw SQL, which may read the statement it runs in. */

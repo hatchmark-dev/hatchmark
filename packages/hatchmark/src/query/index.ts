@@ -1,5 +1,11 @@
-import { type DashboardExecutor, planDashboard, runDashboard } from "../compiler/index.js";
-import type { Diagnostic } from "../diagnostics/index.js";
+import {
+  type DashboardExecutor,
+  planDashboard,
+  readsNoData,
+  runDashboard,
+  unboundSelects,
+} from "../compiler/index.js";
+import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { SpecDocument } from "../diagnostics/yaml.js";
 import type { Project } from "../spec/index.js";
 import { issuesToDiagnostics } from "../spec/zod-diagnostics.js";
@@ -99,7 +105,13 @@ async function answerUnfiltered(
     executor,
     now,
     built.bindings ?? {},
-    page === undefined ? {} : { voting: page.horizons.filter((h) => h.votes), geographies },
+    page === undefined
+      ? {}
+      : {
+          voting: page.horizons.filter((h) => h.votes),
+          geographies,
+          readsData: !readsNoData(page),
+        },
   );
   const diagnostics = local(run.diagnostics);
   const plan = planDashboard(
@@ -108,12 +120,44 @@ async function answerUnfiltered(
     page === undefined ? {} : { geographies },
   ).plan;
   if (run.data === undefined || plan === undefined) return { diagnostics };
+  const { asOf } = run.data;
+  const pageFile =
+    query.dashboard === undefined ? undefined : project.dashboards.get(query.dashboard);
+  const unbound =
+    query.block === undefined || page === undefined || pageFile?.report !== undefined
+      ? undefined
+      : unboundSelects(pageFile?.spec?.filters, page);
+  const blocks =
+    unbound === undefined
+      ? run.data.blocks
+      : run.data.blocks.map((block) => {
+          const planned = page?.blocks.find((b) => b.blockId === block.id);
+          const unfiltered = planned === undefined || block.type === "text" ? [] : unbound(planned);
+          return unfiltered.length > 0 ? { ...block, unfiltered } : block;
+        });
+  if (asOf === undefined) {
+    return {
+      diagnostics: [
+        ...diagnostics,
+        {
+          code: "HM4032",
+          severity: "error",
+          message:
+            query.block === undefined
+              ? "the query reads no data, so it has no numbers to answer with"
+              : `block "${query.block}" reads no data, so it has no numbers to answer with`,
+          help: "ask about a metric, or about a block that shows one",
+          docs: docsCommand("HM4032"),
+        },
+      ],
+    };
+  }
   return {
     answer: toAnswer(
       { ...query, metrics: built.metrics ?? query.metrics },
       built.shape,
       built.blocks,
-      run.data,
+      { ...run.data, blocks, asOf },
       plan,
       built.citable ? built.page : [],
       built.project,

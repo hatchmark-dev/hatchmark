@@ -51,7 +51,7 @@ function draw(canvas: HTMLCanvasElement, colors: (number | undefined)[]): void {
   const solo = new Set(
     (svg.getAttribute("data-hm-solo") ?? "").split(" ").filter(Boolean).map(Number),
   );
-  const edges = svg.getAttribute("data-hm-edge") ?? "card";
+  const edges = svg.getAttribute("data-hm-edge") ?? "series";
   const order = scatterPoints(svg)
     .map(([cx = 0, cy = 0, radius = 0, z = 0], k) => ({
       cx,
@@ -66,13 +66,20 @@ function draw(canvas: HTMLCanvasElement, colors: (number | undefined)[]): void {
   for (const p of order) {
     g.beginPath();
     g.arc(p.cx, p.cy, p.radius, 0, 2 * Math.PI);
+    if (edges === "series") {
+      g.globalAlpha = 1;
+      g.lineWidth = 3;
+      g.stroke();
+    }
     g.globalAlpha = p.alpha;
     g.fillStyle = fill(p.slot);
     g.fill();
-    if (edges === "card") {
+    if (edges === "series") {
       g.globalAlpha = 1;
       g.lineWidth = 1;
+      g.strokeStyle = fill(p.slot);
       g.stroke();
+      g.strokeStyle = edge;
     } else if (edges === "large" && p.radius >= LARGE_EDGE_RADIUS) {
       g.globalAlpha = 0.6;
       g.lineWidth = 0.5;

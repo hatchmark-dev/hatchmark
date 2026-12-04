@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { KpiData } from "../../src/compiler/index.js";
 import { formatInstant, fromLocal, parseInstant } from "../../src/compiler/instants.js";
 import { exactBound } from "../../src/compiler/windows.js";
@@ -6,6 +6,7 @@ import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
 const FULL = process.env.HM_SWEEP === "full";
+if (FULL) vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 let oracle: Oracle;
 beforeAll(async () => {

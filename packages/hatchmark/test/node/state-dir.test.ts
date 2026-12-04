@@ -1,4 +1,14 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
@@ -105,7 +115,7 @@ async function hatchmark(root: string, args: string[], env: Record<string, strin
   });
   const report = JSON.parse(stdout) as {
     diagnostics?: { code: string; message: string }[];
-    cache?: { enabled: boolean; dir: string; written: number };
+    cache?: { enabled: boolean; dir: string; written: number; hits: number };
   };
   return { code, report, codes: (report.diagnostics ?? []).map((d) => d.code) };
 }
@@ -140,6 +150,31 @@ describe("HATCHMARK_STATE_DIR", () => {
     expect(await readdir(root)).not.toContain(".hatchmark");
     expect(await readdir(path.join(state, "cache", "v1", "q"))).not.toEqual([]);
     expect(await readdir(path.join(state, "tmp"))).toEqual([]);
+  });
+
+  it("reads its own cache from a state directory whose path holds glob characters", async () => {
+    const root = await project(false);
+    const out = await temporary("hm-state-out-");
+    const warmHits = async (state: string, beside?: string) => {
+      const cold = await hatchmark(root, ["build", "--out", out], { HATCHMARK_STATE_DIR: state });
+      expect(cold.codes).toEqual([]);
+      if (beside !== undefined) {
+        for (const entry of await readdir(state, { recursive: true, withFileTypes: true })) {
+          if (!entry.isFile() || !entry.name.endsWith(".parquet")) continue;
+          const file = path.join(beside, path.relative(state, entry.parentPath), entry.name);
+          await mkdir(path.dirname(file), { recursive: true });
+          await writeFile(file, "not a cache entry");
+        }
+      }
+      const warm = await hatchmark(root, ["build", "--out", out], { HATCHMARK_STATE_DIR: state });
+      expect(warm.codes).toEqual([]);
+      return warm.report.cache?.hits;
+    };
+    const plain = await warmHits(await temporary("hm-state-plain-"));
+    const parent = await temporary("hm-state-glob-");
+    const globbed = await warmHits(path.join(parent, "state[x]"), path.join(parent, "statex"));
+    expect(plain).toBeGreaterThan(0);
+    expect(globbed).toBe(plain);
   });
 
   it("reports the source it cannot read instead of a filter error on every block", async () => {
@@ -183,6 +218,38 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
     const again = await hatchmark(root, ["build", "--out", out], env);
     expect(again.code).toBe(0);
     expect(await readdir(root)).not.toContain(".hatchmark");
+  });
+
+  it("keeps a read-only store's copies in a heartbeat folder and sweeps one a killed command left", async () => {
+    const root = await project(true);
+    const state = await temporary("hm-state-dir-");
+    const stateTmp = path.join(state, "tmp");
+    const killed = path.join(stateTmp, "hatchmark-db-killed");
+    await mkdir(killed, { recursive: true });
+    await writeFile(path.join(killed, "sales.parquet"), "x");
+    await writeFile(path.join(killed, "heartbeat"), "");
+    const old = new Date(Date.now() - 11 * 60_000);
+    await utimes(path.join(killed, "heartbeat"), old, old);
+    const env = { HM_DB_URL: PG, HATCHMARK_STATE_DIR: state };
+    const store = createDatabaseStore({ root, env, readOnly: true });
+    try {
+      await store.copy("sales", { type: "postgres", env: "HM_DB_URL", table } as never);
+      const own = (await readdir(stateTmp)).filter((n) => n !== "hatchmark-db-killed");
+      expect(own).toHaveLength(1);
+      const folder = path.join(stateTmp, own[0] as string);
+      expect((await readdir(folder)).sort()).toEqual(["copies", "heartbeat"]);
+      expect(await readdir(path.join(folder, "copies"))).toEqual(["sales.parquet"]);
+    } finally {
+      await store.close();
+    }
+    expect(await readdir(stateTmp)).toEqual(["hatchmark-db-killed"]);
+    const queried = await hatchmark(
+      root,
+      ["data", "query", "SELECT count(*) AS n FROM sales"],
+      env,
+    );
+    expect(queried.code).toBe(0);
+    expect(await readdir(stateTmp)).toEqual([]);
   });
 
   it("reports the real error once when the state directory cannot be written", async () => {

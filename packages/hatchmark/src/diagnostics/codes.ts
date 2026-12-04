@@ -179,7 +179,7 @@ export const CODES = {
   HM2015: {
     title: "data cannot be queried",
     explanation:
-      "Running a dashboard's queries failed: a data file cannot be read, a column a metric names is not in the data, a time column is not a date or timestamp, a filter is bound to a value it cannot take, an exact decimal sum needs more than DuckDB's 38 digits, or latest_data found no dates because the time columns are empty. The message carries the cause. Fix the data or the metric, or set period.asOf to a fixed date.",
+      "Running a dashboard's queries failed: a data file cannot be read, a column a metric names is not in the data, a time column is not a date or timestamp, a filter is bound to a value it cannot take, an exact decimal sum needs more than DuckDB's 38 digits, latest_data found no dates because the time columns are empty, or a sql metric reads a file, URL or database that is not one of the project's sources, such as with read_csv, postgres_scan or sqlite_scan, or runs SQL statements of its own. The message carries the cause. Fix the data or the metric, or set period.asOf to a fixed date.",
   },
   HM2016: {
     title: "glob characters in a source path",
@@ -195,7 +195,7 @@ export const CODES = {
   HM2018: {
     title: "column not in source",
     explanation:
-      "A metric, lookup, target or segment names a column the source does not have. Hatchmark knows the columns of a file source when it can read them (see HM2013), and of lookup sources from their parts (lookup columns read as <table>.<column>); names match case-insensitively for ASCII letters, as in DuckDB.",
+      "A metric, lookup, target or segment names a column the source does not have, or a block groups by (by, split) a column that a source its metrics read does not have, such as the denominator's source of a ratio across two sources. Hatchmark knows the columns of a file source when it can read them (see HM2013), and of lookup sources from their parts (lookup columns read as <table>.<column>); names match case-insensitively for ASCII letters, as in DuckDB.",
   },
   HM2019: {
     title: "lookup of a lookup",
@@ -464,6 +464,11 @@ export const CODES = {
     explanation:
       "nav in hatchmark.yaml does not list a dashboard or report. It still appears, so nothing disappears: under a last group called Other when nav has groups, or at the end when it does not. Add it to nav where it belongs.",
   },
+  HM2074: {
+    title: "source path leads outside the project",
+    explanation:
+      "A source path in hatchmark.yaml names a file inside the project, but a link on the way, the file itself or a folder it is in, leads outside the project folder. Hatchmark reads data only from inside the project, so a project from someone else can't read other files on your computer. The source is not read. Copy the data file into the project, or point the source at a file inside it. Links that stay inside the project keep working.",
+  },
   HM3001: {
     title: "missing required property",
     explanation:
@@ -568,7 +573,7 @@ export const CODES = {
   HM4011: {
     title: "nothing to resolve latest_data from",
     explanation:
-      'period.asOf is "latest_data" or "latest_common_data", which resolve to the newest or the oldest source horizon, but no source can vote: the dashboard\'s metrics have no time column, their time columns are empty, or every source says {through: as_of}. Set period.asOf to a date, or give a source a freshness rule with a column or a date. When nothing on the page reads data (every block is left out, or the page has none), no source is read, so a freshness rule cannot help: give the page a full fixed period, such as period: {asOf: 2026-01-31, range: last_12_months, compare: previous_period}, or add a block whose metric has a time column on a source with dates and without {through: as_of}.',
+      'period.asOf is "latest_data" or "latest_common_data", which resolve to the newest or the oldest source horizon, but no source can vote: the dashboard\'s metrics have no time column, their time columns are empty, or every source says {through: as_of}. Set period.asOf to a date, or give a source a freshness rule with a column or a date. A page on which no block reads data has no as-of date and builds without one (HM4029).',
   },
   HM4012: {
     title: "data after the build machine's clock",
@@ -604,6 +609,16 @@ export const CODES = {
     title: "select option matches no row",
     explanation:
       'A select filter with options offers exactly those values, and each one filters every block whose table has the column. An option that no row of the column holds, such as a value spelled differently in the data ("Euro Area" for "Euro area"), shows empty blocks when a reader picks it. Write each option as the column holds it, or remove it.',
+  },
+  HM4029: {
+    title: "period on a page that reads no data",
+    explanation:
+      'The page sets a period or a period filter, but no block on it reads data: it holds only text without metric references, or every block that reads data is left out. Such a page has no as-of date, so it builds without a period caption, a "Data through" line or a period control, and the period has no effect. Remove the period, or add a block that reads data.',
+  },
+  HM4032: {
+    title: "nothing to answer",
+    explanation:
+      "A query, from hatchmark query or the MCP server, asked about a block of a dashboard on which no block reads data, such as a page of text notes, or one whose every block that reads data is left out (HM4023). Such a page has no as-of date, so its blocks have no answer. A block on a dashboard where any block reads data, a text block included, is answered with that dashboard's as-of date: its fixed date, or the date its data resolves to, even when none of its metrics has a time column. Ask about a metric, or about a block of a dashboard that reads data.",
   },
   HM4014: {
     title: "partial bucket shown as complete",
@@ -797,9 +812,14 @@ export const CODES = {
       "A funnel reads every step over the dashboard's period, so each share compares counts from the same days. A step whose metric has no time column counts every row it has ever had, while the other steps count only the period, which makes its share meaningless. Give the step's metric a time column.",
   },
   HM4098: {
-    title: "select default written as an unquoted number",
+    title: "select value written as an unquoted number",
     explanation:
-      'A select filter on a text column reads a default written as a number as text. YAML reads some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, so the page would open on another value than the one in the file. Build stops when the default would change this way. Quote it, such as default: "1.0", to keep it exactly as written.',
+      'YAML reads a default or an option written as a number as a number, and some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, and a number keeps about 16 digits, so 1.000000000000000001 is 1. A select filter on a text column compares the value as text, and one on an integer or DECIMAL column compares every digit, so the page would open on, or offer, another value than the one in the file. Check and build stop when a default would change this way, or an option on an integer or DECIMAL column, and warn about an option on a text column, which keeps the value it reads as. Quote it, such as default: "1.0" or options: ["1.0", "1e3"], to keep it exactly as written.',
+  },
+  HM4099: {
+    title: "select default matches no row",
+    explanation:
+      'A select filter opens on its default, and every block whose table has the column shows only the rows that hold it. A default that no row of the column holds, such as a value spelled differently in the data ("Euro Area" for "Euro area") or a DECIMAL with more digits than the default (1.000000000000000001 for a default of 1), opens the page on empty blocks. Write the default as the column holds it, or remove it.',
   },
   HM4097: {
     title: "heatmap cell with several categories",

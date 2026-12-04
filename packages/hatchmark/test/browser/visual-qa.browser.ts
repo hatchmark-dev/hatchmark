@@ -36,31 +36,13 @@ interface Known {
 
 const KNOWN: Known[] = [
   {
-    page: /^gallery\/map-us-tiles-square$/,
-    viewports: ["1440"],
-    rule: "small",
-    scope: /^svg hm-card hm-map-card$/,
-    text: /^[A-Z]{2}$/,
-    atLeast: 9,
-    reason: "square tiles scale the state abbreviations to about 9px when the map card is narrow",
-  },
-  {
-    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/(grid-report|harbor-hotels|meridian-pay|ridgeline-freight|the-ledger)\/.*)$/,
-    viewports: ["1440", "390"],
-    rule: "small",
-    scope: /^svg hm-card hm-map-card$/,
-    text: /^\S.{0,40}$/,
-    atLeast: 11,
-    reason: "map labels scale with the map's view box and fall to 11.1-11.6px",
-  },
-  {
-    page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
+    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/the-ledger\/(job-market\/)?index\.html)$/,
     viewports: ["1440", "390"],
     rule: "contrast",
-    scope: /^(svg|html) hm-card hm-scatter$/,
-    text: /^series colour c[2357] #[0-9a-f]{6}$/,
-    atLeast: 2.1,
-    reason: "categorical colours c2 (dark), c3, c5 and c7 sit at 2.2-2.8:1 against the card",
+    scope: /^svg hm-card hm-map-card hm-map-tiles$/,
+    text: /^[A-Z]{2}$/,
+    atLeast: 3,
+    reason: "tile codes are light on mid-tone tiles wherever light text reaches 3:1",
   },
 ];
 
@@ -393,7 +375,15 @@ const SAMPLES = `<style>:root{--hm-c1:#2563eb;--hm-c2:#d4d4d8}body{margin:20px;f
 </svg>
 <svg width="100" height="30" style="display:block;overflow:hidden" font-family="sans-serif" font-size="12">
   <text x="9000" y="20" fill="#18181b">Out of frame</text>
-</svg>`;
+</svg>
+<svg width="300" height="60" viewBox="0 0 30 6" style="display:block" font-family="sans-serif">
+  <text x="1" y="2" font-size="1.2" fill="#18181b">Scaled to twelve</text>
+  <text x="1" y="5" font-size="1" fill="#18181b">Scaled to ten</text>
+</svg>
+<svg width="300" height="50" style="display:block" font-family="sans-serif">
+  <text x="10" y="60" font-size="20" transform="scale(1 .5)" fill="#18181b">Squashed ten</text>
+</svg>
+<div class="hm-card hm-map-card"><svg width="100" height="30" style="display:block" font-family="sans-serif" font-size="12"><text x="10" y="20" fill="#888888">ZZ</text></svg><svg class="hm-map-layer hm-map-tiles" width="100" height="30" style="display:block" font-family="sans-serif" font-size="12"><text x="10" y="20" fill="#888888">ZZ</text></svg></div>`;
 
 describe("the checker itself", () => {
   it("tolerates a known finding only for its own labels, elements, widths and severity", () => {
@@ -405,19 +395,30 @@ describe("the checker itself", () => {
       measure,
       scope,
     });
-    const map = "svg hm-card hm-map-card";
-    const [square, maps, palette] = KNOWN as [Known, Known, Known];
-    const tiles = "gallery/map-us-tiles-square";
-    expect(tolerated(square, tiles, "1440", at("small", "AK", 9.2, map))).toBe(true);
-    expect(tolerated(square, tiles, "1440", at("small", "AK", 8.5, map))).toBe(false);
-    expect(tolerated(square, tiles, "1440", at("small", "Alaska", 9.2, map))).toBe(false);
-    const grid = "examples/grid-report/index.html";
-    expect(tolerated(maps, grid, "390", at("small", "CT", 11.6, map))).toBe(true);
+    const palette: Known = {
+      page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
+      viewports: ["1440", "390"],
+      rule: "contrast",
+      scope: /^(svg|html) hm-card hm-scatter$/,
+      text: /^series colour c[2357] #[0-9a-f]{6}$/,
+      atLeast: 2.1,
+      reason: "a sample entry",
+    };
+    const map = "svg hm-card hm-map-card hm-map-tiles";
+    const [codes] = KNOWN as [Known];
+    const hex = "gallery/map-us-tiles-hex";
+    expect(tolerated(codes, hex, "1440", at("contrast", "ZZ", 3.54, map))).toBe(true);
+    expect(tolerated(codes, hex, "1440", at("contrast", "ZZ", 2.9, map))).toBe(false);
     expect(
-      tolerated(maps, grid, "390", at("small", "Unrelated small HTML caption", 11.5, "html page")),
+      tolerated(codes, hex, "1440", at("contrast", "ZZ", 3.54, "svg hm-card hm-map-card")),
     ).toBe(false);
     expect(
-      tolerated(maps, grid, "390", at("small", "Axis label", 11.5, "svg hm-card hm-line")),
+      tolerated(
+        codes,
+        "examples/the-ledger/other/index.html",
+        "1440",
+        at("contrast", "ZZ", 3.54, map),
+      ),
     ).toBe(false);
     const scatter = "gallery/scatter-color-other";
     const dots = "svg hm-card hm-scatter";
@@ -436,11 +437,12 @@ describe("the checker itself", () => {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     try {
       await page.setContent(
-        `<style>:root{--hm-c1:#5d7bdc;--hm-c2:#cccccc;--hm-c3:#c8c8c8}body{margin:20px;background:#fff;font:12px sans-serif}button{font:inherit;border:0;background:none;margin-right:12px}button:focus-visible{outline:2px solid #222;outline-offset:2px}button.pale:focus-visible{outline-color:#ccc}</style>
+        `<style>:root{--hm-c1:#5d7bdc;--hm-c2:#cccccc;--hm-c3:#c8c8c8;--hm-c4:#06848d;--hm-c5:#06848c;--hm-c6:#06848b;--hm-c7:#dde9f5}body{margin:20px;background:#fff;font:12px sans-serif}button{font:inherit;border:0;background:none;margin-right:12px}button:focus-visible{outline:2px solid #222;outline-offset:2px}button.pale:focus-visible{outline-color:#ccc}</style>
 <div><button>Focus</button><button class="pale">Focus</button></div>
 <svg width="200" height="100" style="display:block"><path d="M20 20 H140" fill="none" stroke="var(--hm-c2)" stroke-width="2"/></svg>
 <svg width="200" height="100" style="display:block"><path d="M20 10 V80" fill="none" stroke="var(--hm-c3)" stroke-width="2"/></svg>
-<svg width="200" height="60" style="display:block"><rect x="10" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.8"/><rect x="80" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.5"/></svg>`,
+<svg width="200" height="60" style="display:block"><rect x="10" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.8"/><rect x="80" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.5"/></svg>
+<svg width="200" height="40" style="display:block"><circle cx="20" cy="20" r="10" fill="var(--hm-c4)" fill-opacity="0.7" stroke="var(--hm-c4)"/><circle cx="60" cy="20" r="10" fill="var(--hm-c5)" fill-opacity="0.7" stroke="#fff"/><circle cx="100" cy="20" r="10" fill="var(--hm-c6)" fill-opacity="0.7" stroke="rgba(6,132,139,.4)"/><rect x="130" y="10" width="20" height="20" fill="#d9e6f2" stroke="var(--hm-c7)"/></svg>`,
       );
       await page.addScriptTag({ content: script });
       const { findings } = await scan(page);
@@ -448,6 +450,10 @@ describe("the checker itself", () => {
       expect(findings.filter((f) => f.text === "series colour c3 #c8c8c8")).toHaveLength(1);
       const blue = findings.find((f) => f.text === "series colour c1 #5d7bdc");
       expect(blue?.measure).toBeLessThan(2);
+      expect(findings.filter((f) => f.text.startsWith("series colour c4"))).toHaveLength(0);
+      expect(findings.filter((f) => f.text === "series colour c5 #06848c")).toHaveLength(1);
+      expect(findings.filter((f) => f.text === "series colour c6 #06848b")).toHaveLength(1);
+      expect(findings.filter((f) => f.text.startsWith("series colour c7"))).toHaveLength(0);
       expect(
         findings.filter((f) => f.text === "focus ring on Focus").map((f) => f.measure),
       ).toHaveLength(1);
@@ -463,6 +469,12 @@ describe("the checker itself", () => {
       await page.addScriptTag({ content: script });
       const { findings } = await scan(page);
       const got = findings.map((f) => `${f.rule}: ${f.text}`).sort();
+      expect(
+        findings
+          .filter((f) => f.text === "ZZ")
+          .map((f) => f.scope)
+          .sort(),
+      ).toEqual(["svg hm-card hm-map-card", "svg hm-card hm-map-card hm-map-tiles"]);
       expect(got).toEqual(
         [
           "collision: $1,204 / $988",
@@ -474,9 +486,13 @@ describe("the checker itself", () => {
           "contrast: focus ring on Pale ring",
           "contrast: series colour c2 #d4d4d8",
           "overflow: Cut off",
+          "contrast: ZZ",
+          "contrast: ZZ",
           "overflow: Out of frame",
           "overflow: Quarterly revenue by region",
           "small: Eleven pixel note",
+          "small: Scaled to ten",
+          "small: Squashed ten",
           "small: Ten pixel note",
         ].sort(),
       );

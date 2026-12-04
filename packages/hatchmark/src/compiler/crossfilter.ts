@@ -8,6 +8,7 @@ import {
   mapCategory,
   metricSources,
   type Project,
+  typeKind,
 } from "../spec/index.js";
 
 /** A category column a reader can pick a value of in a block, filtering the page's other blocks. */
@@ -19,15 +20,6 @@ export interface CrossfilterColumn {
   blocks: string[];
   /** The column's type kind in the blocks' sources, when known: the pick filters only that kind. */
   kind?: string;
-}
-
-/** The kind of a DuckDB type a pick compares by: text, boolean, time or number. */
-export function typeKind(type: string): string {
-  const upper = type.toUpperCase();
-  if (/^(VARCHAR|TEXT|STRING|CHAR|BPCHAR|UUID|ENUM)/.test(upper)) return "text";
-  if (upper === "BOOLEAN" || upper === "BOOL") return "boolean";
-  if (upper.startsWith("DATE") || upper.startsWith("TIME")) return "time";
-  return "number";
 }
 
 /** The type kind of a column in a source, from Project.columnTypes; undefined when unknown. */

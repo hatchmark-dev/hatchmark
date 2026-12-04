@@ -33,7 +33,7 @@ it.each([5, 1000])(
       await page.addScriptTag({
         path: fileURLToPath(new URL("../../assets/runtime/hatchmark.js", import.meta.url)),
       });
-      const circles = page.locator("svg:visible circle");
+      const circles = page.locator("svg:visible circle.hm-pt");
       const target = circles.nth(1);
       const box = await target.boundingBox();
       if (box === null) throw new Error("target bubble has no box");
@@ -80,7 +80,7 @@ it.each([
         path: fileURLToPath(new URL("../../assets/runtime/hatchmark.js", import.meta.url)),
       });
       const svg = page.locator('svg[data-hm-kind="scatter"]').filter({ visible: true }).first();
-      const circles = svg.locator("circle");
+      const circles = svg.locator("circle.hm-pt");
       const boxes = await Promise.all([0, 1].map((i) => circles.nth(i).boundingBox()));
       const [b0, b1] = boxes;
       if (!b0 || !b1) throw new Error("bubbles have no box");

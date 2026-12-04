@@ -291,7 +291,8 @@ export async function query(
   const executor = await createCachedExecutor({
     root: ctx.root,
     config,
-    createInner: (root, _, state) => createExecutor({ root, config, databases, state }),
+    createInner: (root, _, state, snapshot) =>
+      createExecutor({ root, config, databases, state, snapshot }),
     readOnly: true,
     databases,
   });

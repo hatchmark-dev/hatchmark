@@ -3,12 +3,14 @@ import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/s
 import { projectColumns } from "../compiler/index.js";
 import { createHatchmarkServer, type McpHost, type McpSession } from "../mcp/index.js";
 import { answerQuery, queryDashboard } from "../query/index.js";
-import { loadProject } from "../spec/index.js";
+import { loadProject, sourcePathErrors } from "../spec/index.js";
 import { createCachedExecutor } from "./cache.js";
 import { columnValues, openDataSession } from "./data.js";
 import { createDatabaseStore } from "./database.js";
-import { createDuckDbExecutor } from "./duckdb.js";
+import { createDuckDbExecutor, openStagedSources } from "./duckdb.js";
 import { nodeProjectHost } from "./host.js";
+import { SourceRefused } from "./inside.js";
+import type { StagedSources } from "./staged.js";
 
 /**
  * Serves the project at root to MCP tool calls. Each call reloads the project, so an edit shows up
@@ -19,11 +21,19 @@ export function nodeMcpHost(
   env: Readonly<Record<string, string | undefined>>,
 ): McpHost {
   let queue: Promise<unknown> = Promise.resolve();
+  let staged: Promise<StagedSources> | undefined;
   const run = async <T>(use: (session: McpSession) => Promise<T>): Promise<T> => {
     const databases = createDatabaseStore({ root, env, readOnly: true });
     try {
-      const { project, diagnostics } = await loadProject(nodeProjectHost(root, env, databases));
+      const { project, diagnostics } = await loadProject(nodeProjectHost(root, env, databases), {
+        axisSchemas: false,
+      });
       const config = project?.config.spec;
+      const copies = () => {
+        if (config === undefined) throw new Error("no project");
+        staged ??= openStagedSources({ config, state: databases.state });
+        return staged;
+      };
       return await use({
         ...(project !== undefined ? { project } : {}),
         diagnostics,
@@ -34,8 +44,15 @@ export function nodeMcpHost(
           const executor = await createCachedExecutor({
             root,
             config,
-            createInner: (at, _, state) =>
-              createDuckDbExecutor({ root: at, config, databases, state }),
+            createInner: async (at, _, state, snapshot) =>
+              createDuckDbExecutor({
+                root: at,
+                config,
+                databases,
+                state,
+                snapshot,
+                staged: await copies(),
+              }),
             readOnly: true,
             databases,
           });
@@ -46,8 +63,17 @@ export function nodeMcpHost(
           }
         },
         values: async (source, columns, limit) => {
-          if (config === undefined) throw new Error("no project");
-          return columnValues(() => openDataSession({ root, config, databases }))(
+          if (project === undefined || config === undefined) throw new Error("no project");
+          const [refused] = sourcePathErrors(project, [source]);
+          if (refused !== undefined) {
+            throw new SourceRefused(
+              refused.code as SourceRefused["code"],
+              refused.message,
+              refused.help ?? "",
+            );
+          }
+          const shared = await copies();
+          return columnValues(() => openDataSession({ root, config, databases, staged: shared }))(
             source,
             columns,
             limit,
@@ -67,6 +93,11 @@ export function nodeMcpHost(
       queue = next.catch(() => undefined);
       return next;
     },
+    async close() {
+      await queue;
+      await (await staged)?.close();
+      staged = undefined;
+    },
   };
 }
 
@@ -84,4 +115,5 @@ export async function serveMcp(host: McpHost, stdin?: Readable, stdout?: Writabl
   });
   await ended;
   await handle.close();
+  await host.close?.();
 }

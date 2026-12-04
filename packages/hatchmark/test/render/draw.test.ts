@@ -339,7 +339,9 @@ function listLeaves(
   return out;
 }
 
-const charts = GALLERY.flatMap((entry) =>
+const DRAWN = GALLERY.filter((entry) => entry.component !== "restricted");
+
+const charts = DRAWN.flatMap((entry) =>
   (entry.data.blocks as DashboardData["blocks"])
     .filter(
       (b): b is LineData | BarData =>
@@ -349,7 +351,7 @@ const charts = GALLERY.flatMap((entry) =>
 );
 
 const blocksOf = <T extends DashboardData["blocks"][number]>(type: T["type"]) =>
-  GALLERY.flatMap((entry) =>
+  DRAWN.flatMap((entry) =>
     (entry.data.blocks as DashboardData["blocks"])
       .filter((b): b is T => b.type === type)
       .map((block) => ({ name: entry.variant, block, data: entry.data })),

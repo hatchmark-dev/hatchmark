@@ -6,6 +6,7 @@ import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { runAll } from "../../src/cli/commands/build.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
+import { readsRawSql } from "../../src/compiler/plan.js";
 import { runDashboard } from "../../src/compiler/run.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
@@ -229,7 +230,7 @@ describe("insets the data never names", () => {
     expect(block(data, "c").hiddenInsets).toEqual(["HI", "PR"]);
   }, 30_000);
 
-  it("reads a raw SQL metric afresh for each dashboard of a build", async () => {
+  it("runs a raw SQL metric again for each dashboard of a build, against the staged copy", async () => {
     const block = { type: "kpi", id: "k", metric: "adjusted", compare: "none" };
     const period = { asOf: "2026-06-30", range: "all_time", compare: "none" };
     const { root } = await writeProject({
@@ -239,33 +240,42 @@ describe("insets the data never names", () => {
         sources: { s: { type: "csv", path: "s.csv" } },
       },
       "s.csv": "n,region\n1,CA\n2,TX\n",
-      "adjustment.csv": "amount\n7\n",
+      "metrics/adjusted.yaml": metric({ table: "s", type: "sql", additive: false, sql: "sum(n)" }),
       "dashboards/a.yaml": { title: "A", period, blocks: [block] },
       "dashboards/b.yaml": { title: "B", period, blocks: [block] },
     });
-    const adjustment = path.join(root, "adjustment.csv");
-    await mkdir(path.join(root, "metrics"), { recursive: true });
-    await writeFile(
-      path.join(root, "metrics", "adjusted.yaml"),
-      toYaml(
-        metric({
-          table: "s",
-          type: "sql",
-          additive: false,
-          sql: `count(*) * 0 + (SELECT sum(amount) FROM read_csv_auto('${adjustment.replaceAll("'", "''")}'))`,
-        }),
-      ),
-    );
     const { project } = await loadAt(root);
+    let raw = 0;
+    const ran: number[] = [];
     const built = await runAll(
       root,
       project,
       project.config.spec as NonNullable<typeof project.config.spec>,
       {
-        createExecutor: createDuckDbExecutor,
+        createExecutor: async (options) => {
+          const executor = await createDuckDbExecutor(options);
+          const many = executor.executeMany?.bind(executor);
+          return {
+            ...executor,
+            execute(query, context) {
+              if (readsRawSql(query)) raw++;
+              return executor.execute(query, context);
+            },
+            ...(many === undefined
+              ? {}
+              : {
+                  executeMany(query, contexts) {
+                    if (readsRawSql(query)) raw += contexts.length;
+                    return many(query, contexts);
+                  },
+                }),
+          };
+        },
         runDashboard: async (p, name, executor, now) => {
-          if (name === "b") await writeFile(adjustment, "amount\n9\n");
-          return runDashboard(p, name, executor, now);
+          const before = raw;
+          const out = await runDashboard(p, name, executor, now);
+          ran.push(raw - before);
+          return out;
         },
       },
       false,
@@ -273,7 +283,9 @@ describe("insets the data never names", () => {
       createDatabaseStore({ root, env: {} }),
     );
     expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(built.pages.map((p) => (p.data.blocks[0] as KpiData).value)).toEqual([7, 9]);
+    expect(built.pages.map((p) => (p.data.blocks[0] as KpiData).value)).toEqual([3, 3]);
+    expect(ran[0]).toBeGreaterThan(0);
+    expect(ran).toEqual([ran[0], ran[0]]);
   });
 
   it("works on france-regions and japan-prefectures", async () => {

@@ -385,7 +385,7 @@ export function answerMatches(
 
 function provenance(
   project: Project,
-  data: DashboardData,
+  data: DatedData,
   plan: QueryPlan,
   metrics: readonly string[],
   blocks: readonly string[],
@@ -419,6 +419,8 @@ function provenance(
   };
 }
 
+type DatedData = DashboardData & { asOf: string };
+
 /**
  * The answer to a query from its dashboard's data: each number with the text the page shows for
  * it (the same formatters and styles as the KPI card, the chart readout and the table cell),
@@ -428,7 +430,7 @@ export function toAnswer(
   query: MetricQuery,
   shape: QueryShape,
   blocks: readonly string[],
-  data: DashboardData,
+  data: DatedData,
   plan: QueryPlan,
   page: readonly string[],
   queried: Project,

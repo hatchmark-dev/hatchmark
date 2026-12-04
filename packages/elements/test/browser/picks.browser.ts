@@ -209,27 +209,44 @@ describe.each([
     it(`drops a saved pick with no rows when ${which} changes, and gives focus back to the list that offers it`, async () => {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
       await page.goto(`${served.origin}/saved`);
-      await expect.poll(() => chips(page)).toEqual(["Country: Iceland"]);
-      await expect
-        .poll(() =>
-          page.locator('hatchmark-chart[block="ranges.top_countries"] [data-hm-k]').count(),
-        )
-        .toBeGreaterThan(0);
-      await page.locator("hatchmark-scope .hm-picks-clear").focus();
-      await page.evaluate(
-        ([blocks, range]) => {
-          for (const block of blocks as string[])
-            document
-              .querySelector(`hatchmark-chart[block="${block}"]`)
-              ?.setAttribute("period", range as string);
-        },
-        [blocks, `${RANGE.start}..${RANGE.end}`],
+      const list = page.locator('hatchmark-chart[block="ranges.top_countries"]');
+      await list.evaluate(
+        (el) =>
+          (el as Chart).payload !== undefined ||
+          new Promise((shown) =>
+            el.addEventListener("hatchmark-state", (event) => {
+              if ((event as CustomEvent<{ status: string }>).detail.status === "ready") shown(true);
+            }),
+          ),
       );
-      await expect.poll(() => chips(page)).toEqual([]);
+      expect(await chips(page)).toEqual(["Country: Iceland"]);
+      expect(await list.locator("[data-hm-k]").count()).toBeGreaterThan(0);
+      await page.locator("hatchmark-scope .hm-picks-clear").focus();
+      const cleared = await page.locator("hatchmark-scope").evaluate(
+        (scope, [blocks, range]) =>
+          new Promise<string>((settled) => {
+            const list = scope.querySelector('hatchmark-chart[block="ranges.top_countries"]');
+            scope.addEventListener("hatchmark-pick", (event) => {
+              const id = (event as CustomEvent<{ cleared?: string }>).detail.cleared;
+              if (id === undefined) return;
+              list?.addEventListener("hatchmark-state", (state) => {
+                if ((state as CustomEvent<{ status: string }>).detail.status === "ready")
+                  settled(id);
+              });
+            });
+            for (const block of blocks as string[])
+              scope
+                .querySelector(`hatchmark-chart[block="${block}"]`)
+                ?.setAttribute("period", range as string);
+          }),
+        [blocks, `${RANGE.start}..${RANGE.end}`] as const,
+      );
+      expect(cleared).toBe("country");
+      expect(await chips(page)).toEqual([]);
       expect(
         await page.evaluate(() => (document.querySelector("hatchmark-scope") as Scope).picks),
       ).toEqual({});
-      await expect.poll(() => focused(page)).toBe("ranges.top_countries hm-top_countries-t");
+      expect(await focused(page)).toBe("ranges.top_countries hm-top_countries-t");
       await page.locator('hatchmark-chart[block="ranges.top_countries"]').evaluate(
         (el) =>
           new Promise((redrawn) => {

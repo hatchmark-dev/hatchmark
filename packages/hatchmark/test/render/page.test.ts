@@ -60,6 +60,23 @@ describe("dashboard page", () => {
     expect(page.match(/role="img" aria-label=/g)?.length).toBeGreaterThan(2);
   });
 
+  it("starts each table's CSV button name with its visible label and labels every outer key header", () => {
+    let outer = 0;
+    for (const entry of GALLERY.filter((g) => g.data.blocks.some((b) => b.type === "table"))) {
+      const html = renderFragment(entry.data);
+      for (const [, label, text] of html.matchAll(
+        /class="hm-csv"[^>]*aria-label="([^"]*)"[^>]*>([^<]*)</g,
+      )) {
+        expect(label?.startsWith(`${text} `), `${entry.variant}: ${label}`).toBe(true);
+      }
+      for (const [th] of html.matchAll(/<th scope="col" class="[^"]*\bhm-outer\b.*?<\/th>/g)) {
+        expect(th, entry.variant).toMatch(/<span class="hm-ohead">[^<]+<\/span><\/th>$/);
+        outer++;
+      }
+    }
+    expect(outer).toBeGreaterThan(0);
+  });
+
   it("names the currency in the caption only when the page shows money", () => {
     const caption = (data: typeof SALES) =>
       renderDashboardPage(data, { assets: ASSETS }).match(/data-hm-caption>([^<]*)</)?.[1];
@@ -169,5 +186,51 @@ describe("links between pages", () => {
         .slice(html.indexOf("<body>"))
         .replace(/<script type="application\/json" data-hm-pages[^>]*>.*?<\/script>/, "");
     expect(body(linked)).toBe(body(single));
+  });
+});
+
+describe("page navigation", () => {
+  const nav = {
+    current: "sales",
+    groups: [
+      {
+        links: [
+          { name: "sales", label: "Sales overview" },
+          { name: "trends", label: "Trends" },
+        ],
+      },
+    ],
+  };
+  const LOGO =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+  const sidebar = (html: string) => html.match(/<nav class="hm-nav"[^>]*>.*?<\/nav>/)?.[0] ?? "";
+  const pushRight = ".hm-nav-menu[data-hm-find]{margin-left:auto}";
+
+  it("links the project name to the first page", () => {
+    const page = renderDashboardPage(SALES, { assets: ASSETS, nav });
+    expect(sidebar(page)).toContain('<a class="hm-nav-project" href="../sales/">');
+    expect(page).not.toContain(pushRight);
+  });
+
+  it("drops the project link and pushes the bar's buttons right without a name", () => {
+    const page = renderDashboardPage({ ...SALES, project: "" }, { assets: ASSETS, nav });
+    expect(page).not.toContain('class="hm-nav-project"');
+    expect(page).not.toContain('class="hm-brand"');
+    expect(page).toContain(pushRight);
+  });
+
+  it("keeps a logo without a name decorative, never as a link without a name", () => {
+    const page = renderDashboardPage(
+      { ...SALES, project: "" },
+      { assets: ASSETS, nav, logo: LOGO },
+    );
+    const bar = sidebar(page);
+    expect(bar).not.toContain('<a class="hm-nav-project"');
+    expect(bar).toMatch(/^<nav[^>]*><div class="hm-nav-project"><img class="hm-logo" [^>]*alt="">/);
+    for (const link of bar.match(/<a [^>]*>.*?<\/a>/g) ?? [])
+      expect(
+        link.replace(/<[^>]*aria-hidden="true"[^>]*>.*?<\/[^>]+>|<[^>]*>/g, "").trim(),
+        link,
+      ).not.toBe("");
   });
 });

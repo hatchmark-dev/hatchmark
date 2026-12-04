@@ -17,7 +17,7 @@ import {
   cssVar,
   type MapColor,
   modeRules,
-  onMapColor,
+  onTileColor,
   sizeCss,
   type Theme,
   type ThemeRoot,
@@ -33,6 +33,7 @@ const LEADER_LINES = 3;
 const INSET_CAPTION = { size: 12, pad: 6 };
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
+const TILE_LABEL_PAD = 2;
 const SYMBOL_NARROW = 400;
 const SYMBOL_LABEL_GAP = 4;
 const SYMBOL_KEY_GAP = 8;
@@ -572,7 +573,14 @@ function tileLabels(
   box: string,
 ): string {
   const pitch = Math.sqrt(geography.regions[0]?.area ?? 0) * scale;
-  const size = Math.min(ctx.theme.leader.size, Math.floor(pitch * TILE_LABEL_SHARE));
+  const full = ctx.theme.leader.size;
+  const widest = Math.max(
+    ...geography.regions.map((g) => textWidth(g.id, { size: full, weight: 500 })),
+  );
+  const size =
+    widest + 2 * TILE_LABEL_PAD <= pitch
+      ? full
+      : Math.min(full, Math.floor(pitch * TILE_LABEL_SHARE));
   if (size < TILE_LABEL_MIN) return "";
   const u = (px: number) => Math.round((px / scale) * 1e3) / 1e3;
   const texts = geography.regions.map(
@@ -584,8 +592,8 @@ function tileLabels(
 
 function tileLabelPaint(ctx: RenderContext, fill: MapColor | undefined): string {
   if (fill === undefined) return ctx.paint.attrs("text");
-  if (ctx.paint.mode === undefined) return ` class="hm-on-${fill}"`;
-  return ` fill="${onMapColor(ctx.theme, ctx.paint.mode, fill)}"`;
+  if (ctx.paint.mode === undefined) return ` class="hm-tile-on-${fill}"`;
+  return ` fill="${onTileColor(ctx.theme, ctx.paint.mode, fill)}"`;
 }
 
 /**
@@ -672,10 +680,10 @@ export function mapStyles(theme: Theme): string {
 /** Category map styles: the key's swatches and counts, and the list grouped by value. */
 export function categoryMapStyles(theme: Theme, root: ThemeRoot): string {
   const vars = (mode: "light" | "dark") =>
-    CATEGORY_MAP_COLORS.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
+    CATEGORY_MAP_COLORS.map((k) => `--hm-tile-on-${k}:${onTileColor(theme, mode, k)}`).join(";");
   return [
     ...modeRules(root, vars("light"), vars("dark")),
-    CATEGORY_MAP_COLORS.map((k) => `.hm-on-${k}{fill:var(--hm-on-${k})}`).join(""),
+    CATEGORY_MAP_COLORS.map((k) => `.hm-tile-on-${k}{fill:var(--hm-tile-on-${k})}`).join(""),
     `.hm-map-cat{display:inline-flex;align-items:center;gap:6px}.hm-map-cat i,.hm-ml-gn i{width:10px;height:10px;border-radius:2px;flex:none}.hm-map-cat-n{color:var(--hm-text-subtle)}`,
     `.hm-map-cats li.hm-ml-g{margin-top:6px;font-weight:500;color:var(--hm-text)}.hm-map-cats li.hm-ml-g:first-child{margin-top:0}.hm-ml-gn{grid-column:1/4;display:flex;align-items:center;gap:6px;min-width:0}.hm-map-cats .hm-ml-v{grid-column:4;color:var(--hm-text-subtle);font-weight:400}.hm-map-cats .hm-ml-in{grid-column:1/-1;padding-left:16px}.hm-ml-gn i.hm-ml-nd{box-sizing:border-box;border:1px solid var(--hm-border-strong);background:repeating-linear-gradient(135deg,var(--hm-text-subtle) 0 1px,transparent 1px 3px)}`,
   ].join("");
@@ -897,7 +905,7 @@ function symbolKey(
   const labels = keys.map(
     (k, i) => `<span style="top:${r(((ys[i] as number) / height) * 100)}%">${esc(k.label)}</span>`,
   );
-  const frame = Math.floor((geography.width * MAX_HEIGHT) / geography.height);
+  const frame = Math.ceil((geography.width * MAX_HEIGHT) / geography.height);
   const scale =
     Math.round((width / (mapScaleAt(geography, mapWidth) * geography.width)) * 1e6) / 1e6;
   const svg = `<div class="hm-map-keyset"><svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg><span class="hm-map-keylabels" style="width:${labelWidth}px"${langAttr(ctx.data.locale)}>${labels.join("")}</span></div>`;
@@ -1226,7 +1234,7 @@ export function mapBody(
       .join("");
   const cropped = geography.context !== undefined;
   const crop = cropped ? ";overflow:hidden" : "";
-  const plot = `<div class="hm-map-frame${cropped ? " hm-map-crop" : ""}" style="max-width:${Math.floor((geography.width * MAX_HEIGHT) / geography.height)}px${crop}">${layer("under")}${renderMapSvg(block, ctx, geography)}${layer("over")}</div>`;
+  const plot = `<div class="hm-map-frame${cropped ? " hm-map-crop" : ""}" style="max-width:${Math.ceil((geography.width * MAX_HEIGHT) / geography.height)}px${crop}">${layer("under")}${renderMapSvg(block, ctx, geography)}${layer("over")}</div>`;
   const tiles = block.shape === "tiles";
   const empty =
     block.regions.length === 0

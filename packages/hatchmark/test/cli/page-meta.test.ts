@@ -27,7 +27,7 @@ describe("the share tags in a built page's head", { timeout: 30_000 }, () => {
   it("describe the page with its title, project and description", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-page-meta-"));
     dirs.push(dir);
-    expect(await run(["init", "shop", "--cwd", dir], io)).toBe(0);
+    expect(await run(["init", "shop", "--name", "Shop", "--cwd", dir], io)).toBe(0);
     const root = path.join(dir, "shop");
     await mkdir(path.join(root, "reports"), { recursive: true });
     await writeFile(

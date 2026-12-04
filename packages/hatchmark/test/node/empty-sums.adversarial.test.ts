@@ -15,9 +15,9 @@ import { PROJECT_DEFAULTS, type RangeSpec } from "../../src/spec/index.js";
 import { buildProject, loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 import { periodsOf } from "./periods.oracle.js";
 
-vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
-
 const FULL = process.env.HM_SWEEP === "full";
+const BUDGET = FULL ? 1_200_000 : 240_000;
+vi.setConfig({ testTimeout: BUDGET, hookTimeout: BUDGET });
 const PROJECTS = Number(process.env.HM_EMPTY_PROJECTS ?? (FULL ? 24 : 4));
 const RANGES = Number(process.env.HM_EMPTY_RANGES ?? (FULL ? 60 : 18));
 const SQL_RANGES = Number(process.env.HM_EMPTY_SQL_RANGES ?? (FULL ? 20 : 6));

@@ -171,7 +171,6 @@ export function renderScatter(
   };
   const placed: Placed[] = points.map((p) => ({ p, cx: x(p.x), cy: y(p.y), r: radius(p) }));
 
-  const marks: string[] = [];
   const front: string[] = [];
   const parts: string[] = [
     colorKey.svg,
@@ -222,19 +221,6 @@ export function renderScatter(
         }),
       );
     });
-    for (const c of placed) {
-      marks.push(
-        '<circle cx="' +
-          r(c.cx) +
-          '" cy="' +
-          r(c.cy) +
-          '" r="' +
-          r(c.r) +
-          '"' +
-          paint.attrs(scatterColor(block, c.p), "card") +
-          ' fill-opacity="0.7"/>',
-      );
-    }
     front.push(
       ...directLabels(ctx, placed, block.size !== undefined, plotWidth, {
         left: plotLeft,
@@ -266,13 +252,17 @@ export function renderScatter(
     pts,
   };
   if (standalone !== undefined || placed.length < CANVAS_FROM) {
-    return svgRoot(
-      root,
-      label,
-      attrs,
-      parts.join("") + marks.join("") + front.join(""),
-      standalone,
-    );
+    const outlined = markCoverage(placed, plotWidth * plotHeight) <= DENSE_COVERAGE;
+    const marks = placed
+      .map((c) => {
+        const color = scatterColor(block, c.p);
+        const geom = `cx="${r(c.cx)}" cy="${r(c.cy)}" r="${r(c.r)}"`;
+        return outlined
+          ? `<circle ${geom}${paint.attrs("none", "card", "hm-pt-halo")} stroke-width="3"/><circle ${geom}${paint.attrs(color, color, "hm-pt")} fill-opacity="${MARK_FILL}"/>`
+          : `<circle ${geom}${paint.attrs(color, "card", "hm-pt")} fill-opacity="${MARK_FILL}"/>`;
+      })
+      .join("");
+    return svgRoot(root, label, attrs, parts.join("") + marks + front.join(""), standalone);
   }
   const view = `width="${r(root.width)}" height="${r(root.height)}" viewBox="0 0 ${r(root.width)} ${r(root.height)}"`;
   const layer = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none";
@@ -281,7 +271,7 @@ export function renderScatter(
     ...attrs,
     fill: density.fill,
     solo: density.solo.join(" "),
-    edge: density.edge ? "card" : ms ? "large" : "none",
+    edge: density.edge ? "series" : ms ? "large" : "none",
   };
   const interactive = svgRoot(root, label, marked, front.join(""), undefined).replace(
     "<svg ",
@@ -294,13 +284,17 @@ const DENSE_COVERAGE = 0.2;
 const MARK_FILL = 0.7;
 const MIN_DENSE_FILL = 0.35;
 
+function markCoverage(placed: Placed[], plotArea: number): number {
+  const covered = placed.reduce((sum, c) => sum + Math.PI * c.r * c.r, 0);
+  return plotArea > 0 ? covered / plotArea : 0;
+}
+
 function markDensity(
   placed: Placed[],
   order: number[],
   plotArea: number,
 ): { fill: number; solo: number[]; edge: boolean } {
-  const covered = placed.reduce((sum, c) => sum + Math.PI * c.r * c.r, 0);
-  const coverage = plotArea > 0 ? covered / plotArea : 0;
+  const coverage = markCoverage(placed, plotArea);
   if (coverage <= DENSE_COVERAGE) return { fill: MARK_FILL, solo: [], edge: true };
   const faded = MARK_FILL * Math.sqrt(DENSE_COVERAGE / coverage);
   const fill = Math.round(Math.min(MARK_FILL, Math.max(MIN_DENSE_FILL, faded)) * 100) / 100;

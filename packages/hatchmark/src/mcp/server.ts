@@ -29,6 +29,8 @@ export interface McpSession {
 export interface McpHost {
   /** Waits its turn, then runs `use`; a call whose signal aborts while waiting is dropped unrun. */
   session<T>(use: (session: McpSession) => Promise<T>, signal?: AbortSignal): Promise<T>;
+  /** Releases what the host keeps between calls. */
+  close?(): Promise<void>;
 }
 
 export const MCP_MAX_RESULT = 60_000;
@@ -265,11 +267,14 @@ async function withProject(
             ],
       );
     }
-    if (name !== undefined && name !== loaded.config.spec.name) {
+    const served = loaded.config.spec.name;
+    if (name !== undefined && name !== served) {
       return failure([
         usage(
           `unknown project "${safe(name)}"`,
-          `this server serves "${safe(loaded.config.spec.name)}"; leave project out or pass that name`,
+          served === undefined
+            ? "this server serves a project without a name; leave project out"
+            : `this server serves "${safe(served)}"; leave project out or pass that name`,
         ),
       ]);
     }

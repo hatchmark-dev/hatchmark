@@ -45,7 +45,8 @@ const MARKS = "rect,circle,ellipse,path,line,polyline,polygon";
 
 function scopeOf(element: Element): string {
   const card = element.closest(".hm-card");
-  return `${element.closest("svg") ? "svg" : "html"} ${card ? card.className : "page"}`;
+  const tiles = element.closest(".hm-map-tiles") ? " hm-map-tiles" : "";
+  return `${element.closest("svg") ? "svg" : "html"} ${card ? card.className : "page"}${tiles}`;
 }
 
 const canvas = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
@@ -105,8 +106,8 @@ function hidden(element: Element): boolean {
   return false;
 }
 
-function metrics(style: CSSStyleDeclaration, text: string) {
-  canvas.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+function metrics(style: CSSStyleDeclaration, text: string, size = style.fontSize) {
+  canvas.font = [style.fontStyle, style.fontWeight, size, style.fontFamily].join(" ");
   canvas.textAlign = "left";
   return canvas.measureText(text);
 }
@@ -136,7 +137,9 @@ function svgItems(): TextItem[] {
       const r = node.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const style = getComputedStyle(node);
-      const m = metrics(style, content);
+      const { a = 1, b = 0, c = 0, d = 1 } = node.getScreenCTM() ?? {};
+      const size = (Number.parseFloat(style.fontSize) * Math.abs(a * d - b * c)) / Math.hypot(a, b);
+      const m = metrics(style, content, `${size}px`);
       const cell = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
       const scale = r.height / cell;
       const box = page(r);
@@ -149,7 +152,7 @@ function svgItems(): TextItem[] {
         box,
         ink: inkOf(box, m, scale),
         visible: null,
-        size: Number.parseFloat(style.fontSize) * scale,
+        size,
         bold: Number(style.fontWeight) >= 700,
         disabled: false,
         scope: scopeOf(text),
@@ -654,9 +657,15 @@ export function marks(): Mark[] {
   for (const mark of document.querySelectorAll<SVGGeometryElement>(MARKS)) {
     if (mark.closest("defs,clipPath,mask,pattern,marker,symbol,text") || hidden(mark)) continue;
     const style = getComputedStyle(mark);
-    if (style.fill !== "none" && !style.fill.startsWith("url"))
+    const stroked = style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0;
+    const outlined =
+      stroked &&
+      parseColor(style.stroke)[3] * Number(style.strokeOpacity) * opacity(mark) >= 1 &&
+      hex(parseColor(style.stroke)) === hex(parseColor(style.fill)) &&
+      series(style).has(hex(parseColor(style.stroke)));
+    if (!outlined && style.fill !== "none" && !style.fill.startsWith("url"))
       add(mark, style, style.fill, Number(style.fillOpacity), 0);
-    else if (style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0) {
+    else if (stroked) {
       const scale =
         style.vectorEffect === "non-scaling-stroke"
           ? 1

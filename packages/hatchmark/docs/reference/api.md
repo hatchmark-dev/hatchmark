@@ -96,10 +96,16 @@ reads. Its JSON Schema ships in the package as `schema/block-1.schema.json`.
   window is a reason such as `"no_data"`, never 0.
 - `block.pick` lists the `keys` a reader can pick in the block, in the order it draws them, with the
   pick filter's `id` and `label`; a key is `null` where picking it would not apply.
+- `block.unfiltered` lists the labels of the page's select filters that leave the block as it is,
+  as its "Not filtered by" line names them. It is absent when every select filters the block, and on
+  a report.
 - `state.cleared` names a requested pick that the other filters leave with no rows: the payload
   shows the block without it, as the page drops it.
 - Payloads are the same for the same state of the same build, except `freshness`.
 - Within `block/1`, fields and block kinds are only added. Ignore fields you don't know.
+- A dashboard on which no block reads data, such as a page of text notes, has no as-of date, so
+  its blocks have no payload: the block route answers 404, and `types.d.ts` leaves them out. Its
+  draw routes still answer.
 
 ## Draw lists
 
@@ -148,6 +154,7 @@ Errors answer a diagnostic report, the JSON `check --json` prints, with an HTTP 
 | Code   | Status | When                                                                                           |
 | ------ | ------ | ---------------------------------------------------------------------------------------------- |
 | HM0002 | 404    | No such dashboard, block or route; `expected` lists what exists                                |
+| HM0002 | 404    | A block of a dashboard on which no block reads data; its draw routes still answer              |
 | HM0002 | 400    | A filter the dashboard doesn't have, or a value it doesn't accept; `expected` lists the values |
 | HM6001 | 401    | `/embed/v1` without a bearer token, or with one serve doesn't hold                             |
 | HM6004 | 503    | No good build yet; `Retry-After` says when to retry                                            |

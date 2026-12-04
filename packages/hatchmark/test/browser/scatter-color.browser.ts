@@ -38,7 +38,7 @@ describe("scatter coloured by a column in a browser", () => {
   it("fills each point with its colour value's slot and keys the values in order", async () => {
     const { block } = variant("scatter-color-regions");
     const page = await open("scatter-color-regions", 1440);
-    const circles = page.locator("svg[data-hm-kind=scatter]:visible").locator("circle");
+    const circles = page.locator("svg[data-hm-kind=scatter]:visible").locator("circle.hm-pt");
     expect(await circles.count()).toBe(block.points.length);
     for (const [i, p] of block.points.entries()) {
       const slot = block.colors?.[p.group ?? -1]?.slot ?? -1;
@@ -58,7 +58,10 @@ describe("scatter coloured by a column in a browser", () => {
     const page = await open("scatter-color-regions", 1440);
     const index = block.points.findIndex((p) => p.label === "Brazil");
     const slot = block.colors?.[block.points[index]?.group ?? -1]?.slot;
-    const target = page.locator("svg[data-hm-kind=scatter]:visible").locator("circle").nth(index);
+    const target = page
+      .locator("svg[data-hm-kind=scatter]:visible")
+      .locator("circle.hm-pt")
+      .nth(index);
     const box = await target.boundingBox();
     if (box === null) throw new Error("Brazil has no box");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -73,7 +76,7 @@ describe("scatter coloured by a column in a browser", () => {
   it("draws the values past the seventh in the grey Other", async () => {
     const { block } = variant("scatter-color-other");
     const page = await open("scatter-color-other", 1440);
-    const circles = page.locator("svg[data-hm-kind=scatter]:visible").locator("circle");
+    const circles = page.locator("svg[data-hm-kind=scatter]:visible").locator("circle.hm-pt");
     const other = block.points.flatMap((p, i) => (p.group === 7 ? [i] : []));
     expect(other.length).toBeGreaterThan(0);
     for (const i of other)

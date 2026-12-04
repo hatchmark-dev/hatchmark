@@ -447,7 +447,11 @@ function mountStates(params: URLSearchParams): void {
     if (currentPick() === undefined && has(pick)) {
       setPick(pick);
       requestedAny = true;
-    } else writeParam(column.id, undefined);
+      continue;
+    }
+    writeParam(column.id, undefined);
+    if (wanted !== "")
+      live.textContent = `${column.label} ${wanted} cleared: no data for it under these filters`;
   }
   if (!requestedAny) {
     paintPicks(document);
@@ -475,8 +479,9 @@ declare global {
 
 interface SplitPage {
   data: unknown;
-  order: unknown;
-  parts: { block: string; href: string }[];
+  order: { blocks: string[] };
+  parts: { block: string; pick?: string; href: string }[];
+  stubs: { id: string }[];
   engine: string;
   geo: string[];
   palette: string;
@@ -504,13 +509,41 @@ async function loadParts(): Promise<void> {
   const engine = await loadEngine(split.engine, split.geo);
   engine.look(split.palette);
   const loaded = await fetched;
-  const refused = new Set(
-    split.parts.filter((_, i) => loaded[i] === undefined).map((p) => p.block),
+  const failed = (pick: boolean) =>
+    split.parts.filter((part, i) => loaded[i] === undefined && (part.pick !== undefined) === pick);
+  const refused = new Set(failed(false).map((part) => part.block));
+  const off = new Set(
+    failed(true).flatMap((part) => (refused.has(part.block) ? [] : [part.pick as string])),
   );
-  const parts = loaded.filter(
-    (part, i) => part !== undefined && !refused.has(split.parts[i]?.block ?? ""),
+  engine.restrict(
+    split.stubs.filter((stub) => refused.has(stub.id)),
+    split.order.blocks,
   );
+  const parts = loaded.filter((part, i) => {
+    const { block, pick } = split.parts[i] ?? { block: "" };
+    return part !== undefined && !refused.has(block) && (pick === undefined || !off.has(pick));
+  });
   const joined = engine.join({ page, order: split.order }, parts);
+  const picked = joined.segments as
+    | { crossfilter?: PickColumn[]; picks?: Record<string, unknown> }
+    | undefined;
+  if (picked && off.size > 0) {
+    const labels = (picked.crossfilter ?? []).flatMap((c) => (off.has(c.id) ? [c.label] : []));
+    if (labels.length > 0) {
+      const note = document.createElement("p");
+      note.className = "hm-picks-off";
+      note.setAttribute("role", "status");
+      note.textContent = `Picking by ${labels.join(", ")} isn't available on this page.`;
+      grid.before(note);
+    }
+    picked.crossfilter &&= picked.crossfilter.map((column) =>
+      off.has(column.id) ? { ...column, blocks: [], options: [] } : column,
+    );
+    if (picked.picks)
+      picked.picks = Object.fromEntries(
+        Object.entries(picked.picks).filter(([key]) => !off.has(JSON.parse(key)[1])),
+      );
+  }
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
   const ranges = JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");

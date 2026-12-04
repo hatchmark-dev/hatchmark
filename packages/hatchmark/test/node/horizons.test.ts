@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { explainDashboard, type KpiData } from "../../src/compiler/index.js";
+import { explainDashboard, type KpiData, type LineData } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
@@ -16,6 +16,7 @@ async function project(options: {
   range?: unknown;
   timezone?: string;
   metrics?: Record<string, unknown>;
+  blocks?: unknown[];
 }) {
   const metrics = options.metrics ?? {
     revenue: metric({
@@ -48,7 +49,10 @@ async function project(options: {
         range: options.range ?? "all_time",
         compare: "none",
       },
-      blocks: Object.keys(metrics).map((m) => ({ type: "kpi", id: m, metric: m })),
+      blocks: [
+        ...Object.keys(metrics).map((m) => ({ type: "kpi", id: m, metric: m })),
+        ...(options.blocks ?? []),
+      ],
     },
   });
 }
@@ -388,6 +392,143 @@ describe("horizon edges", () => {
       { source: "c", through: "2026-11-01T05:45:00.000001Z" },
     ]);
     expect(data?.asOf).toBe("2026-11-01");
+  });
+
+  it("ends an explicit range at the last complete day when the page horizon is in a repeated fall-back hour", async () => {
+    const { data, value } = await build(
+      await project({
+        timezone: "America/New_York",
+        asOf: "2026-11-04",
+        range: { start: "2026-10-30", end: "2026-11-05" },
+        files: {
+          "orders.csv":
+            "ordered_at,amount\n2026-10-31T16:00:00Z,10\n2026-11-01T04:30:00Z,20\n2026-11-01T06:30:00Z,40\n",
+        },
+        metrics: {
+          revenue: metric({
+            type: "aggregate",
+            table: "orders",
+            aggregate: "sum",
+            column: "amount",
+            time: "ordered_at",
+          }),
+        },
+        blocks: [
+          { type: "line", id: "daily", metrics: ["revenue"], grain: "day" },
+          {
+            type: "line",
+            id: "weekly",
+            metrics: ["revenue"],
+            grain: { unit: "week", anchor: "monday" },
+          },
+        ],
+      }),
+    );
+    expect(data?.horizons[0]?.through).toBe("2026-11-01T06:30:00.000001Z");
+    expect(value("revenue")).toBe(10);
+    const revenue = data?.blocks.find((b) => b.id === "revenue") as KpiData;
+    expect(revenue.current).toEqual({ start: "2026-10-30", end: "2026-11-01" });
+    const daily = data?.blocks.find((b) => b.id === "daily") as LineData;
+    expect(daily.axis.buckets).toEqual(["2026-10-30", "2026-10-31"]);
+    expect(daily.series[0]?.values).toEqual([0, 10]);
+    const weekly = data?.blocks.find((b) => b.id === "weekly") as LineData;
+    expect(weekly.axis.buckets).toEqual(["2026-10-26"]);
+    expect(weekly.series[0]?.values).toEqual([10]);
+    expect(weekly.series[0]?.partial).toMatchObject([
+      { index: 0, days: 6, through: "2026-11-01T00:00:00" },
+    ]);
+  });
+
+  it("leaves the day before a repeated midnight incomplete when the horizon is in the first midnight hour", async () => {
+    const { data, value } = await build(
+      await project({
+        timezone: "America/Havana",
+        range: { start: "2026-10-25", end: "2026-11-10" },
+        files: {
+          "orders.csv": [
+            "ordered_at,amount",
+            ...["25", "26", "27", "28", "29", "30", "31"].map((d) => `2026-10-${d}T16:00:00Z,1`),
+            "2026-11-01T04:30:00Z,1000",
+          ].join("\n"),
+        },
+        metrics: {
+          revenue: metric({
+            type: "aggregate",
+            table: "orders",
+            aggregate: "sum",
+            column: "amount",
+            time: "ordered_at",
+          }),
+        },
+        blocks: [{ type: "line", id: "daily", metrics: ["revenue"], grain: "day" }],
+      }),
+    );
+    expect(value("revenue")).toBe(6);
+    const revenue = data?.blocks.find((b) => b.id === "revenue") as KpiData;
+    expect(revenue.current).toEqual({ start: "2026-10-25", end: "2026-10-31" });
+    const daily = data?.blocks.find((b) => b.id === "daily") as LineData;
+    expect(daily.axis.buckets).toEqual([
+      "2026-10-25",
+      "2026-10-26",
+      "2026-10-27",
+      "2026-10-28",
+      "2026-10-29",
+      "2026-10-30",
+    ]);
+    expect(daily.series[0]?.values).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it("reads a lagging timestamp source inside an explicit range through its own last complete day", async () => {
+    const { data, value } = await build(
+      await project({
+        range: { start: "2026-11-01", end: "2026-11-30" },
+        sources: {
+          orders: { type: "csv", path: "orders.csv" },
+          refunds: { type: "csv", path: "refunds.csv" },
+        },
+        files: {
+          "orders.csv": "ordered_at,amount\n2026-11-02T10:00:00Z,1\n2026-11-18T15:30:00Z,1\n",
+          "refunds.csv":
+            "refunded_at,amount\n2026-11-02T10:00:00Z,5\n2026-11-09T10:00:00Z,7\n2026-11-10T09:00:00Z,100\n2026-11-10T14:00:00Z,1000\n",
+        },
+        metrics: {
+          refunds: metric({
+            type: "aggregate",
+            table: "refunds",
+            aggregate: "sum",
+            column: "amount",
+            time: "refunded_at",
+          }),
+          revenue: metric({
+            type: "aggregate",
+            table: "orders",
+            aggregate: "sum",
+            column: "amount",
+            time: "ordered_at",
+          }),
+        },
+        blocks: [
+          { type: "line", id: "daily", metrics: ["refunds"], grain: "day" },
+          {
+            type: "line",
+            id: "weekly",
+            metrics: ["refunds"],
+            grain: { unit: "week", anchor: "monday" },
+          },
+        ],
+      }),
+    );
+    expect(value("refunds")).toBe(12);
+    const daily = data?.blocks.find((b) => b.id === "daily") as LineData;
+    const at = (d: string) => daily.series[0]?.values[daily.axis.buckets.indexOf(d)];
+    expect(at("2026-11-09")).toBe(7);
+    expect(at("2026-11-10")).toBeNull();
+    const weekly = data?.blocks.find((b) => b.id === "weekly") as LineData;
+    const nov9 = weekly.axis.buckets.indexOf("2026-11-09");
+    expect(weekly.series[0]?.values[nov9]).toBe(7);
+    expect(weekly.series[0]?.partial).toMatchObject([
+      { index: nov9, days: 1, through: "2026-11-10T00:00:00" },
+    ]);
   });
 
   it("ends a DATE source at the first instant of the next day where DST starts at midnight", async () => {

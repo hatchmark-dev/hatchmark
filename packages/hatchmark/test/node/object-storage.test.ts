@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
+import { createDatabaseStore } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 
@@ -274,6 +275,51 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     });
   });
 
+  it("keeps a read-only copy in a heartbeat folder, removes its downloads, and sweeps a killed command's", async () => {
+    await s3Put(bucket, "kept/a.csv", csv(january));
+    const root = await project({ path: `s3://${bucket}/kept/*.csv`, storage: s3Storage });
+    const stateTmp = path.join(root, ".hatchmark", "tmp");
+    const killed = path.join(stateTmp, "hatchmark-remote-killed");
+    await mkdir(path.join(killed, "files"), { recursive: true });
+    await writeFile(path.join(killed, "files", "0.csv"), "x");
+    await writeFile(path.join(killed, "heartbeat"), "");
+    const old = new Date(Date.now() - 11 * 60_000);
+    await utimes(path.join(killed, "heartbeat"), old, old);
+    const store = createDatabaseStore({ root, env: s3Env, readOnly: true });
+    try {
+      await store.copy("s", {
+        type: "csv",
+        path: `s3://${bucket}/kept/*.csv`,
+        storage: s3Storage,
+      } as never);
+      const own = (await readdir(stateTmp)).filter((n) => n !== "hatchmark-remote-killed");
+      expect(own).toHaveLength(1);
+      const folder = path.join(stateTmp, own[0] as string);
+      expect((await readdir(folder)).sort()).toEqual(["copies", "heartbeat"]);
+      expect((await readdir(path.join(folder, "copies"))).sort()).toEqual([
+        "s.parquet",
+        "s.parquet.json",
+      ]);
+    } finally {
+      await store.close();
+    }
+    expect(await readdir(stateTmp)).toEqual(["hatchmark-remote-killed"]);
+    let out = "";
+    const code = await cli(["data", "query", "SELECT sum(amount) AS total FROM s", "--cwd", root], {
+      stdout: (t) => {
+        out += t;
+      },
+      stderr: () => {},
+      cwd: root,
+      env: s3Env,
+      stdoutIsTTY: false,
+      isAgent: async () => false,
+    });
+    expect(code, out).toBe(0);
+    expect(JSON.parse(out).rows).toEqual([[Number(total(january))]]);
+    expect(await readdir(stateTmp)).toEqual([]);
+  });
+
   it("reads an object again when it changes, even at the same size, and reuses the copy within max_age", async () => {
     await s3Put(bucket, "one/a.csv", csv([[10, "2025-01-05"]]));
     await new Promise((resolve) => setTimeout(resolve, 6000));
@@ -462,7 +508,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     const copies = await readdirSafe(path.join(root, ".hatchmark", "cache", "v1", "s"));
     expect(copies.filter((f) => f.startsWith("s.r")).length).toBe(2);
     const tmp = await readdirSafe(path.join(root, ".hatchmark", "tmp"));
-    expect(tmp.filter((f) => f.startsWith("remote-"))).toEqual([]);
+    expect(tmp.filter((f) => f.startsWith("hatchmark-remote-"))).toEqual([]);
   });
 });
 

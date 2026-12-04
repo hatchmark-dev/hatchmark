@@ -39,6 +39,7 @@ export function galleryHead(base: string): string {
       barLists: true,
       cohorts: true,
       heatmaps: true,
+      restricted: true,
       funnels: true,
       facets: true,
       notes: true,

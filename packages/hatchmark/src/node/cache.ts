@@ -33,7 +33,8 @@ import {
   planningSources,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { copyPath, shownPath, stateDir } from "./state.js";
+import { insideProject, openableSource } from "./inside.js";
+import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
   query.source,
@@ -226,6 +227,7 @@ export async function createCachedExecutor(options: {
     root: string,
     databases: DatabaseStore | undefined,
     state: string,
+    snapshot: boolean,
   ): Promise<InnerExecutor>;
   readOnly?: boolean;
   /**
@@ -282,9 +284,9 @@ export async function createCachedExecutor(options: {
       ? createDatabaseStore({ root, env: process.env, readOnly: options.readOnly === true })
       : undefined;
   const databases = options.databases ?? ownStore;
-  const projectExecutor = lazy(() => options.createInner(root, databases, state));
+  const projectExecutor = lazy(() => options.createInner(root, databases, state, false));
   const snapshotExecutor = lazy(() =>
-    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark")),
+    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark"), true),
   );
 
   const fingerprints = new Map<string, Promise<DataFile>>();
@@ -300,6 +302,7 @@ export async function createCachedExecutor(options: {
         if (snapshotting && copyPath(root, state, file) !== original) {
           throw new Error(`${file} would share its snapshot with a database copy`);
         }
+        if (!generated) await insideProject(root, original);
         if (!snapshotting) return { source, file, ...(await hashFile(original)) };
         await stat(original);
         const copy = path.join(snapshot, ...file.split("/"));
@@ -335,6 +338,7 @@ export async function createCachedExecutor(options: {
           out.push({ ...(await fingerprint(name, copy.file, true)), fetched_at: copy.stored_at });
           continue;
         }
+        await openableSource(root, s, path.join(root, ...normalizePath(s.path).split("/")));
         out.push(await fingerprint(name, normalizePath(s.path)));
         const companions =
           s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
@@ -379,7 +383,7 @@ export async function createCachedExecutor(options: {
       const rows = (
         await connection.runAndReadAll(
           "SELECT decode(value) FROM parquet_kv_metadata($file) WHERE decode(key) = 'hatchmark'",
-          { file },
+          { file: literalGlob(file) },
         )
       ).getRows();
       const text = rows[0]?.[0];
@@ -405,7 +409,7 @@ export async function createCachedExecutor(options: {
     try {
       const reader = await connection.runAndReadAll(
         "SELECT * FROM read_parquet($file) ORDER BY __hm_row",
-        { file },
+        { file: literalGlob(file) },
       );
       const all = reader.getRows();
       const width = header.storage.length;

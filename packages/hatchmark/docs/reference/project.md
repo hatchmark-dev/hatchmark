@@ -28,7 +28,7 @@ sources:
 | Field           | Meaning                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------ |
 | `version`       | Spec format version. Always `1`.                                                           |
-| `name`          | Project name, shown at the top of every page.                                              |
+| `name`          | Optional. Shown above each page title; without it, pages lead with their own title.        |
 | `dataDir`       | Where data files live by convention (`data`). Source paths still name the full path.       |
 | `metricsDir`    | Directory of `<name>.yaml` metric files. See [metrics.md](metrics.md).                     |
 | `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).            |
@@ -52,9 +52,10 @@ Icon files next to hatchmark.yaml (`favicon.svg`, `favicon.png`, `favicon.ico` a
 
 When a project has more than one page, every page links to all the others. From a 1256 px wide
 window they sit in a sidebar beside the page, under the project name; on narrower screens and
-phones, a bar at the top holds the project name and a menu button that drops the list down. Without
-`nav`, the list holds every dashboard and then every report, under a Reports heading when there are
-both, each by its `title`, in file-name order. The site root opens the first page it lists.
+phones, a bar at the top holds the project name and a menu button that drops the list down.
+Without `name`, neither shows a project name. Without `nav`, the list holds every dashboard and
+then every report, under a Reports heading when there are both, each by its `title`, in file-name
+order. The site root opens the first page it lists.
 
 To jump to a page, press Cmd+K (Ctrl+K on Windows and Linux) anywhere outside a text field, or
 use Find a page in the sidebar or the search button in the top bar on phones and tablets. Type part of a page's name

@@ -64,6 +64,8 @@ beforeAll(async () => {
   const pages: Record<string, DashboardData> = {
     top: variant("table-top-other"),
     subtotals: variant("table-subtotals-other"),
+    countries: variant("table-countries"),
+    regions: variant("table-subtotals"),
     two: variant("table-two-columns"),
     tall: variant("table-tall"),
     tallScroll: variant("table-tall-scroll"),
@@ -434,6 +436,175 @@ describe("table regressions", () => {
     });
     expect(info.name).toBe("% of total");
     expect(info.left).toBeGreaterThanOrEqual(info.pinned);
+    await page.close();
+  });
+});
+
+describe("sideways scroll cue", () => {
+  const cue = (page: Page) =>
+    page.evaluate(() => {
+      const wrap = document.querySelector(".hm-table-wrap") as HTMLElement;
+      const button = document.querySelector(".hm-more-cue") as HTMLElement | null;
+      const head = document.querySelector(".hm-table thead tr") as HTMLTableRowElement;
+      const card = wrap.closest(".hm-card") as HTMLElement;
+      const box = button?.getBoundingClientRect();
+      const visible = button !== null && getComputedStyle(button).display !== "none";
+      return {
+        more: wrap.classList.contains("hm-more"),
+        scrolled: wrap.classList.contains("hm-sx"),
+        mask: getComputedStyle(wrap).maskImage,
+        visible,
+        right: box ? box.right : 0,
+        middle: box ? box.top + box.height / 2 : 0,
+        wrapRight: wrap.getBoundingClientRect().left + wrap.clientWidth,
+        head: head.getBoundingClientRect(),
+        background: button ? getComputedStyle(button).backgroundColor : "",
+        card: getComputedStyle(card).backgroundColor,
+        edge: getComputedStyle(head.cells[0] as HTMLElement).boxShadow,
+      };
+    });
+
+  for (const scheme of ["light", "dark"] as const)
+    for (const name of ["top", "tall"])
+      it(`fades the cut edge and points right while columns are hidden, until the last column shows (${name}, ${scheme}, 390px)`, async () => {
+        const page = await open(name, 390);
+        await page.emulateMedia({ colorScheme: scheme });
+        const start = await cue(page);
+        expect(start.more).toBe(true);
+        expect(start.scrolled).toBe(false);
+        expect(start.mask).toContain("linear-gradient");
+        expect(start.visible).toBe(true);
+        expect(Math.abs(start.right - start.wrapRight)).toBeLessThan(1);
+        expect(start.middle).toBeGreaterThan(start.head.top);
+        expect(start.middle).toBeLessThan(start.head.bottom);
+        expect(start.background).toBe(start.card);
+        expect(start.edge).not.toContain("-1px 0px 0px 0px inset");
+        await page.click(".hm-more-cue");
+        await page.waitForFunction(() =>
+          document.querySelector(".hm-table-wrap")?.classList.contains("hm-sx"),
+        );
+        const moved = await cue(page);
+        expect(moved.scrolled).toBe(true);
+        expect(moved.visible).toBe(false);
+        expect(moved.edge).toContain("inset");
+        await page.locator(".hm-table-wrap").evaluate((n) => {
+          n.scrollLeft = n.scrollWidth;
+        });
+        await page.waitForFunction(
+          () => !document.querySelector(".hm-table-wrap")?.classList.contains("hm-more"),
+        );
+        expect((await cue(page)).mask).toBe("none");
+        await page.close();
+      });
+
+  it("steps one view past the pinned column without skipping a column, also when a grouped table pins its inner key", async () => {
+    for (const [name, width] of [
+      ["top", 320],
+      ["subtotals", 320],
+      ["top", 200],
+    ] as const) {
+      const page = await open(name, width);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const expected = await page.evaluate(() => {
+        const wrap = document.querySelector(".hm-table-wrap") as HTMLElement;
+        const key = (document.querySelector(".hm-table thead th.hm-fill") ??
+          document.querySelector(".hm-table thead th")) as HTMLElement;
+        return wrap.clientWidth - key.offsetWidth;
+      });
+      expect(expected).toBeGreaterThan(0);
+      await page.click(".hm-more-cue");
+      const moved = await page.$eval(".hm-table-wrap", (n) => n.scrollLeft);
+      expect(Math.abs(moved - expected)).toBeLessThan(1);
+      await page.close();
+    }
+  });
+
+  it("leaves keyboard and screen reader users a named scroll group, not a second landmark, reached by Tab and scrolled by arrow keys (390px)", async () => {
+    const page = await open("top", 390);
+    const title = await page.$eval(".hm-table h2", (h) => h.textContent?.trim() ?? "");
+    const region = page.locator(".hm-table-wrap");
+    const named = await region.evaluate((n) => ({
+      role: n.getAttribute("role"),
+      tab: (n as HTMLElement).tabIndex,
+      name: document.getElementById(n.getAttribute("aria-labelledby") ?? "")?.textContent?.trim(),
+    }));
+    expect(named).toEqual({ role: "group", tab: 0, name: title });
+    await expect(page.getByRole("region", { name: title, exact: true }).count()).resolves.toBe(1);
+    await expect(page.getByRole("group", { name: title, exact: true }).count()).resolves.toBe(1);
+    await page.locator(".hm-csv").focus();
+    await page.keyboard.press("Tab");
+    expect(await region.evaluate((n) => n === document.activeElement)).toBe(true);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(
+      () => (document.querySelector(".hm-table-wrap") as HTMLElement).scrollLeft > 0,
+    );
+    await page.locator(".hm-table-wrap").evaluate((n) => {
+      n.scrollLeft = 0;
+    });
+    await region.evaluate((n) => (n as HTMLElement).blur());
+    await page.waitForFunction(
+      () => (document.querySelector(".hm-more-cue") as HTMLElement | null)?.hidden === false,
+    );
+    expect((await cue(page)).visible).toBe(true);
+    const tree = await page.locator("section.hm-table").ariaSnapshot();
+    await page.locator(".hm-more-cue").evaluate((n) => n.remove());
+    expect(await page.locator("section.hm-table").ariaSnapshot()).toBe(tree);
+    await page.close();
+  });
+
+  it("gets out of the way of keyboard focus in the table (390px)", async () => {
+    const page = await open("top", 390);
+    await page.locator(".hm-table-wrap").focus();
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(() => document.activeElement?.closest(".hm-table-wrap")),
+    ).not.toBeNull();
+    const state = await cue(page);
+    expect(state.more).toBe(true);
+    expect(state.visible).toBe(false);
+    expect(state.mask).toBe("none");
+    await page.close();
+  });
+
+  it("stays on the header row when the page scrolls a table pinned to the viewport (390px)", async () => {
+    const page = await open("tall", 390);
+    expect(await page.$eval(".hm-table-wrap", (n) => n.classList.contains("hm-grow"))).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await page.waitForFunction(() => {
+      const cell = document.querySelector(".hm-table thead th:last-child") as HTMLElement;
+      const box = (document.querySelector(".hm-more-cue") as HTMLElement).getBoundingClientRect();
+      const head = cell.getBoundingClientRect();
+      return (
+        head.top < 100 && Math.abs(box.top + box.height / 2 - (head.top + head.height / 2)) < 1
+      );
+    });
+    const place = await page.evaluate(() => {
+      const cell = document.querySelector(".hm-table thead th:last-child") as HTMLElement;
+      const box = (document.querySelector(".hm-more-cue") as HTMLElement).getBoundingClientRect();
+      const head = cell.getBoundingClientRect();
+      return { middle: box.top + box.height / 2, top: head.top, bottom: head.bottom };
+    });
+    expect(place.top).toBeLessThan(100);
+    expect(place.middle).toBeGreaterThan(place.top);
+    expect(place.middle).toBeLessThan(place.bottom);
+    await page.close();
+  });
+
+  it("shows no cue when every column fits, as on a desktop", async () => {
+    const page = await open("tall");
+    const state = await cue(page);
+    expect(state.more).toBe(false);
+    expect(state.visible).toBe(false);
+    expect(state.mask).toBe("none");
+    await page.close();
+  });
+
+  it("leaves the cue out of print", async () => {
+    const page = await open("top", 390);
+    await page.emulateMedia({ media: "print" });
+    const state = await cue(page);
+    expect(state.visible).toBe(false);
+    expect(state.mask).toBe("none");
     await page.close();
   });
 });
@@ -1063,4 +1234,42 @@ describe("columns that read another window", () => {
     );
     await page.close();
   });
+});
+
+describe("accessible names", () => {
+  const named = (snapshot: string) => /^- \w+ "[^"]+"/.test(snapshot);
+  for (const width of [390, 1280]) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      const each = async (check: (page: Page, name: string) => Promise<void>) => {
+        for (const name of ["top", "countries", "regions", "subtotals"]) {
+          const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme });
+          await page.goto(urls[name] ?? "");
+          await page.locator(".hm-csv").waitFor();
+          await check(page, name);
+          await page.close();
+        }
+      };
+
+      it(`starts the CSV button's name with its visible label at ${width} px, ${colorScheme}`, () =>
+        each(async (page, name) => {
+          const csv = page.locator(".hm-csv");
+          const visible = (await csv.textContent())?.trim();
+          expect(visible).toBe("Download CSV");
+          expect(await csv.ariaSnapshot(), name).toMatch(new RegExp(`^- button "${visible}\\b`));
+        }));
+
+      it(`gives every column header a name at ${width} px, ${colorScheme}`, () =>
+        each(async (page, name) => {
+          for (const th of await page.locator(".hm-table thead th").all()) {
+            const snapshot = await th.ariaSnapshot();
+            expect(named(snapshot), `${name}: ${snapshot}`).toBe(true);
+          }
+          const outer = page.locator(".hm-table thead th.hm-outer");
+          for (const th of await outer.all()) {
+            const hidden = width === 390 ? ".hm-sort" : ".hm-ohead";
+            expect(await th.locator(hidden).isHidden(), `${name}: ${hidden}`).toBe(true);
+          }
+        }));
+    }
+  }
 });

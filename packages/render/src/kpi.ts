@@ -17,6 +17,7 @@ import { textWidth, wrapLines } from "./measure.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
 import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
+import { unfilteredNote } from "./unfiltered.js";
 
 /** A KPI's change against its comparison, as its card shows it. */
 export interface KpiDelta {
@@ -140,12 +141,14 @@ function cutoffNote(block: KpiData, ctx: RenderContext): string | undefined {
   const { locale } = ctx.data;
   const shown = ctx.data.period.current;
   const day = (date: string) => parseDate(date).getTime() / 86_400_000;
+  const through = dataThrough(ctx.data);
   const pageDay =
     shown === undefined
-      ? day(dataThrough(ctx.data).day)
+      ? through && day(through.day)
       : shown.endAt === undefined
         ? day(shown.end) - 1
         : day(shown.endAt.slice(0, 10));
+  if (pageDay === undefined) return undefined;
   const behind = Math.round(pageDay - day(endAt.slice(0, 10)));
   return behind > 0
     ? `data through ${formatDate(endAt.slice(0, 10), locale)}, ${timeOf(endAt, locale)} \u00B7 ${behind} ${behind === 1 ? "day" : "days"} behind`
@@ -301,6 +304,7 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
       .join(" ")}</div>`,
     spark,
     kpiTarget(block, ctx),
+    unfilteredNote(block),
     table,
     "</div>",
   ].join("");

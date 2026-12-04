@@ -136,11 +136,20 @@ export async function test(ctx: CommandContext, positionals: string[]): Promise<
   for (const group of groups.values()) {
     const data = group[0]?.data ?? {};
     const missing: string[] = [];
-    for (const file of Object.values(data)) if (!(await host.isFile(file))) missing.push(file);
-    if (missing.length > 0) {
+    const outside: string[] = [];
+    for (const file of Object.values(data)) {
+      if (await host.leavesProject?.(file)) outside.push(file);
+      else if (!(await host.isFile(file))) missing.push(file);
+    }
+    if (missing.length > 0 || outside.length > 0) {
       for (const p of group) {
         const file = project.metrics.get(p.target)?.file ?? `metrics/${p.target}.yaml`;
         const pointer = `/tests/${p.index}/data`;
+        const at = {
+          file,
+          pointer,
+          ...(project.metrics.get(p.target)?.document.locationOf(pointer) ?? {}),
+        };
         results.push({
           kind: p.kind,
           target: p.target,
@@ -148,15 +157,23 @@ export async function test(ctx: CommandContext, positionals: string[]): Promise<
           file,
           pointer,
           status: "error",
-          diagnostics: missing.map((m) => ({
-            code: "HM1001",
-            severity: "error",
-            message: `test data file "${m}" not found`,
-            file,
-            pointer,
-            ...(project.metrics.get(p.target)?.document.locationOf(pointer) ?? {}),
-            docs: docsCommand("HM1001"),
-          })),
+          diagnostics: [
+            ...outside.map((o) => ({
+              code: "HM2074" as const,
+              severity: "error" as const,
+              message: `test data file "${o}" leads outside the project through a link`,
+              ...at,
+              help: "copy the data file into the project, or point the test at a file inside it",
+              docs: docsCommand("HM2074"),
+            })),
+            ...missing.map((m) => ({
+              code: "HM1001" as const,
+              severity: "error" as const,
+              message: `test data file "${m}" not found`,
+              ...at,
+              docs: docsCommand("HM1001"),
+            })),
+          ],
         });
       }
       continue;

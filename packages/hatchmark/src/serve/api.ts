@@ -328,6 +328,10 @@ export function createApi(
           id,
         ),
       };
+    if (draw === undefined && resolved.data.asOf === undefined)
+      return {
+        problem: notFound(`dashboard "${name}" reads no data, so block "${id}" has no payload`),
+      };
     if (draw !== undefined) {
       const list = blockDrawList(block, resolved.data, { ...draw, theme });
       return list

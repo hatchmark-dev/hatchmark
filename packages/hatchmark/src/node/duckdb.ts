@@ -1,4 +1,6 @@
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { constants, rmSync } from "node:fs";
+import { copyFile, link, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -13,9 +15,10 @@ import {
   type DuckDBValue,
   HUGEINT,
   INTEGER,
+  StatementType,
   VARCHAR,
 } from "@duckdb/node-api";
-import { decimalNumber, numberUnscaled } from "../compiler/decimal.js";
+import { decimalNumber, decimalText, numberUnscaled } from "../compiler/decimal.js";
 import {
   type BuiltQuery,
   type BuiltSql,
@@ -26,7 +29,8 @@ import {
   columnsNeedingExtent,
   type ExecutionContext,
   fanGroups,
-  fanQuerySql,
+  fanGroupsQuerySql,
+  fans,
   horizonSql,
   isFloat,
   isTimestamp,
@@ -51,7 +55,9 @@ import {
   type DatabaseSource,
   type FileSource,
   type Filter,
+  GLOB_CHARACTERS,
   isDatabaseSource,
+  isFileSource,
   isRemoteSource,
   normalizePath,
   type ProjectConfig,
@@ -65,8 +71,16 @@ import {
   type DatabaseStore,
   type TextUse,
 } from "./database.js";
+import { openableSource } from "./inside.js";
 import { installExtension, networkSettings } from "./network.js";
-import { copyPath } from "./state.js";
+import { ownScratch, removeAbandonedScratch, type Scratch } from "./scratch.js";
+import { type StagedSources, stagedSources } from "./staged.js";
+import { copyPath, literalGlob } from "./state.js";
+
+// @duckdb/node-api decodes every string value with one shared TextDecoder, whose default strips a
+// leading byte-order mark, so "\uFEFFTexas" would come back as "Texas".
+createRequire(import.meta.url)("@duckdb/node-api/lib/vectors/dataAccessors.js").textDecoder =
+  new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -159,6 +173,13 @@ export async function createDuckDbExecutor(options: {
    * when the store belongs to root, else root's .hatchmark.
    */
   state?: string;
+  /** root is a snapshot of the data files that the build makes, and copies into after this starts. */
+  snapshot?: boolean;
+  /**
+   * The copies that SQL reads local file sources from, kept across executors by a long-lived
+   * owner; copies of this executor's own inside its scratch when absent. Unused with snapshot.
+   */
+  staged?: StagedSources;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
@@ -170,13 +191,59 @@ export async function createDuckDbExecutor(options: {
     options.state ??
     (databases?.root === options.root ? databases.state : undefined) ??
     path.join(options.root, ".hatchmark");
-  const instance = await DuckDBInstance.create(":memory:");
+  const spills: string[] = [];
+  const own = await openScratch({
+    config: options.config,
+    state,
+    sweep: databases?.state ?? state,
+    dirs: spills,
+  });
+  const scratch = own.dir;
+  const beat = own.beat;
+  const spill = path.join(scratch, "spill");
+  spills.push(spill);
+  await beat();
+  const instance = await DuckDBInstance.create(":memory:", {
+    ...CONFINED,
+    temp_directory: spill,
+  });
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
   await connection.run("SET preserve_insertion_order = true");
   if (options.threads !== undefined) {
     await connection.run(`SET threads = ${Math.max(1, Math.floor(options.threads))}`);
   }
+  const sourceFile = (source: FileSource) =>
+    path.join(options.root, ...normalizePath(source.path).split("/"));
+  const localCopies = options.snapshot
+    ? undefined
+    : (options.staged ?? stagedSources(path.join(scratch, "sources")));
+  const owned = options.snapshot
+    ? [scratch, options.root]
+    : [scratch, ...(options.staged === undefined ? [] : [options.staged.dir])];
+  const access: Access = {
+    paths: [],
+    directories: [...new Set(owned.flatMap((dir) => [dir, literalGlob(dir)]))],
+  };
+  const refused: { paths: string[]; error: unknown }[] = [];
+  for (const source of Object.values(options.config.sources)) {
+    if (!isFileSource(source) || isRemoteSource(source)) continue;
+    const paths = await sourcePaths(connection, source, sourceFile(source));
+    const error = await openableSource(options.root, source, sourceFile(source)).then(
+      () => undefined,
+      (refusal: unknown) => refusal,
+    );
+    if (error !== undefined) refused.push({ paths, error });
+    else if (options.snapshot) access.paths.push(...paths);
+  }
+  let staged = 0;
+  const stage = async (file: string) => {
+    await beat();
+    const target = path.join(scratch, `copy-${staged++}.parquet`);
+    await link(file, target).catch(() => copyFile(file, target, constants.COPYFILE_FICLONE));
+    return target;
+  };
+  await confine(connection, access);
   const sources = new Map<string, Promise<LoadedSource>>();
   const copied = new Map<string, string[]>();
   const covered = (query: PlannedQuery) => {
@@ -195,37 +262,107 @@ export async function createDuckDbExecutor(options: {
     }
   };
 
-  const load = (name: string): Promise<LoadedSource> => {
-    const existing = sources.get(name);
-    if (existing) return existing;
+  const loadInto = (into: DuckDBConnection, name: string): Promise<LoadedSource> => {
     const source = options.config.sources[name];
     if (source === undefined) return Promise.reject(new Error(`unknown source "${name}"`));
     if (source.type === "lookup") {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
-    const loading =
-      isDatabaseSource(source) || isRemoteSource(source)
-        ? (databases as DatabaseStore).copy(name, source).then((copy) => {
-            if (copy.copied !== undefined) copied.set(name, copy.copied);
-            return loadSource(
-              connection,
-              name,
-              {
-                type: "parquet",
-                path: copy.file,
-                ...(source.timezone ? { timezone: source.timezone } : {}),
-              },
-              copyPath(options.root, state, copy.file),
-            );
-          })
-        : loadSource(
-            connection,
+    return isDatabaseSource(source) || isRemoteSource(source)
+      ? (databases as DatabaseStore).copy(name, source).then(async (copy) => {
+          if (copy.copied !== undefined) copied.set(name, copy.copied);
+          return loadSource(
+            into,
             name,
-            source,
-            path.join(options.root, ...normalizePath(source.path).split("/")),
+            {
+              type: "parquet",
+              path: copy.file,
+              ...(source.timezone ? { timezone: source.timezone } : {}),
+            },
+            await stage(copyPath(options.root, state, copy.file)),
           );
+        })
+      : beat()
+          .then(() =>
+            localCopies === undefined
+              ? openableSource(options.root, source, sourceFile(source)).then(() =>
+                  sourceFile(source),
+                )
+              : localCopies.copy(options.root, source, sourceFile(source)),
+          )
+          .then((file) => loadSource(into, name, source, file, { copies: scratch }));
+  };
+  const load = (name: string): Promise<LoadedSource> => {
+    const existing = sources.get(name);
+    if (existing) return existing;
+    const loading = loadInto(connection, name);
     sources.set(name, loading);
     return loading;
+  };
+  const poisons: { source: string; column: string }[] = [];
+  const isolated = new Map<string, Promise<Isolated>>();
+  const isolate = (names: string[]): Promise<Isolated> => {
+    const key = names.join("\n");
+    const existing = isolated.get(key);
+    if (existing) return existing;
+    const spillApart = path.join(scratch, `spill-${isolated.size}`);
+    spills.push(spillApart);
+    const opening = (async function openIsolated() {
+      await beat();
+      const own = await DuckDBInstance.create(":memory:", {
+        ...CONFINED,
+        temp_directory: spillApart,
+      });
+      let into: DuckDBConnection | undefined;
+      try {
+        into = await own.connect();
+        await into.run("SET TimeZone = 'UTC'");
+        await into.run("SET preserve_insertion_order = true");
+        if (options.threads !== undefined) {
+          await into.run(`SET threads = ${Math.max(1, Math.floor(options.threads))}`);
+        }
+        await confine(into, access);
+        const loaded: Record<string, LoadedSource> = {};
+        for (const name of names) {
+          const source = await loadInto(into, name);
+          loaded[name] = source;
+          const configured = options.config.sources[name];
+          if (!isDatabaseSource(configured)) continue;
+          const chars = new Set(
+            (await (databases as DatabaseStore).chars(name, configured)).map((c) =>
+              c.toLowerCase(),
+            ),
+          );
+          if (chars.size === 0) continue;
+          const described = (
+            await into.runAndReadAll(`DESCRIBE SELECT * FROM ${source.relation}`)
+          ).getRows();
+          const base = quote(`__hm_base_${name}`);
+          await into.run(`ALTER TABLE ${source.relation} RENAME TO ${base}`);
+          const select = described.map(([column, type]) => {
+            if (!chars.has(String(column).toLowerCase())) return quote(String(column));
+            poisons.push({ source: name, column: String(column) });
+            return `CAST(error('__hm_char_${poisons.length - 1}') AS ${String(type)}) AS ${quote(String(column))}`;
+          });
+          for (const column of described.map(([column]) => String(column))) {
+            if (chars.has(column.toLowerCase())) {
+              await into.run(`ALTER TABLE ${base} DROP COLUMN ${quote(column)}`);
+            }
+          }
+          await into.run(
+            `CREATE TEMP VIEW ${source.relation} AS SELECT ${select.join(", ")} FROM ${base}`,
+          );
+        }
+        await into.run("SET disabled_filesystems = 'LocalFileSystem'");
+        return { instance: own, connection: into, loaded };
+      } catch (error) {
+        into?.closeSync();
+        own.closeSync();
+        throw error;
+      }
+    })();
+    isolated.set(key, opening);
+    return opening;
   };
 
   const current = (name: string, input: TableSource): Promise<LoadedSource> => {
@@ -240,12 +377,36 @@ export async function createDuckDbExecutor(options: {
     return load(name);
   };
 
-  const planned = async (query: PlannedQuery): Promise<LoadedSource> => {
+  const shaped = (
+    query: PlannedQuery,
+    source: LoadedSource,
+    loaded: Record<string, LoadedSource>,
+  ): LoadedSource => {
+    const typed = source.empty ? typedEmpty(source, query, loaded) : source;
+    return query.tables === undefined
+      ? typed
+      : { ...typed, tables: typedKeyTables(typed, query, loaded) };
+  };
+  const planned = async (query: PlannedQuery): Promise<Plan> => {
+    await beat();
     const source = await current(query.source, query.input);
+    const loaded: Record<string, LoadedSource> = {};
+    for (const [name, input] of Object.entries(query.tables ?? {})) {
+      loaded[name] = await current(name, input);
+    }
     const use = textUse(query);
     const configured = options.config.sources[query.source];
+    const poisoned =
+      use.sql &&
+      isDatabaseSource(configured) &&
+      configured.type === "postgres" &&
+      (await (databases as DatabaseStore).chars(query.source, configured)).length > 0;
     if (isDatabaseSource(configured)) {
-      await (databases as DatabaseStore).verify(query.source, configured, use);
+      await (databases as DatabaseStore).verify(
+        query.source,
+        configured,
+        poisoned ? { ...use, sql: false } : use,
+      );
     }
     for (const f of use.filters) {
       if (f.op !== "in_table" && f.op !== "not_in_table") continue;
@@ -258,15 +419,52 @@ export async function createDuckDbExecutor(options: {
         sql: false,
       });
     }
-    const loaded: Record<string, LoadedSource> = {};
-    for (const [name, input] of Object.entries(query.tables ?? {})) {
-      loaded[name] = await current(name, input);
-    }
     covered(query);
-    const read = source.empty ? typedEmpty(source, query, loaded) : source;
-    return query.tables === undefined
-      ? read
-      : { ...read, tables: typedKeyTables(read, query, loaded) };
+    if (!poisoned) return { on: connection, source: shaped(query, source, loaded) };
+    const apart = await isolate([query.source, ...Object.keys(query.tables ?? {})]).catch(
+      () => undefined,
+    );
+    if (apart === undefined) {
+      await (databases as DatabaseStore).verify(query.source, configured, use);
+      throw new Error('a sql metric could not be read apart from its source\'s "char" columns');
+    }
+    const { [query.source]: own, ...tables } = apart.loaded;
+    return { on: apart.connection, source: shaped(query, own as LoadedSource, tables), poisoned };
+  };
+  const guarded = async <T>(
+    plan: Plan,
+    work: (on: DuckDBConnection, source: LoadedSource) => Promise<T>,
+  ): Promise<T> => {
+    try {
+      return await work(plan.on, plan.source);
+    } catch (error) {
+      const text = String((error as Error).message);
+      if (OUTSIDE_SOURCES.test(text)) {
+        const file = /Cannot access file "([^"]*)"/.exec(text)?.[1];
+        const denied =
+          file === undefined
+            ? undefined
+            : refused.find(({ paths }) => paths.includes(path.resolve(file)));
+        if (denied !== undefined) throw denied.error;
+        throw new DatabaseError(
+          "HM2015",
+          `a query on source "${plan.source.name}" reads a file, URL or database that is not one of the project's sources: ${text}`,
+          "a sql metric reads only the project's sources; add the file or database to sources in hatchmark.yaml and read it there",
+        );
+      }
+      const hit = /__hm_char_(\d+)/.exec(String((error as Error).message));
+      const poison = plan.poisoned && hit !== null ? poisons[Number(hit[1])] : undefined;
+      const configured = poison === undefined ? undefined : options.config.sources[poison.source];
+      if (poison !== undefined && isDatabaseSource(configured)) {
+        await (databases as DatabaseStore).verify(poison.source, configured, {
+          grouped: [poison.column],
+          filters: [],
+          selected: [],
+          sql: false,
+        });
+      }
+      throw error;
+    }
   };
 
   const pushable = (name: string) => {
@@ -314,7 +512,6 @@ export async function createDuckDbExecutor(options: {
     const configured = pushable(query.source);
     if (configured === undefined) return undefined;
     const pushing = await target(query.source, configured);
-    (databases as DatabaseStore).checkChars(query.source, configured, textUse(query));
     const extents: Record<string, ColumnExtent> = {};
     const read = new Set([
       ...columnsNeedingExtent(query),
@@ -332,6 +529,7 @@ export async function createDuckDbExecutor(options: {
     }
     const pushed = pushdownSql(pushing.remote, query, context, extents);
     if ("reason" in pushed) return pushed;
+    (databases as DatabaseStore).checkChars(query.source, configured, textUse(query));
     return { text: pushed.text };
   };
   const pushedResult = async (query: PlannedQuery, context: ExecutionContext, text: string) => {
@@ -356,7 +554,8 @@ export async function createDuckDbExecutor(options: {
       const result = await pushedResult(query, context, pushed.text).catch(() => undefined);
       if (result !== undefined) return result;
     }
-    return execute(connection, await planned(query), query, context);
+    const plan = await planned(query);
+    return guarded(plan, (on, source) => execute(on, source, query, context));
   };
 
   return {
@@ -370,14 +569,19 @@ export async function createDuckDbExecutor(options: {
         for (const context of contexts) out.push(await run(query, context));
         return out;
       }
-      return executeMany(connection, await planned(query), query, contexts);
+      const plan = await planned(query);
+      return guarded(plan, (on, source) => executeMany(on, source, query, contexts));
     },
     async sql(query, context): Promise<BuiltSql> {
       const pushed = await push(query, context);
       if (pushed !== undefined && "text" in pushed) {
         return { text: `-- runs in PostgreSQL\n${pushed.text}`, params: {} };
       }
-      const { text, params } = querySql(await planned(query), query, context);
+      const plan = await planned(query);
+      if (plan.poisoned) {
+        await guarded(plan, (on, source) => execute(on, source, query, context));
+      }
+      const { text, params } = querySql(plan.source, query, context);
       return pushed === undefined
         ? { text, params }
         : { text: `-- runs on the local copy: ${pushed.reason}\n${text}`, params };
@@ -390,17 +594,26 @@ export async function createDuckDbExecutor(options: {
         );
         if (latest !== undefined) return latest;
       }
-      const { text, params, date, naive } = horizonSql(await load(source), column);
+      const loaded = await load(source);
+      await beat();
+      const { text, params, date, naive } = horizonSql(loaded, column);
       const { values, types } = boundParams(params);
       const value = (await connection.runAndReadAll(text, values, types)).getRows()[0]?.[0];
       return { ...(typeof value === "string" ? { latest: value } : {}), date, naive };
     },
     async close() {
+      own.stop();
       for (const opening of targets.values()) {
         await (await opening.catch(() => undefined))?.session.close();
       }
+      for (const opening of isolated.values()) {
+        const open = await opening?.catch(() => undefined);
+        open?.connection.closeSync();
+        open?.instance.closeSync();
+      }
       connection.closeSync();
       instance.closeSync();
+      await own.remove();
       await ownStore?.close();
     },
   };
@@ -698,7 +911,7 @@ function readerSql(
   }
   const list = `[${files.map((_, i) => `$hm_f${i}`).join(", ")}]`;
   const values: Record<string, DuckDBValue> = Object.fromEntries(
-    files.map((file, i) => [`hm_f${i}`, file]),
+    files.map((file, i) => [`hm_f${i}`, literalGlob(file)]),
   );
   const file = `, hive_partitioning = false${withFile ? ", filename = '__hm_file'" : ""}`;
   switch (source.type) {
@@ -721,6 +934,42 @@ function readerSql(
 }
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/**
+ * The paths a confined connection must allow to read a file source at file with loadSource: the
+ * file, its escaped form when it exists, and for a glob the pattern and every file it matches.
+ */
+export async function sourcePaths(
+  connection: DuckDBConnection,
+  source: FileSource,
+  file: string,
+): Promise<string[]> {
+  const pattern = globPattern(source, file);
+  const matched = GLOB_CHARACTERS.test(source.path)
+    ? (await connection.runAndReadAll("SELECT file FROM glob($hm_path)", { hm_path: pattern }))
+        .getRows()
+        .map((row) => String(row[0]))
+    : [];
+  const exists = await stat(file).then(
+    () => true,
+    () => false,
+  );
+  return [
+    file,
+    ...(exists ? [literalGlob(file)] : []),
+    ...(matched.length > 0 ? [pattern] : []),
+    ...matched,
+    ...matched.map(literalGlob),
+  ];
+}
+
+/** The glob that reads a file source at file: only the source's own path is a pattern. */
+function globPattern(source: FileSource, file: string): string {
+  const own = path.join(...normalizePath(source.path).split("/"));
+  return GLOB_CHARACTERS.test(source.path) && file.endsWith(own)
+    ? literalGlob(file.slice(0, file.length - own.length)) + own
+    : literalGlob(file);
+}
 
 const DUCKDB_CATALOG = "__hm_duckdb";
 
@@ -1045,15 +1294,19 @@ function fileDatabaseError(name: string, source: FileSource, error: unknown): un
 
 // DuckDB's CREATE TABLE AS keeps each file's rows in order only with preserve_insertion_order,
 // and a source column named rowid hides the table's rowid, so it is renamed for the load.
+/**
+ * Loads a file source into a temporary table. A DuckDB or SQLite source is first copied into a new
+ * directory under copies, which the connection must be allowed to read.
+ */
 export async function loadSource(
   connection: DuckDBConnection,
   name: string,
   source: FileSource,
   file: string,
-  fileIndex?: string,
+  options: { fileIndex?: string; copies?: string } = {},
 ): Promise<LoadedSource> {
   const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
-    hm_path: file,
+    hm_path: globPattern(source, file),
   });
   const files = listed
     .getRows()
@@ -1062,17 +1315,31 @@ export async function loadSource(
   const catalog = `__hm_duckdb_${name}`;
   const copied =
     source.type === "duckdb" || source.type === "sqlite"
-      ? await isolatedCopy(name, source, file)
+      ? await isolatedCopy(name, source, file, options.copies ?? tmpdir())
       : undefined;
   try {
-    return await loadRows(connection, name, source, file, files, catalog, copied, fileIndex);
+    return await loadRows(
+      connection,
+      name,
+      source,
+      file,
+      files,
+      catalog,
+      copied,
+      options.fileIndex,
+    );
   } finally {
     if (copied !== undefined) await rm(copied, { recursive: true, force: true });
   }
 }
 
-async function isolatedCopy(name: string, source: FileSource, file: string): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-duckdb-"));
+async function isolatedCopy(
+  name: string,
+  source: FileSource,
+  file: string,
+  parent: string,
+): Promise<string> {
+  const dir = await mkdtemp(path.join(parent, "hatchmark-duckdb-"));
   try {
     const reader = await openReader(source, file, dir);
     try {
@@ -1176,7 +1443,12 @@ function toValue(value: DuckDBValue): unknown {
     return Number.isSafeInteger(n) ? n : value.toString();
   }
   if (value instanceof DuckDBDateValue) return value.toString();
-  if (value instanceof DuckDBDecimalValue) return value.toDouble();
+  if (value instanceof DuckDBDecimalValue) {
+    const number = decimalNumber(value.value, value.scale);
+    return numberUnscaled(number, value.scale) === value.value
+      ? number
+      : decimalText(value.value, value.scale);
+  }
   return String(value);
 }
 
@@ -1224,16 +1496,18 @@ async function executeMany(
           .results;
   const results: (QueryResult | undefined)[] = contexts.map(() => undefined);
   const rest: number[] = [];
+  const of = (group: number[]) => group.flatMap((at) => contexts.slice(at, at + 1));
+  const fanning: number[][] = [];
   for (const group of fanGroups(query, contexts)) {
-    const some = group.flatMap((at) => contexts.slice(at, at + 1));
-    const fanned = fanQuerySql(source, query, some);
-    if (fanned === undefined) {
-      rest.push(...group);
-      continue;
-    }
-    const ran = await executeTagged(connection, source, query, some, fanned);
-    for (const [k, result] of ran.results.entries()) results[group[k] ?? -1] = result;
-    rest.push(...ran.empty.flatMap((k) => group.slice(k, k + 1)));
+    if (fans(query, of(group))) fanning.push(group);
+    else rest.push(...group);
+  }
+  const fanned = fanGroupsQuerySql(source, query, fanning.map(of));
+  if (fanned !== undefined) {
+    const order = fanning.flat();
+    const ran = await executeTagged(connection, source, query, of(order), fanned);
+    for (const [k, result] of ran.results.entries()) results[order[k] ?? -1] = result;
+    rest.push(...ran.empty.flatMap((k) => order.slice(k, k + 1)));
   }
   if (rest.length > 0) {
     const rerun = await batch(rest.flatMap((at) => contexts.slice(at, at + 1)));
@@ -1263,7 +1537,94 @@ async function executeTagged(
   };
 }
 
+/**
+ * DuckDB loads persistent secrets and autoloads extensions as an instance starts, so these are set
+ * at creation; a sql metric then cannot read the network with the user's credentials or load a
+ * scanner such as sqlite_scanner.
+ */
+const CONFINED = {
+  allow_persistent_secrets: "false",
+  autoload_known_extensions: "false",
+  autoinstall_known_extensions: "false",
+};
+
+/**
+ * Opens a scratch directory under the state directory's tmp when the project has database or
+ * remote sources, else in the system temp directory, after removing the abandoned scratch
+ * directories of executors, data sessions and the database stores in both. dirs are directories
+ * inside it that beat also recreates; the caller may add to them later.
+ */
+export async function openScratch(options: {
+  config: ProjectConfig;
+  state: string;
+  sweep: string;
+  dirs?: string[];
+}): Promise<Scratch> {
+  await removeAbandonedScratch(path.join(options.sweep, "tmp"), [
+    "hatchmark-executor-",
+    "hatchmark-db-",
+    "hatchmark-remote-",
+  ]);
+  await removeAbandonedScratch(tmpdir(), ["hatchmark-executor-", "hatchmark-hive-"]);
+  const stateTmp = path.join(options.state, "tmp");
+  const dir = Object.values(options.config.sources).some(
+    (s) => isDatabaseSource(s) || isRemoteSource(s),
+  )
+    ? await mkdir(stateTmp, { recursive: true })
+        .then(() => mkdtemp(path.join(stateTmp, "hatchmark-executor-")))
+        .catch(() => mkdtemp(path.join(tmpdir(), "hatchmark-executor-")))
+    : await mkdtemp(path.join(tmpdir(), "hatchmark-executor-"));
+  return ownScratch(dir, options.dirs);
+}
+
+/**
+ * Copies of local file sources for a dev server or MCP host to share across the executors and data
+ * sessions it opens; close removes them.
+ */
+export async function openStagedSources(options: {
+  config: ProjectConfig;
+  state: string;
+}): Promise<StagedSources> {
+  const scratch = await openScratch({ ...options, sweep: options.state });
+  return stagedSources(scratch.dir, () => scratch.remove());
+}
+
+/** The files and directories a confined connection may still read. */
+interface Access {
+  paths: string[];
+  directories: string[];
+}
+
+/**
+ * Turns off DuckDB's external access, so the connection reads only access's paths and
+ * directories, loads and installs no extension, and attaches no other database. DuckDB refuses
+ * to turn external access back on, or to change the allowed paths, while the instance runs.
+ */
+async function confine(connection: DuckDBConnection, access: Access): Promise<void> {
+  await connection.run(`SET allowed_paths = [${access.paths.map(sqlText).join(", ")}]`);
+  await connection.run(
+    `SET allowed_directories = [${access.directories.map((d) => sqlText(`${d}${path.sep}`)).join(", ")}]`,
+  );
+  await connection.run("SET enable_external_access = false");
+}
+
+const OUTSIDE_SOURCES =
+  /^(Permission Error|Extension Autoloading Error)|Loading external extensions is disabled|but it exists in the \S+ extension/;
+
+interface Isolated {
+  instance: DuckDBInstance;
+  connection: DuckDBConnection;
+  loaded: Record<string, LoadedSource>;
+}
+
+interface Plan {
+  on: DuckDBConnection;
+  source: LoadedSource;
+  poisoned?: boolean;
+}
+
 async function run(connection: DuckDBConnection, built: BuiltQuery) {
+  if (built.serial) await oneSelect(connection, built.text);
   const threads = built.serial
     ? (await connection.runAndReadAll("SELECT current_setting('threads')")).getRows()[0]?.[0]
     : undefined;
@@ -1274,6 +1635,17 @@ async function run(connection: DuckDBConnection, built: BuiltQuery) {
     .finally(() =>
       built.serial ? connection.run(`SET threads = ${Number(threads ?? 1)}`) : undefined,
     );
+}
+
+async function oneSelect(connection: DuckDBConnection, text: string): Promise<void> {
+  const statements = await connection.extractStatements(text);
+  const type = statements.count === 1 ? (await statements.prepare(0)).statementType : undefined;
+  if (type === StatementType.SELECT) return;
+  throw new DatabaseError(
+    "HM2015",
+    "a sql metric ends the query Hatchmark builds around it and runs SQL statements of its own",
+    "write the sql metric as one SQL expression, such as sum(amount) - sum(refund)",
+  );
 }
 
 function resultOf(

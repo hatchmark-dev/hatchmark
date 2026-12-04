@@ -7,6 +7,7 @@ import {
   currencyCode,
   customIssue,
   DEFAULT_ANCHORS,
+  GLOB_CHARACTERS,
   identifier,
   monthDay,
   schemaRef,
@@ -173,13 +174,21 @@ export function isRemotePath(file: string): boolean {
   return /^[a-z0-9]+:\/\//.test(file);
 }
 
-const sourcePath = z.union([
-  relativePath,
-  z.string().regex(REMOTE_URL, {
-    error:
-      'must be a path inside the project, or an object or glob in cloud storage such as "s3://bucket/orders/*.parquet" (s3, gcs or azure)',
-  }),
-]);
+/** A file source in the project whose path DuckDB would read as a glob (HM2016). */
+export function isLocalGlob(source: FileSource): boolean {
+  return GLOB_CHARACTERS.test(source.path) && !isRemotePath(source.path);
+}
+
+const sourcePath = z.preprocess(
+  (p) => (typeof p === "string" ? p.replace(/^[A-Za-z0-9]+(?=:\/\/)/, (s) => s.toLowerCase()) : p),
+  z.union([
+    relativePath,
+    z.string().regex(REMOTE_URL, {
+      error:
+        'must be a path inside the project, or an object or glob in cloud storage such as "s3://bucket/orders/*.parquet" (s3, gcs or azure)',
+    }),
+  ]),
+);
 
 /** Where an S3 source with credentials: ambient may find credentials on the machine. */
 export const AWS_CREDENTIAL_SOURCES = ["env", "web_identity", "container", "instance"] as const;
@@ -447,10 +456,15 @@ const readCopy = {
   copy: "every column, so editing metrics never refetches",
 };
 
+const databaseFile = relativePath.refine((p) => !isRemotePath(p.toLowerCase()), {
+  error:
+    "must be a database file inside the project; duckdb and sqlite sources can't read cloud storage",
+});
+
 const duckdbSource = z
   .strictObject({
     type: z.literal("duckdb"),
-    path: relativePath,
+    path: databaseFile,
     table: tableName.meta({
       description: "The table or view to read, as name or schema.name; without a schema, main.",
     }),
@@ -461,7 +475,7 @@ const duckdbSource = z
 const sqliteSource = z
   .strictObject({
     type: z.literal("sqlite"),
-    path: relativePath,
+    path: databaseFile,
     table: tableName.meta({ description: "The table or view to read from the SQLite file." }),
     ...fileSourceOptions,
   })
@@ -783,7 +797,10 @@ export const projectConfigSchema = z
   .strictObject({
     $schema: schemaRef.optional(),
     version: z.literal(1).meta({ description: "Spec format version." }),
-    name: z.string().min(1).meta({ description: "Project name, shown in page titles." }),
+    name: z.string().min(1).optional().meta({
+      description:
+        "Project name, shown above each page title and in the browser tab. Without it, pages lead with their own title.",
+    }),
     dataDir: relativePath.meta({ description: "Directory holding data files." }),
     metricsDir: relativePath.meta({ description: "Directory holding metrics/<name>.yaml files." }),
     dashboardsDir: relativePath.meta({
