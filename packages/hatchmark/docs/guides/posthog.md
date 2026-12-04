@@ -25,7 +25,7 @@ sources:
     env: POSTHOG_API_KEY
     project: 12345
     query: >
-      SELECT toDate(timestamp, 'America/New_York') AS day,
+      SELECT toDate(toTimeZone(timestamp, 'America/New_York')) AS day,
         properties.plan AS plan,
         count() AS signups
       FROM events

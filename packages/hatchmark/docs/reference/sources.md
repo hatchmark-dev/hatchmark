@@ -666,7 +666,7 @@ sources:
     env: POSTHOG_API_KEY
     host: https://eu.posthog.com
     project: 12345
-    query: SELECT toDate(timestamp, 'Europe/London') AS day, count() AS signups FROM events WHERE event = 'signed_up' GROUP BY day
+    query: SELECT toDate(toTimeZone(timestamp, 'Europe/London')) AS day, count() AS signups FROM events WHERE event = 'signed_up' GROUP BY day
 ```
 
 | Option    | Meaning                                                                                                                                                               |
@@ -709,7 +709,7 @@ rejects with `HM2051` and PostHog's message. The key is replaced with `***` in e
 
 Hatchmark asks PostHog to run the query in UTC, so date functions and date literals without a zone use
 UTC, not the PostHog project's time zone that PostHog's SQL editor uses. Name the zone, such as
-`toDate(timestamp, 'America/New_York')`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
+`toDate(toTimeZone(timestamp, 'America/New_York'))`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
 
 ### Checking without a connection
 
