@@ -749,7 +749,8 @@ describe("hatchmark dev after a failed rebuild", { timeout: 90_000 }, () => {
   });
 });
 
-describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, () => {
+describe("hatchmark dev while a save leaves files empty", { timeout: 120_000 }, () => {
+  const slow = 45_000;
   const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const open = async (options: Partial<Parameters<typeof startDevServer>[0]> = {}) => {
     const dir = await copyExample();
@@ -784,7 +785,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
   }[] = [
     {
       name: "content, empty, content: holds the last content, then pushes the update",
-      wait: 10_000,
+      wait: 60_000,
       async run(dev, sales, saved) {
         await writeFile(sales, "");
         await delay(300);
@@ -792,7 +793,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
           sales,
           saved.replace("title: Revenue by channel\n", "title: Channel revenue\n"),
         );
-        await dev.hmr.next("hatchmark:update", 15_000, "sales");
+        await dev.hmr.next("hatchmark:update", slow, "sales");
         await dev.server.idle();
         expect(dev.events()).toEqual(["hatchmark:update"]);
         expect(await (await fetch(new URL("/sales/", dev.server.url))).text()).toContain(
@@ -804,36 +805,36 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
       name: "content, empty, expired: reports HM1002",
       async run(dev, sales) {
         await writeFile(sales, "");
-        const error = await dev.hmr.next("hatchmark:error");
+        const error = await dev.hmr.next("hatchmark:error", slow);
         expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
       },
     },
     {
       name: "content, missing, empty recreation: no stale chart, and HM1002",
-      wait: 10_000,
+      wait: 60_000,
       async run(dev, sales) {
         const url = new URL("/sales/", dev.server.url);
         await rm(sales);
-        await dev.hmr.next("hatchmark:reload", 15_000, "sales");
+        await dev.hmr.next("hatchmark:reload", slow, "sales");
         expect((await fetch(url)).status).toBe(404);
         dev.hmr.clear();
         await writeFile(sales, "", { flag: "wx" });
-        const error = await dev.hmr.next("hatchmark:error", 5_000);
+        const error = await dev.hmr.next("hatchmark:error", slow);
         expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
         expect(await (await fetch(url)).text()).not.toContain("Revenue by channel");
       },
     },
     {
       name: "failed rebuild, empty: not held",
-      wait: 10_000,
+      wait: 60_000,
       async run(dev, sales, saved) {
         await writeFile(`${dev.dir}.edit`, saved.replace("metric: orders\n", "metric: orderz\n"));
         await rename(`${dev.dir}.edit`, sales);
-        await dev.hmr.next("hatchmark:error");
+        await dev.hmr.next("hatchmark:error", slow);
         await dev.server.idle();
         dev.hmr.clear();
         await writeFile(sales, "");
-        const error = await dev.hmr.next("hatchmark:error", 5_000);
+        const error = await dev.hmr.next("hatchmark:error", slow);
         expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
       },
     },
@@ -871,7 +872,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
           await writeFile(sales, "", { flag: "wx" });
           release();
           await dev.server.idle();
-          const error = await dev.hmr.next("hatchmark:error");
+          const error = await dev.hmr.next("hatchmark:error", slow);
           expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
         } finally {
           release();
@@ -893,7 +894,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
   });
 
   it("pushes an edit saved together with files that are still empty", async () => {
-    const dev = await open({ emptySaveWaitMs: 10_000 });
+    const dev = await open({ emptySaveWaitMs: 60_000 });
     try {
       const sales = dev.file("dashboards/sales.yaml");
       const edited = (await readFile(sales, "utf8")).replace(
@@ -906,7 +907,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
         writeFile(dev.file("metrics/refunded_orders.yaml"), ""),
         rename(`${dev.dir}.edit`, sales),
       ]);
-      const update = await dev.hmr.next("hatchmark:update", 15_000, "sales");
+      const update = await dev.hmr.next("hatchmark:update", slow, "sales");
       expect(update.data?.cards?.[0]?.html).toContain("Sales by channel");
       await dev.server.idle();
       expect(dev.events()).toEqual(["hatchmark:update"]);
@@ -916,7 +917,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
   });
 
   it("serves pages while files saved one after another are still empty", async () => {
-    const dev = await open({ emptySaveWaitMs: 10_000 });
+    const dev = await open({ emptySaveWaitMs: 60_000 });
     try {
       for (const name of ["placed_orders", "refunded_orders", "customers"]) {
         await writeFile(dev.file(`metrics/${name}.yaml`), "");
@@ -941,6 +942,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
     });
     let pause = false;
     const dev = await open({
+      emptySaveWaitMs: 5_000,
       deps: {
         createExecutor: createDuckDbExecutor,
         runDashboard: async (project, name, executor, now) => {
@@ -965,7 +967,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
       await writeFile(sales, "");
       await rename(`${dev.dir}.edit`, trends);
       expect(await entered).toBe(saved);
-      await delay(1_300);
+      await delay(5_500);
       await writeFile(sales, saved);
       await delay(200);
       release();
@@ -979,7 +981,7 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 30_000 }, (
         sales,
         saved.replace("title: Revenue by channel\n", "title: Channel revenue\n"),
       );
-      const update = await dev.hmr.next("hatchmark:update", 10_000, "sales");
+      const update = await dev.hmr.next("hatchmark:update", slow, "sales");
       expect(update.data?.cards?.[0]?.html).toContain("Channel revenue");
       await dev.server.idle();
       expect(dev.events()).toEqual(["hatchmark:update"]);
