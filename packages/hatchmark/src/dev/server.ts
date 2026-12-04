@@ -256,7 +256,17 @@ export async function startDevServer(
     ...nodeHost,
     readText: async (file) => {
       const at = projectPath(root, file);
-      const text = (held.has(at) ? texts.get(at) : undefined) ?? (await nodeHost.readText(file));
+      const cached = invalidated.has(at) ? undefined : texts.get(at);
+      if (held.has(at) && cached !== undefined) {
+        reading?.set(at, cached);
+        return cached;
+      }
+      const text = await nodeHost.readText(file);
+      if (text === "" && cached !== undefined && !invalidated.has(at)) {
+        hold(at);
+        reading?.set(at, cached);
+        return cached;
+      }
       if (text && !invalidated.has(at)) reading?.set(at, text);
       return text;
     },

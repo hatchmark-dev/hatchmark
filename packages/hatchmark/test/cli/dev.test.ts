@@ -839,6 +839,31 @@ describe("hatchmark dev while a save leaves files empty", { timeout: 120_000 }, 
       },
     },
     {
+      name: "content, empty before its own event reaches a rebuild: held",
+      wait: 60_000,
+      async run(dev, sales, saved) {
+        const other = dev.file("metrics/refunded_orders.yaml");
+        try {
+          hooks.read = async (file) => {
+            if (file !== "hatchmark.yaml") return;
+            hooks.read = undefined;
+            await writeFile(other, "");
+          };
+          await writeFile(
+            `${dev.dir}.edit`,
+            saved.replace("title: Revenue by channel\n", "title: Sales by channel\n"),
+          );
+          await rename(`${dev.dir}.edit`, sales);
+          const update = await dev.hmr.next("hatchmark:update", slow, "sales");
+          expect(update.data?.cards?.[0]?.html).toContain("Sales by channel");
+          await dev.server.idle();
+          expect(dev.events()).toEqual(["hatchmark:update"]);
+        } finally {
+          hooks.read = undefined;
+        }
+      },
+    },
+    {
       name: "read in flight across unlink and empty recreation: not held",
       wait: 60_000,
       async run(dev, sales) {
