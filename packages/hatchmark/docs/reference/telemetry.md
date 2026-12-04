@@ -36,7 +36,9 @@ random ID and every event queued since the last request:
 }
 ```
 
-`id` belongs to the request; each event has the fields below.
+`id` belongs to the request; each event has the fields below. The same format ships in the package
+as a JSON Schema, `dist/cli/telemetry.schema.json`, and every request is checked against it before
+it is sent.
 
 | Field         | What it holds                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

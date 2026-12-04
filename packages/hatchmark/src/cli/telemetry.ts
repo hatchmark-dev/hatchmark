@@ -5,21 +5,26 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION } from "@hatchmark/render/version.js";
 import { parseDocument } from "yaml";
+import { z } from "zod";
 import { operatorEnvironment } from "../node/network.js";
 import { CONFIG_FILE } from "../spec/index.js";
 import type { CliIO } from "./io.js";
+import schema from "./telemetry.schema.json" with { type: "json" };
 
 export const TELEMETRY_URL = "https://api.hatchmark.dev/v1/telemetry";
-export const MAX_CODES = 20;
-export const MAX_QUEUE = 100;
+export const MAX_CODES = schema.$defs.event.properties.codes.maxItems;
+export const MAX_QUEUE = schema.properties.events.maxItems;
 export const SEND_INTERVAL_MS = 60 * 60 * 1000;
-const MAX_DURATION_MS = 2 ** 31 - 1;
+const MAX_DURATION_MS = schema.$defs.event.properties.duration_ms.maximum;
 const LOCK_STALE_MS = 10_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const COMMAND = /^[a-z][a-z-]{0,31}$/;
-const CODE = /^HM\d{4}$/;
-const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const OS = /^[a-z0-9]{1,16}$/;
+const UUID = new RegExp(schema.properties.id.pattern);
+const CODE = new RegExp(schema.$defs.event.properties.codes.items.pattern);
+const EVENT_FIELDS = Object.keys(schema.$defs.event.properties);
+const BATCH = z.fromJSONSchema(schema as z.core.JSONSchema.JSONSchema);
+const EVENT = z.fromJSONSchema({
+  $defs: schema.$defs,
+  $ref: "#/$defs/event",
+} as z.core.JSONSchema.JSONSchema);
 
 export const TELEMETRY_NOTICE = [
   "Hatchmark collects anonymous usage data: the command, error codes, version, OS, duration and",
@@ -80,33 +85,23 @@ export function stateFile(env: Env): string | undefined {
   return dir === undefined ? undefined : path.join(dir, "telemetry.json");
 }
 
+/** The event's published fields, checked against telemetry.schema.json; other fields are left out. */
 export function validEvent(value: unknown): TelemetryEvent | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const { uuid, command, codes, version, os, duration_ms, agent } = value as Record<
-    string,
-    unknown
-  >;
-  if (typeof uuid !== "string" || !UUID.test(uuid)) return undefined;
-  if (command !== null && (typeof command !== "string" || !COMMAND.test(command))) return undefined;
-  if (
-    !Array.isArray(codes) ||
-    codes.length > MAX_CODES ||
-    !codes.every((code) => typeof code === "string" && CODE.test(code))
-  ) {
-    return undefined;
-  }
-  if (typeof version !== "string" || version.length > 64 || !SEMVER.test(version)) return undefined;
-  if (typeof os !== "string" || !OS.test(os)) return undefined;
-  if (
-    typeof duration_ms !== "number" ||
-    !Number.isInteger(duration_ms) ||
-    duration_ms < 0 ||
-    duration_ms > MAX_DURATION_MS
-  ) {
-    return undefined;
-  }
-  if (typeof agent !== "boolean") return undefined;
-  return { uuid, command, codes: [...(codes as string[])], version, os, duration_ms, agent };
+  const fields = Object.fromEntries(
+    EVENT_FIELDS.filter((field) => Object.hasOwn(value, field)).map((field) => [
+      field,
+      (value as Record<string, unknown>)[field],
+    ]),
+  );
+  const parsed = EVENT.safeParse(fields);
+  return parsed.success ? (parsed.data as TelemetryEvent) : undefined;
+}
+
+/** The batch when it matches telemetry.schema.json exactly. */
+export function validBatch(value: unknown): TelemetryBatch | undefined {
+  const parsed = BATCH.safeParse(value);
+  return parsed.success ? (parsed.data as TelemetryBatch) : undefined;
 }
 
 type ReadState = StoredState | "missing" | "unreadable";
@@ -296,7 +291,7 @@ export async function recordCommand(io: CliIO, run: CommandRun): Promise<void> {
           sent_at: due ? now : sentAt,
           queue: due ? [] : queue,
         });
-        return due ? { id: state.id, events: queue } : undefined;
+        return due ? validBatch({ id: state.id, events: queue }) : undefined;
       },
     );
     if (batch !== undefined) send(batch);
