@@ -3,7 +3,7 @@ import { type FileHandle, mkdir, open, realpath, rm, stat } from "node:fs/promis
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type FileSource, normalizePath } from "../spec/index.js";
-import { leavesProject, openableSource, SourceRefused } from "./inside.js";
+import { insideProject, leavesProject, openableSource, SourceRefused } from "./inside.js";
 
 const COMPANIONS: Partial<Record<FileSource["type"], string[]>> = {
   duckdb: [".wal"],
@@ -40,11 +40,22 @@ export interface StagedSources {
   close(): Promise<void>;
 }
 
+const shown = (root: string, file: string) => path.relative(root, file).split(path.sep).join("/");
+
 /**
- * Opens file, which must be the file that its resolved path inside root names once opened: a link
- * swapped between the open and the check is tried once more and then refused with HM2074.
+ * Opens file, a regular file inside root, and checks that the file opened is the one its resolved
+ * path names: a link swapped between the open and the check is tried once more and then refused
+ * with HM2074.
  */
 async function openInside(root: string, file: string, suffix: string): Promise<Opened> {
+  await insideProject(root, file);
+  if (!(await stat(file)).isFile()) {
+    throw new SourceRefused(
+      "HM2010",
+      `"${shown(root, file)}" is not a regular file`,
+      "point the source at a data file; a folder, pipe or device is not read",
+    );
+  }
   for (let attempt = 0; ; attempt++) {
     const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
@@ -78,7 +89,7 @@ async function openInside(root: string, file: string, suffix: string): Promise<O
     if (attempt > 0) {
       throw new SourceRefused(
         "HM2074",
-        `"${path.relative(root, file).split(path.sep).join("/")}" changed while it was read, and the file read is not the one inside the project`,
+        `"${shown(root, file)}" changed while it was read, and the file read is not the one inside the project`,
         "copy the data file into the project, or point the source at a file inside it",
       );
     }
