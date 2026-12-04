@@ -2,13 +2,14 @@ import { constants, createWriteStream } from "node:fs";
 import { type FileHandle, mkdir, open, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { type FileSource, normalizePath } from "../spec/index.js";
-import { insideProject, leavesProject, openableSource, SourceRefused } from "./inside.js";
-
-const COMPANIONS: Partial<Record<FileSource["type"], string[]>> = {
-  duckdb: [".wal"],
-  sqlite: ["-wal", "-shm", "-journal"],
-};
+import { type FileSource, normalizePath, sourceCompanions } from "../spec/index.js";
+import {
+  insideProject,
+  leavesProject,
+  openableSource,
+  regularFile,
+  SourceRefused,
+} from "./inside.js";
 
 interface Held {
   stamp: string;
@@ -49,13 +50,7 @@ const shown = (root: string, file: string) => path.relative(root, file).split(pa
  */
 async function openInside(root: string, file: string, suffix: string): Promise<Opened> {
   await insideProject(root, file);
-  if (!(await stat(file)).isFile()) {
-    throw new SourceRefused(
-      "HM2010",
-      `"${shown(root, file)}" is not a regular file`,
-      "point the source at a data file; a folder, pipe or device is not read",
-    );
-  }
+  await regularFile(root, file);
   for (let attempt = 0; ; attempt++) {
     const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
@@ -109,7 +104,7 @@ export function stagedSources(
     await openableSource(root, source, file);
     const opened = [await openInside(root, file, "")];
     try {
-      for (const suffix of COMPANIONS[source.type] ?? []) {
+      for (const suffix of sourceCompanions(source)) {
         const companion = file + suffix;
         const present = await stat(companion).then(
           () => true,

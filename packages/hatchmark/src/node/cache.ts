@@ -31,9 +31,10 @@ import {
   normalizePath,
   type ProjectConfig,
   planningSources,
+  sourceCompanions,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { insideProject, openableSource } from "./inside.js";
+import { insideProject, openableSource, regularFile } from "./inside.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -302,7 +303,10 @@ export async function createCachedExecutor(options: {
         if (snapshotting && copyPath(root, state, file) !== original) {
           throw new Error(`${file} would share its snapshot with a database copy`);
         }
-        if (!generated) await insideProject(root, original);
+        if (!generated) {
+          await insideProject(root, original);
+          await regularFile(root, original);
+        }
         if (!snapshotting) return { source, file, ...(await hashFile(original)) };
         await stat(original);
         const copy = path.join(snapshot, ...file.split("/"));
@@ -340,9 +344,7 @@ export async function createCachedExecutor(options: {
         }
         await openableSource(root, s, path.join(root, ...normalizePath(s.path).split("/")));
         out.push(await fingerprint(name, normalizePath(s.path)));
-        const companions =
-          s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
-        for (const companion of companions) {
+        for (const companion of sourceCompanions(s)) {
           const file = `${normalizePath(s.path)}${companion}`;
           const present = await stat(path.join(root, ...file.split("/"))).then(
             () => true,
