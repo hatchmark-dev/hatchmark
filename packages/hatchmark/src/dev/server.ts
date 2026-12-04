@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
+import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -68,6 +69,7 @@ import {
   normalizePath,
   type Project,
   type ProjectConfig,
+  type ProjectHost,
   pageHref,
   pageRoot,
   parseDiagnostics,
@@ -90,6 +92,11 @@ const DEBOUNCE_MS = 20;
 // Vite's bundled chokidar drops a repeat change event for the same path within 50 ms, so a
 // second save inside that window gets no event.
 const RECHECK_MS = 100;
+// Many editors save by truncating the file and then writing it, so the watcher can report a file
+// that is still empty. Rebuilds keep reading its content from the last successful rebuild until it
+// is written, removed, or the wait ends.
+const EMPTY_SAVE_WAIT_MS = 1000;
+const EMPTY_POLL_MS = 10;
 const INDEX = "/";
 const WATCH_READY_MS = 15_000;
 
@@ -153,6 +160,8 @@ export interface DevOptions {
   onEvent?(event: DevEvent): void;
   /** Where database sources' connection strings come from; process.env when absent. */
   env?: Readonly<Record<string, string | undefined>>;
+  /** How long a project file that a save left empty keeps its last content; 1000 ms when absent. */
+  emptySaveWaitMs?: number;
 }
 
 export interface DevServer {
@@ -232,7 +241,26 @@ export async function startDevServer(
   const deps = options.deps ?? { createExecutor: createDuckDbExecutor, runDashboard };
   const env = options.env ?? process.env;
   const databases = createDatabaseStore({ root, env });
-  const host = nodeProjectHost(root, env, databases);
+  let texts = new Map<string, string>();
+  let reading: Map<string, string> | undefined;
+  let invalidated = new Set<string>();
+  const held = new Map<string, object>();
+  const forget = (file: string) => {
+    texts.delete(file);
+    reading?.delete(file);
+    invalidated.add(file);
+    held.delete(file);
+  };
+  const nodeHost = nodeProjectHost(root, env, databases);
+  const host: ProjectHost = {
+    ...nodeHost,
+    readText: async (file) => {
+      const at = projectPath(root, file);
+      const text = (held.has(at) ? texts.get(at) : undefined) ?? (await nodeHost.readText(file));
+      if (text && !invalidated.has(at)) reading?.set(at, text);
+      return text;
+    },
+  };
   const first = await loadProject(host);
   if (first.project === undefined) return { report: createReport(first.diagnostics) };
 
@@ -320,7 +348,14 @@ export async function startDevServer(
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
     const started = performance.now();
-    for (const file of changed === "all" ? [] : changed) stamps.set(file, await stamp(file));
+    for (const file of changed === "all" ? [] : changed) {
+      const now = await stat(file).catch(() => undefined);
+      stamps.set(file, now ? stampOf(now) : "missing");
+      if (now === undefined) forget(file);
+      else if (now.size === 0 && texts.has(file)) hold(file);
+    }
+    reading = new Map();
+    invalidated = new Set();
     const loaded = await loadProject(host);
     const next = loaded.project;
     const spec = next?.config.spec;
@@ -499,11 +534,10 @@ export async function startDevServer(
       }
       indexKey = key;
     }
-    report(
-      dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]),
-      updates,
-      performance.now() - started,
-    );
+    const diagnostics = dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]);
+    texts = diagnostics.some((d) => d.severity === "error") ? new Map() : (reading ?? new Map());
+    reading = undefined;
+    report(diagnostics, updates, performance.now() - started);
   };
 
   const report = (diagnostics: Diagnostic[], updates: PageEvent[], ms: number) => {
@@ -539,12 +573,28 @@ export async function startDevServer(
   };
 
   const stamps = new Map<string, string>();
-  const stamp = (file: string) =>
-    stat(file).then(
-      (s) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`,
-      () => "missing",
-    );
+  const stampOf = (s: Stats) => `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+  const stamp = (file: string) => stat(file).then(stampOf, () => "missing");
   const rechecks = new Set<ReturnType<typeof setTimeout>>();
+  const hold = (file: string) => {
+    if (held.has(file)) return;
+    const token = {};
+    held.set(file, token);
+    const deadline = performance.now() + (options.emptySaveWaitMs ?? EMPTY_SAVE_WAIT_MS);
+    const poll = () => {
+      const timeout = setTimeout(async () => {
+        rechecks.delete(timeout);
+        const now = await stat(file).catch(() => undefined);
+        if (closed || held.get(file) !== token) return;
+        if (now?.size === 0 && performance.now() < deadline) return poll();
+        held.delete(file);
+        if (now?.size === 0) texts.delete(file);
+        onFile(file);
+      }, EMPTY_POLL_MS);
+      rechecks.add(timeout);
+    };
+    poll();
+  };
   const recheck = (changed: ReadonlySet<string>) => {
     const timeout = setTimeout(() => {
       rechecks.delete(timeout);
@@ -564,6 +614,8 @@ export async function startDevServer(
     chain = chain.then(() =>
       rebuild(changed).catch((error: unknown) => {
         options.log(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
+        texts = new Map();
+        reading = undefined;
         report([...projectDiagnostics, internal(error)], [], 0);
       }),
     );
@@ -634,7 +686,11 @@ export async function startDevServer(
     configureServer(server) {
       watcherReady = waitForWatcher(server.watcher, WATCH_READY_MS);
       watcherReady.catch(() => undefined);
-      server.watcher.on("all", (_event, file) => onFile(path.resolve(file)));
+      server.watcher.on("all", (event, file) => {
+        const at = path.resolve(file);
+        if (event === "unlink") forget(at);
+        onFile(at);
+      });
       server.ws.on("hatchmark:ready", (data: { version?: string }, client) => {
         client.send(data.version === version() ? "hatchmark:live" : "hatchmark:reload", {});
       });

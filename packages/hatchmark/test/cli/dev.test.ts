@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import palettes from "@hatchmark/render/themes/palettes.json" with { type: "json" };
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dev } from "../../src/cli/commands/dev.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
@@ -10,6 +10,41 @@ import { runDashboard } from "../../src/compiler/index.js";
 import { type DevServer, startDevServer } from "../../src/dev/server.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { copyProject, EXAMPLE } from "../node/fixture.js";
+
+const hooks = vi.hoisted(() => ({
+  read: undefined as undefined | ((file: string, text: string | undefined) => Promise<void>),
+  unlink: undefined as undefined | ((file: string) => void),
+}));
+
+vi.mock("../../src/node/index.js", async (original) => {
+  const mod = await original<typeof import("../../src/node/index.js")>();
+  return {
+    ...mod,
+    nodeProjectHost: (...args: Parameters<typeof mod.nodeProjectHost>) => {
+      const host = mod.nodeProjectHost(...args);
+      return {
+        ...host,
+        readText: async (file: string) => {
+          const text = await host.readText(file);
+          await hooks.read?.(file, text);
+          return text;
+        },
+      };
+    },
+  };
+});
+
+vi.mock("vite", async (original) => {
+  const mod = await original<typeof import("vite")>();
+  return {
+    ...mod,
+    createServer: async (...args: Parameters<typeof mod.createServer>) => {
+      const vite = await mod.createServer(...args);
+      vite.watcher.on("unlink", (file) => hooks.unlink?.(file));
+      return vite;
+    },
+  };
+});
 
 interface HmrMessage {
   type: string;
@@ -710,6 +745,249 @@ describe("hatchmark dev after a failed rebuild", { timeout: 90_000 }, () => {
       hmr.close();
       await server.close();
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("hatchmark dev while a save leaves files empty", { timeout: 120_000 }, () => {
+  const slow = 45_000;
+  const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const open = async (options: Partial<Parameters<typeof startDevServer>[0]> = {}) => {
+    const dir = await copyExample();
+    const started = await startDevServer({
+      root: dir,
+      port: 0,
+      host: "127.0.0.1",
+      log: () => {},
+      ...options,
+    });
+    if ("report" in started) throw new Error(JSON.stringify(started.report));
+    const hmr = await connect(started.server);
+    return {
+      dir,
+      server: started.server,
+      hmr,
+      file: (name: string) => path.join(dir, name),
+      events: () => hmr.messages.filter((m) => m.type === "custom").map((m) => m.event),
+      close: async () => {
+        hmr.close();
+        await started.server.close();
+        await rm(dir, { recursive: true, force: true });
+        await rm(`${dir}.edit`, { force: true });
+      },
+    };
+  };
+
+  const rows: {
+    name: string;
+    wait?: number;
+    run(dev: Awaited<ReturnType<typeof open>>, sales: string, saved: string): Promise<void>;
+  }[] = [
+    {
+      name: "content, empty, content: holds the last content, then pushes the update",
+      wait: 60_000,
+      async run(dev, sales, saved) {
+        await writeFile(sales, "");
+        await delay(300);
+        await writeFile(
+          sales,
+          saved.replace("title: Revenue by channel\n", "title: Channel revenue\n"),
+        );
+        await dev.hmr.next("hatchmark:update", slow, "sales");
+        await dev.server.idle();
+        expect(dev.events()).toEqual(["hatchmark:update"]);
+        expect(await (await fetch(new URL("/sales/", dev.server.url))).text()).toContain(
+          "Channel revenue",
+        );
+      },
+    },
+    {
+      name: "content, empty, expired: reports HM1002",
+      async run(dev, sales) {
+        await writeFile(sales, "");
+        const error = await dev.hmr.next("hatchmark:error", slow);
+        expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+      },
+    },
+    {
+      name: "content, missing, empty recreation: no stale chart, and HM1002",
+      wait: 60_000,
+      async run(dev, sales) {
+        const url = new URL("/sales/", dev.server.url);
+        await rm(sales);
+        await dev.hmr.next("hatchmark:reload", slow, "sales");
+        expect((await fetch(url)).status).toBe(404);
+        dev.hmr.clear();
+        await writeFile(sales, "", { flag: "wx" });
+        const error = await dev.hmr.next("hatchmark:error", slow);
+        expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+        expect(await (await fetch(url)).text()).not.toContain("Revenue by channel");
+      },
+    },
+    {
+      name: "failed rebuild, empty: not held",
+      wait: 60_000,
+      async run(dev, sales, saved) {
+        await writeFile(`${dev.dir}.edit`, saved.replace("metric: orders\n", "metric: orderz\n"));
+        await rename(`${dev.dir}.edit`, sales);
+        await dev.hmr.next("hatchmark:error", slow);
+        await dev.server.idle();
+        dev.hmr.clear();
+        await writeFile(sales, "");
+        const error = await dev.hmr.next("hatchmark:error", slow);
+        expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+      },
+    },
+    {
+      name: "read in flight across unlink and empty recreation: not held",
+      wait: 60_000,
+      async run(dev, sales) {
+        const trends = dev.file("dashboards/trends.yaml");
+        let release = () => {};
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        try {
+          const captured = new Promise<string | undefined>((resolve) => {
+            hooks.read = async (file, text) => {
+              if (file !== "dashboards/sales.yaml") return;
+              hooks.read = undefined;
+              resolve(text);
+              await released;
+            };
+          });
+          const unlinked = new Promise<void>((resolve) => {
+            hooks.unlink = (file) => {
+              if (path.basename(file) === "sales.yaml") resolve();
+            };
+          });
+          await writeFile(
+            `${dev.dir}.edit`,
+            (await readFile(trends, "utf8")).replace(/^title:.*$/m, "title: Trends over time"),
+          );
+          await rename(`${dev.dir}.edit`, trends);
+          expect(await captured).toContain("Revenue by channel");
+          await rm(sales);
+          await unlinked;
+          await writeFile(sales, "", { flag: "wx" });
+          release();
+          await dev.server.idle();
+          const error = await dev.hmr.next("hatchmark:error", slow);
+          expect(error.data?.diagnostics?.map((d) => d.code)).toContain("HM1002");
+        } finally {
+          release();
+          hooks.read = undefined;
+          hooks.unlink = undefined;
+        }
+      },
+    },
+  ];
+
+  it.each(rows)("$name", async ({ wait, run }) => {
+    const dev = await open(wait === undefined ? {} : { emptySaveWaitMs: wait });
+    try {
+      const sales = dev.file("dashboards/sales.yaml");
+      await run(dev, sales, await readFile(sales, "utf8"));
+    } finally {
+      await dev.close();
+    }
+  });
+
+  it("pushes an edit saved together with files that are still empty", async () => {
+    const dev = await open({ emptySaveWaitMs: 60_000 });
+    try {
+      const sales = dev.file("dashboards/sales.yaml");
+      const edited = (await readFile(sales, "utf8")).replace(
+        "title: Revenue by channel\n",
+        "title: Sales by channel\n",
+      );
+      await writeFile(`${dev.dir}.edit`, edited);
+      await Promise.all([
+        writeFile(dev.file("metrics/placed_orders.yaml"), ""),
+        writeFile(dev.file("metrics/refunded_orders.yaml"), ""),
+        rename(`${dev.dir}.edit`, sales),
+      ]);
+      const update = await dev.hmr.next("hatchmark:update", slow, "sales");
+      expect(update.data?.cards?.[0]?.html).toContain("Sales by channel");
+      await dev.server.idle();
+      expect(dev.events()).toEqual(["hatchmark:update"]);
+    } finally {
+      await dev.close();
+    }
+  });
+
+  it("serves pages while files saved one after another are still empty", async () => {
+    const dev = await open({ emptySaveWaitMs: 60_000 });
+    try {
+      for (const name of ["placed_orders", "refunded_orders", "customers"]) {
+        await writeFile(dev.file(`metrics/${name}.yaml`), "");
+        await delay(150);
+      }
+      const response = await fetch(new URL("/sales/", dev.server.url));
+      expect(await response.text()).toContain("Revenue by channel");
+      expect(dev.events()).toEqual([]);
+    } finally {
+      await dev.close();
+    }
+  });
+
+  it("rewrites after expiry do not turn the next save that empties the file into an error", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let enter = (_text: string | undefined) => {};
+    const entered = new Promise<string | undefined>((resolve) => {
+      enter = resolve;
+    });
+    let pause = false;
+    const dev = await open({
+      emptySaveWaitMs: 5_000,
+      deps: {
+        createExecutor: createDuckDbExecutor,
+        runDashboard: async (project, name, executor, now) => {
+          if (pause && name === "trends") {
+            pause = false;
+            enter(project.dashboards.get("sales")?.document.text);
+            await held;
+          }
+          return runDashboard(project, name, executor, now);
+        },
+      },
+    });
+    try {
+      const sales = dev.file("dashboards/sales.yaml");
+      const trends = dev.file("dashboards/trends.yaml");
+      const saved = await readFile(sales, "utf8");
+      await writeFile(
+        `${dev.dir}.edit`,
+        (await readFile(trends, "utf8")).replace(/^title:.*$/m, "title: Trends over time"),
+      );
+      pause = true;
+      await writeFile(sales, "");
+      await rename(`${dev.dir}.edit`, trends);
+      expect(await entered).toBe(saved);
+      await delay(5_500);
+      await writeFile(sales, saved);
+      await delay(200);
+      release();
+      await dev.server.idle();
+      expect(dev.events()).not.toContain("hatchmark:error");
+
+      dev.hmr.clear();
+      await writeFile(sales, "");
+      await delay(300);
+      await writeFile(
+        sales,
+        saved.replace("title: Revenue by channel\n", "title: Channel revenue\n"),
+      );
+      const update = await dev.hmr.next("hatchmark:update", slow, "sales");
+      expect(update.data?.cards?.[0]?.html).toContain("Channel revenue");
+      await dev.server.idle();
+      expect(dev.events()).toEqual(["hatchmark:update"]);
+    } finally {
+      release();
+      await dev.close();
     }
   });
 });
