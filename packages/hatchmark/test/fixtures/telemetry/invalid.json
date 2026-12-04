@@ -90,6 +90,931 @@
     "errors": ["events"]
   },
   {
+    "name": "missing events",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20"
+    },
+    "errors": ["events"]
+  },
+  {
+    "name": "more than 100 events",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000000",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000001",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000002",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000003",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000004",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000005",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000006",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000007",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000008",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000009",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000010",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000011",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000012",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000013",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000014",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000015",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000016",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000017",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000018",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000019",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000020",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000021",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000022",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000023",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000024",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000025",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000026",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000027",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000028",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000029",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000030",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000031",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000032",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000033",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000034",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000035",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000036",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000037",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000038",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000039",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000040",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000041",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000042",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000043",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000044",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000045",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000046",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000047",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000048",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000049",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000050",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000051",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000052",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000053",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000054",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000055",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000056",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000057",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000058",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000059",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000060",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000061",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000062",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000063",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000064",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000065",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000066",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000067",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000068",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000069",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000070",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000071",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000072",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000073",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000074",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000075",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000076",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000077",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000078",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000079",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000080",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000081",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000082",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000083",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000084",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000085",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000086",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000087",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000088",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000089",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000090",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000091",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000092",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000093",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000094",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000095",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000096",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000097",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000098",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000099",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        },
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-000000000100",
+          "command": "build",
+          "codes": [],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    },
+    "errors": ["events"]
+  },
+  {
     "name": "events that are not a list",
     "batch": {
       "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
@@ -405,5 +1330,90 @@
       ]
     },
     "errors": ["id", "events.0.os", "events.0.agent", "events.1.sql"]
+  },
+  {
+    "name": "a missing codes",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    },
+    "errors": ["events.0.codes"]
+  },
+  {
+    "name": "a missing version",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "os": "darwin",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    },
+    "errors": ["events.0.version"]
+  },
+  {
+    "name": "a missing os",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "duration_ms": 1834,
+          "agent": true
+        }
+      ]
+    },
+    "errors": ["events.0.os"]
+  },
+  {
+    "name": "a missing duration_ms",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "os": "darwin",
+          "agent": true
+        }
+      ]
+    },
+    "errors": ["events.0.duration_ms"]
+  },
+  {
+    "name": "a missing agent",
+    "batch": {
+      "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
+      "events": [
+        {
+          "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
+          "command": "build",
+          "codes": ["HM2003"],
+          "version": "0.4.1",
+          "os": "darwin",
+          "duration_ms": 1834
+        }
+      ]
+    },
+    "errors": ["events.0.agent"]
   }
 ]
