@@ -72,6 +72,9 @@ your app and commit them:
 curl -o src/hatchmark.d.ts https://bi.example.com/api/v1/types.d.ts
 ```
 
+This works only on a public site, since curl doesn't sign in. Behind sign-in, copy the file from
+`_hatchmark/api/types.d.ts` in the folder you pass to `hatchmark serve --out`.
+
 Fetch them again when you add or rename blocks or filters.
 
 ## 4. Draw charts on the server with Next.js
