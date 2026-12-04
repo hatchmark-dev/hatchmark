@@ -120,6 +120,36 @@ describe("projectColumns", () => {
     expect(cols.requests).toEqual(["count", "day"]);
     expect(cols.bot_requests).toEqual(["count", "day", "path"]);
   });
+
+  it("leaves out crossfilter columns on a cross-source ratio when one side lacks the column", () => {
+    const project = twoPostgresSources(
+      [
+        { type: "kpi", id: "share", metric: "bot_share" },
+        { type: "bar_list", id: "top_paths", metric: "bot_total", by: "path" },
+      ],
+      {
+        requests: ["day", "count", "unused"],
+        bot_requests: ["day", "count", "path", "unused"],
+      },
+    );
+    const base = project.metrics.get("bot_total");
+    if (base === undefined) throw new Error("missing bot_total");
+    project.metrics.set("bot_share", {
+      ...base,
+      file: "metrics/bot_share.yaml",
+      spec: {
+        label: "Bot share",
+        type: "ratio",
+        numerator: "bot_total",
+        denominator: "total_requests",
+        format: { type: "percent", decimals: 1 },
+        better: "down",
+      },
+    });
+    const cols = projectColumns(project);
+    expect(cols.requests).toEqual(["count", "day"]);
+    expect(cols.bot_requests).toEqual(["count", "day", "path"]);
+  });
 });
 
 describe("queryColumns", () => {
