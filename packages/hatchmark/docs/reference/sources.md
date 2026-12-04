@@ -708,18 +708,18 @@ Register the corresponding RSA public key on the Snowflake user (`ALTER USER ...
 
 **How it reads.** `check` probes column names and types with `LIMIT 0` without fetching rows. `build` runs a projected `SELECT` over the SQL REST API v2: with `read: window`, only the columns the dashboards read are selected from Snowflake, so unused wide columns never leave the warehouse. Asynchronous queries (`202 Accepted`) are polled until completion and multi-partition results (including gzip-compressed partitions) are assembled automatically. Requests honour `HTTPS_PROXY`, `NO_PROXY` and `HATCHMARK_CA_FILE`.
 
-| Snowflake type                                         | Read as                    | Numbers rule                                                                                             |
-| ------------------------------------------------------ | -------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `NUMBER(p,0)` with p ≤ 18 (`INT`, `INTEGER`, `BIGINT`) | `BIGINT`                   | Summed exactly (as `HUGEINT`).                                                                           |
-| `NUMBER(p,s)`, `DECIMAL(p,s)` with p ≤ 38              | `DECIMAL(p,s)`             | Exact, summed in at most 38 digits. Precision or scale above 38 fails with `HM2043`; cast it in `query`. |
-| `FLOAT`, `FLOAT4`, `FLOAT8`, `DOUBLE`, `REAL`          | `DOUBLE`                   | Float rules (`HM4004`).                                                                                  |
-| `BOOLEAN`                                              | `BOOLEAN`                  |                                                                                                          |
-| `DATE`                                                 | `DATE`                     | A calendar date.                                                                                         |
-| `TIMESTAMP_NTZ`                                        | `TIMESTAMP`                | Wall-clock time in the source's `timezone` (default UTC).                                                |
-| `TIMESTAMP_LTZ`, `TIMESTAMP_TZ`                        | `TIMESTAMP WITH TIME ZONE` | An instant in UTC.                                                                                       |
-| `VARCHAR`, `STRING`, `TEXT`, `CHAR`, `TIME`            | `VARCHAR`                  | Text, compared by bytes.                                                                                 |
-| `VARIANT`, `OBJECT`, `ARRAY`, `GEOGRAPHY`, `GEOMETRY`  | `VARCHAR`                  | JSON or well-known text.                                                                                 |
-| `BINARY`                                               | `BLOB`                     | A metric that uses one fails `check` with `HM2043`.                                                      |
+| Snowflake type                                          | Read as                    | Numbers rule                                                                                             |
+| ------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `NUMBER(p,0)` with p ≤ 18                               | `BIGINT`                   | Summed exactly (as `HUGEINT`).                                                                           |
+| `NUMBER(p,s)`, `DECIMAL(p,s)`, `INT`, `BIGINT` (p ≤ 38) | `DECIMAL(p,s)`             | Exact, summed in at most 38 digits. Precision or scale above 38 fails with `HM2043`; cast it in `query`. |
+| `FLOAT`, `FLOAT4`, `FLOAT8`, `DOUBLE`, `REAL`           | `DOUBLE`                   | Float rules (`HM4004`).                                                                                  |
+| `BOOLEAN`                                               | `BOOLEAN`                  |                                                                                                          |
+| `DATE`                                                  | `DATE`                     | A calendar date.                                                                                         |
+| `TIMESTAMP_NTZ`                                         | `TIMESTAMP`                | Wall-clock time in the source's `timezone` (default UTC); keeps microseconds.                            |
+| `TIMESTAMP_LTZ`, `TIMESTAMP_TZ`                         | `TIMESTAMP WITH TIME ZONE` | An instant in UTC; keeps microseconds.                                                                   |
+| `VARCHAR`, `STRING`, `TEXT`, `CHAR`, `TIME`             | `VARCHAR`                  | Text, compared by bytes.                                                                                 |
+| `VARIANT`, `OBJECT`, `ARRAY`, `GEOGRAPHY`, `GEOMETRY`   | `VARCHAR`                  | JSON or well-known text.                                                                                 |
+| `BINARY`                                                | `BLOB`                     | A metric that uses one fails `check` with `HM2043`.                                                      |
 
 ### PostHog
 

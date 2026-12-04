@@ -769,4 +769,78 @@ describe("snowflake SQL REST API v2 mock server", () => {
     expect(build2.exitCode, build2.err || build2.out).toBe(0);
     expect(server.requests.length).toBe(reqCountBeforeSecondBuild);
   });
+
+  it("rejects truncated code 391908, short gzip partitions, and probe-to-data schema drift, and polls through 429 QueryStatus", async () => {
+    const numCol: SnowflakeRowType = { name: "AMOUNT", type: "fixed", precision: 9, scale: 2 };
+    const resultBody = (
+      rowType: SnowflakeRowType[],
+      data: (string | null)[][],
+      opts: { code?: string; counts?: number[] } = {},
+    ) => {
+      const counts = opts.counts ?? [data.length];
+      return {
+        code: opts.code ?? "090001",
+        statementHandle: "data",
+        statementStatusUrl: "/api/v2/statements/data",
+        resultSetMetaData: {
+          numRows: counts.reduce((a, b) => a + b, 0),
+          rowType,
+          partitionInfo: counts.map((rowCount) => ({ rowCount })),
+        },
+        data,
+      };
+    };
+
+    let mode: "partial" | "partition" | "drift" | "poll" = "partial";
+    let pollGets = 0;
+    const server = await mockSnowflake((req) => {
+      const sql = String(req.body.statement ?? "");
+      if (sql.endsWith("LIMIT 0")) return { status: 200, json: resultBody([numCol], []) };
+      if (mode === "partial") {
+        return {
+          status: 200,
+          json: resultBody([numCol], [["10.00"]], { code: "391908", counts: [1] }),
+        };
+      }
+      if (mode === "partition") {
+        if (req.method === "GET") return { status: 200, gzip: true, json: { data: [["20.00"]] } };
+        return { status: 200, json: resultBody([numCol], [["10.00"]], { counts: [1, 2] }) };
+      }
+      if (mode === "drift") {
+        return { status: 200, json: resultBody([{ ...numCol, scale: 3 }], [["10.125"]]) };
+      }
+      const progress = {
+        code: "333334",
+        statementHandle: "data",
+        statementStatusUrl: "/api/v2/statements/data",
+      };
+      if (req.method === "POST") return { status: 202, json: progress };
+      if (++pollGets === 1) return { status: 429, json: progress };
+      return { status: 200, json: resultBody([numCol], [["10.00"]]) };
+    });
+
+    const runCopy = async (m: typeof mode) => {
+      mode = m;
+      const root = await tempDir();
+      const store = createDatabaseStore({ root, env: { SNOWFLAKE_KEY: RSA.privateKey } });
+      store.project({ orders: ["AMOUNT"] });
+      try {
+        return await store.copy("orders", {
+          ...BASE_SOURCE,
+          host: server.host,
+          table: "ORDERS",
+          read: "window",
+        });
+      } finally {
+        await store.close();
+      }
+    };
+
+    await expect(runCopy("partial")).rejects.toMatchObject({ code: "HM2041" });
+    await expect(runCopy("partition")).rejects.toMatchObject({ code: "HM2041" });
+    await expect(runCopy("drift")).rejects.toMatchObject({ code: "HM2015" });
+    const okCopy = await runCopy("poll");
+    expect(pollGets).toBe(2);
+    expect(okCopy.columns).toEqual([{ name: "AMOUNT", type: "DECIMAL(9,2)" }]);
+  });
 });

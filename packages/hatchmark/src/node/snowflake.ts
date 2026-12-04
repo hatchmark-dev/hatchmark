@@ -484,35 +484,60 @@ async function executeStatement(options: {
     }
   };
 
-  const pollUntilDone = async (initial: Reply): Promise<SnowflakeApiResponse> => {
+  const isInProgressStatus = (reply: Reply, polled: boolean): SnowflakeApiResponse | undefined => {
+    if (reply.status === 202) return parseJsonBody(reply.body) ?? {};
+    // Snowflake SQL API v2 returns HTTP 429 with a QueryStatus body while an async statement is still running.
+    if (polled && reply.status === 429) {
+      const body = parseJsonBody(reply.body);
+      if (
+        body !== undefined &&
+        (body.statementHandle !== undefined || body.statementStatusUrl !== undefined) &&
+        (body.code === "333333" || body.code === "333334" || body.statementStatusUrl !== undefined)
+      ) {
+        return body;
+      }
+    }
+    return undefined;
+  };
+
+  const pollUntilDone = async (initial: Reply, isGet = false): Promise<SnowflakeApiResponse> => {
     let reply = initial;
+    let polled = isGet;
     let delay = options.pollInitialMs ?? POLL_INITIAL_MS;
     const maxDelay = options.pollMaxMs ?? POLL_MAX_MS;
     const deadline = Date.now() + REQUEST_TIMEOUT_MS;
-    while (reply.status === 202) {
-      const body = parseJsonBody(reply.body);
-      const statusUrl = body?.statementStatusUrl;
-      const handle = body?.statementHandle;
+    for (;;) {
+      const progress = isInProgressStatus(reply, polled);
+      if (progress === undefined) break;
+      const statusUrl = progress.statementStatusUrl;
+      const handle = progress.statementHandle;
       if (statusUrl === undefined && handle === undefined) {
         throw new DatabaseError(
           "HM2041",
-          `Snowflake at ${origin} returned 202 without a statementHandle for source "${name}"`,
+          `Snowflake at ${origin} returned ${reply.status} without a statementHandle for source "${name}"`,
           "run the command again",
         );
       }
-      if (Date.now() >= deadline) {
+      const retryAfter =
+        reply.status === 429
+          ? retryAfterSeconds([reply.headers["retry-after"]].flat()[0])
+          : undefined;
+      const waitMs =
+        retryAfter !== undefined ? Math.min(maxDelay, Math.max(delay, retryAfter * 1000)) : delay;
+      if (Date.now() + waitMs >= deadline) {
         throw new DatabaseError(
           "HM2041",
           `Snowflake query for source "${name}" did not finish within ${REQUEST_TIMEOUT_MS / 1000} s`,
           "narrow the query or use a larger warehouse",
         );
       }
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
       delay = Math.min(maxDelay, Math.round(delay * 1.5));
       const pollPath = statusUrl?.startsWith("/api/v2/statements/")
         ? statusUrl
         : `/api/v2/statements/${encodeURIComponent(handle as string)}`;
       reply = await request(new URL(`${origin}${pollPath}`), "GET");
+      polled = true;
     }
     if (reply.status !== 200) {
       throw mapHttpError(name, source, origin, reply, hidden);
@@ -523,6 +548,14 @@ async function executeStatement(options: {
         "HM2041",
         `Snowflake at ${origin} did not answer source "${name}" with JSON`,
         "check account or host",
+      );
+    }
+    // Snowflake SQL API v2 returns HTTP 200 with code 391908 when the result was truncated.
+    if (parsed.code === "391908") {
+      throw new DatabaseError(
+        "HM2041",
+        `Snowflake returned a truncated result (code 391908) for source "${name}": ${redactHidden(parsed.message ?? "result set truncated", hidden)}`,
+        "narrow the query or filter rows so Snowflake returns the complete result set",
       );
     }
     return parsed;
@@ -552,8 +585,24 @@ async function executeStatement(options: {
         "check that the query is a SELECT returning rows",
       );
     }
-    const rows: (string | null)[][] = Array.isArray(first.data) ? [...first.data] : [];
-    const partitionCount = meta?.partitionInfo?.length ?? 1;
+    if (!Array.isArray(first.data)) {
+      throw new DatabaseError(
+        "HM2041",
+        `Snowflake at ${origin} answered source "${name}" without result rows`,
+        "run the command again",
+      );
+    }
+    const partitions = meta?.partitionInfo ?? [];
+    const expectedFirst = partitions[0]?.rowCount;
+    if (expectedFirst !== undefined && first.data.length !== expectedFirst) {
+      throw new DatabaseError(
+        "HM2041",
+        `Snowflake answered source "${name}" with ${first.data.length} rows in partition 0, expected ${expectedFirst}`,
+        "run the command again",
+      );
+    }
+    const rows: (string | null)[][] = [...first.data];
+    const partitionCount = Math.max(1, partitions.length);
     if (partitionCount > 1) {
       const handle = first.statementHandle;
       if (handle === undefined || handle === "") {
@@ -567,11 +616,31 @@ async function executeStatement(options: {
         const partUrl = new URL(
           `${origin}/api/v2/statements/${encodeURIComponent(handle)}?partition=${p}`,
         );
-        const part = await pollUntilDone(await request(partUrl, "GET"));
-        if (Array.isArray(part.data)) {
-          for (const row of part.data) rows.push(row);
+        const part = await pollUntilDone(await request(partUrl, "GET"), true);
+        if (!Array.isArray(part.data)) {
+          throw new DatabaseError(
+            "HM2041",
+            `Snowflake answered source "${name}" partition ${p} without rows`,
+            "run the command again",
+          );
         }
+        const expectedCount = partitions[p]?.rowCount;
+        if (expectedCount !== undefined && part.data.length !== expectedCount) {
+          throw new DatabaseError(
+            "HM2041",
+            `Snowflake answered source "${name}" with ${part.data.length} rows in partition ${p}, expected ${expectedCount}`,
+            "run the command again",
+          );
+        }
+        for (const row of part.data) rows.push(row);
       }
+    }
+    if (typeof meta?.numRows === "number" && rows.length !== meta.numRows) {
+      throw new DatabaseError(
+        "HM2041",
+        `Snowflake answered source "${name}" with ${rows.length} rows total, expected ${meta.numRows}`,
+        "run the command again",
+      );
     }
     return { rowType, rows };
   } finally {
@@ -633,7 +702,9 @@ ${statement}
     }
     return {
       name: col.name,
-      wireType: col.type,
+      wireType: col.type.toLowerCase(),
+      precision: col.precision ?? null,
+      scale: col.scale ?? null,
       duckdbType: mapped.type,
       binary: mapped.binary === true,
     };
@@ -667,10 +738,25 @@ ${statement}
     env,
     sql: `SELECT ${selectSql} FROM ${fromClause}`,
   });
-  if (answer.rowType.length !== selected.length) {
+  const drifted =
+    answer.rowType.length !== selected.length ||
+    answer.rowType.some((read, i) => {
+      const expected = selected[i];
+      if (expected === undefined) return true;
+      const mapped = snowflakeColumnType(read);
+      return (
+        read.name !== expected.name ||
+        read.type.toLowerCase() !== expected.wireType ||
+        (read.precision ?? null) !== expected.precision ||
+        (read.scale ?? null) !== expected.scale ||
+        "unreadable" in mapped ||
+        mapped.type !== expected.duckdbType
+      );
+    });
+  if (drifted) {
     throw new DatabaseError(
       "HM2015",
-      `the columns of database source "${name}" changed while the command ran`,
+      `the columns or column types of database source "${name}" changed while the command ran`,
       "run the command again",
     );
   }
