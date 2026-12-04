@@ -125,15 +125,37 @@ describe("projectColumns", () => {
     const project = twoPostgresSources(
       [
         { type: "kpi", id: "share", metric: "bot_share" },
-        { type: "bar_list", id: "top_paths", metric: "bot_total", by: "path" },
+        { type: "bar_list", id: "top_paths", metric: "picker_total", by: "path" },
       ],
       {
         requests: ["day", "count", "unused"],
         bot_requests: ["day", "count", "path", "unused"],
+        picker_events: ["day", "count", "path"],
       },
     );
+    if (project.config.spec !== undefined) {
+      project.config.spec.sources.picker_events = {
+        type: "postgres",
+        env: "DB_URL",
+        table: "picker_events",
+      };
+    }
     const base = project.metrics.get("bot_total");
     if (base === undefined) throw new Error("missing bot_total");
+    project.metrics.set("picker_total", {
+      ...base,
+      file: "metrics/picker_total.yaml",
+      spec: {
+        label: "Picker events",
+        type: "aggregate",
+        table: "picker_events",
+        aggregate: "sum",
+        column: "count",
+        time: "day",
+        format: { type: "number" },
+        better: "up",
+      },
+    });
     project.metrics.set("bot_share", {
       ...base,
       file: "metrics/bot_share.yaml",
@@ -148,7 +170,8 @@ describe("projectColumns", () => {
     });
     const cols = projectColumns(project);
     expect(cols.requests).toEqual(["count", "day"]);
-    expect(cols.bot_requests).toEqual(["count", "day", "path"]);
+    expect(cols.bot_requests).toEqual(["count", "day"]);
+    expect(cols.picker_events).toEqual(["count", "day", "path"]);
   });
 });
 
