@@ -15,6 +15,12 @@ import { installExtension, networkSettings, operatorEnvironment } from "./networ
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
 import { ownScratch, type Scratch } from "./scratch.js";
+import {
+  loadSnowflake,
+  SNOWFLAKE_TABLE,
+  type SnowflakeSource,
+  snowflakeOrigin,
+} from "./snowflake.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
@@ -103,6 +109,12 @@ interface Select {
   query_sha256?: string;
   host?: string;
   project?: number;
+  account?: string;
+  user?: string;
+  warehouse?: string;
+  database?: string;
+  schema?: string;
+  role?: string;
 }
 
 /**
@@ -174,6 +186,17 @@ const selectOf = (source: DatabaseSource): Select => ({
   ...("table" in source && source.table !== undefined ? { table: source.table } : {}),
   ...(source.query !== undefined ? { query_sha256: sha256(source.query) } : {}),
   ...(source.type === "posthog" ? { host: posthogOrigin(source), project: source.project } : {}),
+  ...(source.type === "snowflake"
+    ? {
+        account: source.account,
+        ...(source.user !== undefined ? { user: source.user } : {}),
+        ...(source.warehouse !== undefined ? { warehouse: source.warehouse } : {}),
+        ...(source.database !== undefined ? { database: source.database } : {}),
+        ...(source.schema !== undefined ? { schema: source.schema } : {}),
+        ...(source.role !== undefined ? { role: source.role } : {}),
+        ...(source.host !== undefined ? { host: snowflakeOrigin(source) } : {}),
+      }
+    : {}),
 });
 
 const maxAgeMs = (source: DatabaseSource): number | undefined => {
@@ -404,6 +427,7 @@ export function singleStatement(
   const pg = type === "postgres";
   const bq = type === "bigquery";
   const ch = type === "posthog";
+  const sf = type === "snowflake";
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -426,7 +450,8 @@ export function singleStatement(
     }
     if (
       (c === "-" && next === "-" && (!mysql || /\s|^$/.test(query[i + 2] ?? ""))) ||
-      ((mysql || bq) && c === "#")
+      ((mysql || bq) && c === "#") ||
+      (sf && c === "/" && next === "/")
     ) {
       const newline = query.slice(i).search(mysql ? /\n/ : /[\r\n]/);
       i = newline === -1 ? query.length : i + newline + 1;
@@ -439,7 +464,7 @@ export function singleStatement(
       let depth = 1;
       i += 2;
       while (i < query.length && depth > 0) {
-        if (!mysql && !bq && !ch && query.startsWith("/*", i)) {
+        if (!mysql && !bq && !ch && !sf && query.startsWith("/*", i)) {
           depth++;
           i += 2;
         } else if (query.startsWith("*/", i)) {
@@ -451,7 +476,11 @@ export function singleStatement(
     }
     if (semicolon !== undefined) return undefined;
     const start = i;
-    const tag = pg ? /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(query.slice(i)) : null;
+    const tag = pg
+      ? (/^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(query.slice(i))?.[0] ?? null)
+      : sf && query.startsWith("$$", i)
+        ? "$$"
+        : null;
     if (c === ";") {
       semicolon = i;
       i++;
@@ -467,14 +496,15 @@ export function singleStatement(
         (mysql && backslashEscapes) ||
           bq ||
           ch ||
+          sf ||
           (pg && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
       );
     else if (c === '"') quoted('"', (mysql && backslashEscapes) || bq || ch);
     else if ((mysql || bq || ch) && c === "`") quoted("`", bq || ch);
     else if (type === "sqlserver" && c === "[") quoted("]", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
-      const close = query.indexOf(tag[0], i + tag[0].length);
-      i = close === -1 ? query.length : close + tag[0].length;
+      const close = query.indexOf(tag, i + tag.length);
+      i = close === -1 ? query.length : close + tag.length;
     } else i++;
     end = Math.max(end, i, start + 1);
   }
@@ -706,6 +736,12 @@ async function relationOf(
   source: DatabaseSource,
 ): Promise<Relation> {
   if (source.type === "posthog") return { sql: POSTHOG_TABLE, statement: source.query };
+  if (source.type === "snowflake") {
+    return {
+      sql: SNOWFLAKE_TABLE,
+      ...(source.query !== undefined ? { statement: source.query } : {}),
+    };
+  }
   if (source.type === "bigquery") return bigqueryRelation(connection, name, source);
   if (source.query !== undefined) {
     if (source.type === "sqlserver") {
@@ -769,7 +805,9 @@ async function relationOf(
 }
 
 function catalogQuery(source: DatabaseSource, relation: Relation): string | undefined {
-  if (relation.table === undefined || source.type === "bigquery") return undefined;
+  if (relation.table === undefined || source.type === "bigquery" || source.type === "snowflake") {
+    return undefined;
+  }
   const table = stringLiteral(relation.table);
   const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
   if (source.type === "postgres") {
@@ -785,7 +823,9 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
 }
 
 function primaryKeyQuery(source: DatabaseSource, relation: Relation): string | undefined {
-  if (relation.table === undefined || source.type === "bigquery") return undefined;
+  if (relation.table === undefined || source.type === "bigquery" || source.type === "snowflake") {
+    return undefined;
+  }
   const table = stringLiteral(relation.table);
   const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
   if (source.type === "postgres") {
@@ -807,6 +847,7 @@ const CONNECTION_EXAMPLES: Record<DatabaseSource["type"], string> = {
   sqlserver:
     "the connection string, such as Server=db.example.com,1433;Database=shop;User Id=reader;Password=...;Encrypt=yes",
   bigquery: "the path of a service account key file, such as /etc/hatchmark/bigquery.json",
+  snowflake: "the path of a PEM private key or JSON credential file, or its contents",
   posthog: "a PostHog personal API key with the Query Read scope",
 };
 
@@ -993,10 +1034,11 @@ async function withDatabase<T>(
   use: (connection: DuckDBConnection) => Promise<T>,
   rows = true,
   output?: () => string,
+  projection?: Projection,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await openDatabase(env, name, source, use, rows, output);
+      return await openDatabase(env, name, source, use, rows, output, projection);
     } catch (error) {
       if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
@@ -1011,6 +1053,7 @@ async function openDatabase<T>(
   use: (connection: DuckDBConnection) => Promise<T>,
   rows: boolean,
   output: (() => string) | undefined,
+  projection: Projection | undefined,
 ): Promise<T> {
   const secret = env[source.env];
   if (secret === undefined || secret === "") {
@@ -1022,6 +1065,9 @@ async function openDatabase<T>(
   }
   const writable = output?.();
   if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
+  if (source.type === "snowflake") {
+    return withSnowflake(env, name, source, secret, use, rows, projection);
+  }
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
     throw new DatabaseError(
       "HM2041",
@@ -1148,6 +1194,55 @@ async function openDatabase<T>(
     } finally {
       if (source.type === "sqlserver") await connection.run("ROLLBACK").catch(() => undefined);
     }
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+async function withSnowflake<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: SnowflakeSource,
+  secret: string,
+  use: (connection: DuckDBConnection) => Promise<T>,
+  rows: boolean,
+  projection: Projection | undefined,
+): Promise<T> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  let hidden: string[] = [];
+  const clean = (text: string) => {
+    let out = redact(text, secret, source.type);
+    for (const s of hidden) {
+      if (s.length >= 4) out = out.split(s).join("***");
+    }
+    return out.trim();
+  };
+  try {
+    await connection.run("SET TimeZone = 'UTC'");
+    const statement =
+      source.query !== undefined ? oneStatement(name, source, source.query, true) : undefined;
+    const loaded = await loadSnowflake(connection, {
+      name,
+      source,
+      secret,
+      env,
+      ...(statement !== undefined ? { statement } : {}),
+      rows,
+      ...(projection !== undefined ? { projection } : {}),
+    });
+    hidden = loaded.hidden;
+    return await use(connection);
+  } catch (error) {
+    if (error instanceof DatabaseError) {
+      throw new DatabaseError(
+        error.code,
+        clean(error.message),
+        error.help === undefined ? undefined : clean(error.help),
+      );
+    }
+    throw new DatabaseError("HM2015", clean(`database source "${name}": ${message(error)}`));
   } finally {
     connection.closeSync();
     instance.closeSync();
@@ -1331,7 +1426,13 @@ async function describeRemote(
         source.type !== "bigquery" ||
         relation.statement !== undefined ||
         (relation.declared?.get(name)?.collation ?? null) !== null;
-      if (source.type !== "postgres" && source.type !== "posthog" && type === "VARCHAR" && collated)
+      if (
+        source.type !== "postgres" &&
+        source.type !== "posthog" &&
+        source.type !== "snowflake" &&
+        type === "VARCHAR" &&
+        collated
+      )
         texts.push(name);
       columns.push({ name, type });
       select.push(column);
@@ -1349,7 +1450,12 @@ async function describeRemote(
     select: (only?: readonly string[]) => {
       const picked =
         only === undefined ? select : select.filter((_, i) => only.includes(read[i]?.name ?? ""));
-      const order = primary.length > 0 ? primary : read.map((c) => c.name);
+      const order =
+        primary.length > 0
+          ? primary
+          : source.type === "snowflake" && only !== undefined
+            ? only
+            : read.map((c) => c.name);
       return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} AS hm_src ORDER BY ${order.map((n) => `hm_src.${quote(n)} NULLS LAST`).join(", ")}`;
     },
   };
@@ -1419,7 +1525,7 @@ function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[
   );
 }
 
-type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog">;
+type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog" | "snowflake">;
 
 interface Dialect {
   engine: string;
@@ -1849,6 +1955,7 @@ export function createDatabaseStore(options: {
         fresh = `${final}.${randomUUID()}.tmp`;
         return fresh;
       },
+      kept,
     );
   };
 
@@ -1971,7 +2078,9 @@ export function createDatabaseStore(options: {
     async verify(name, source, use) {
       const copy = await store.copy(name, source);
       checkChars(name, source, headers.get(copy.file)?.chars ?? [], use);
-      if (source.type === "postgres" || source.type === "posthog") return;
+      if (source.type === "postgres" || source.type === "posthog" || source.type === "snowflake") {
+        return;
+      }
       const dialect = DIALECTS[source.type];
       const done = await passedChecks(copy.file);
       const header = headers.get(copy.file);

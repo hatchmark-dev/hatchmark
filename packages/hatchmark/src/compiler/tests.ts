@@ -61,13 +61,12 @@ export function withTestData(project: Project, data: Readonly<Record<string, str
     const source = sources[name];
     if (source === undefined || source.type === "lookup") continue;
     if (isDatabaseSource(source)) {
-      const {
-        type: _,
-        env: _env,
-        query: _query,
-        max_age: _age,
-        ...rest
-      } = source.type === "posthog" ? source : (({ table: _t, read: _r, ...kept }) => kept)(source);
+      const rest = {
+        ...(source.tests !== undefined ? { tests: source.tests } : {}),
+        ...(source.snapshot !== undefined ? { snapshot: source.snapshot } : {}),
+        ...(source.freshness !== undefined ? { freshness: source.freshness } : {}),
+        ...(source.timezone !== undefined ? { timezone: source.timezone } : {}),
+      };
       const type = file.endsWith(".parquet") ? "parquet" : file.endsWith(".json") ? "json" : "csv";
       sources[name] = { ...rest, type, path: file };
     } else if (
