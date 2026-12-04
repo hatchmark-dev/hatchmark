@@ -140,6 +140,7 @@ function failure(message: string): Diagnostic {
 }
 
 const DATA_CODES = new Set([
+  "HM2010",
   "HM2015",
   "HM2016",
   "HM2074",

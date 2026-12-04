@@ -154,7 +154,7 @@ export const CODES = {
   HM2010: {
     title: "data file not found",
     explanation:
-      "A source in hatchmark.yaml points at a file that does not exist. Paths are relative to hatchmark.yaml.",
+      "A source in hatchmark.yaml points at a file that does not exist, or at something that is not a regular file, such as a folder or a pipe. Paths are relative to hatchmark.yaml.",
   },
   HM2011: {
     title: "comparison is turned off",

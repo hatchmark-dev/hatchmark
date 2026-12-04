@@ -4,7 +4,7 @@ import { type FileSource, isLocalGlob } from "../spec/index.js";
 
 export class SourceRefused extends Error {
   constructor(
-    readonly code: "HM2016" | "HM2074",
+    readonly code: "HM2010" | "HM2016" | "HM2074",
     message: string,
     readonly help: string,
   ) {
