@@ -33,6 +33,7 @@ type Handler = (req: {
   json?: unknown;
   text?: string;
   gzip?: boolean;
+  headers?: Record<string, string>;
 };
 
 const closers: (() => void)[] = [];
@@ -65,10 +66,14 @@ async function mock(handler: Handler) {
         res.writeHead(r.status ?? 200, {
           "content-type": "application/json",
           "content-encoding": "gzip",
+          ...(r.headers ?? {}),
         });
         res.end(gzipSync(Buffer.from(payload)));
       } else {
-        res.writeHead(r.status ?? 200, { "content-type": "application/json" });
+        res.writeHead(r.status ?? 200, {
+          "content-type": "application/json",
+          ...(r.headers ?? {}),
+        });
         res.end(payload);
       }
     });
@@ -476,4 +481,66 @@ describe("snowflake adversarial: gzip amplification cap", () => {
       });
     },
   );
+});
+
+describe("snowflake adversarial: Retry-After floor on 429 QueryStatus polls", () => {
+  const rowType: SnowflakeRowType[] = [{ name: "AMOUNT", type: "fixed", precision: 18, scale: 0 }];
+  const retryServer = (retryAfter: string, at: number[]) => {
+    let n = 0;
+    return mock((req) => {
+      const sql = String(req.body.statement ?? "");
+      if (req.method === "POST" && sql.endsWith("LIMIT 0")) {
+        return {
+          json: {
+            resultSetMetaData: { numRows: 0, rowType, partitionInfo: [{ rowCount: 0 }] },
+            data: [],
+          },
+        };
+      }
+      if (req.method === "POST") {
+        return {
+          status: 202,
+          json: { statementHandle: "h", statementStatusUrl: "/api/v2/statements/h" },
+        };
+      }
+      at.push(Date.now());
+      if (n++ === 0) {
+        return {
+          status: 429,
+          headers: { "retry-after": retryAfter },
+          json: {
+            code: "333334",
+            statementHandle: "h",
+            statementStatusUrl: "/api/v2/statements/h",
+          },
+        };
+      }
+      return {
+        json: {
+          statementHandle: "h",
+          resultSetMetaData: { numRows: 1, rowType, partitionInfo: [{ rowCount: 1 }] },
+          data: [["7"]],
+        },
+      };
+    });
+  };
+
+  it("waits at least Retry-After: 3 before polling again", async () => {
+    const at: number[] = [];
+    const s = await retryServer("3", at);
+    const out = await copyAsText({ ...BASE, host: s.host } as SnowflakeSource);
+    expect(out.rows).toEqual([["7"]]);
+    expect((at[1] ?? 0) - (at[0] ?? 0)).toBeGreaterThanOrEqual(2900);
+  });
+
+  it("fails cleanly with HM2041 without a second poll when Retry-After exceeds the deadline", async () => {
+    const at: number[] = [];
+    const s = await retryServer("600", at);
+    const t0 = Date.now();
+    await expect(copyAsText({ ...BASE, host: s.host } as SnowflakeSource)).rejects.toMatchObject({
+      code: "HM2041",
+    });
+    expect(at).toHaveLength(1);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  });
 });
