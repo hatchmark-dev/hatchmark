@@ -1,15 +1,9 @@
-import { constants, createWriteStream } from "node:fs";
-import { type FileHandle, mkdir, open, realpath, rm, stat } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { type FileHandle, mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type FileSource, normalizePath, sourceCompanions } from "../spec/index.js";
-import {
-  insideProject,
-  leavesProject,
-  openableSource,
-  regularFile,
-  SourceRefused,
-} from "./inside.js";
+import { openableSource, openInside } from "./inside.js";
 
 interface Held {
   stamp: string;
@@ -41,54 +35,15 @@ export interface StagedSources {
   close(): Promise<void>;
 }
 
-const shown = (root: string, file: string) => path.relative(root, file).split(path.sep).join("/");
-
-/**
- * Opens file, a regular file inside root, and checks that the file opened is the one its resolved
- * path names: a link swapped between the open and the check is tried once more and then refused
- * with HM2074.
- */
-async function openInside(root: string, file: string, suffix: string): Promise<Opened> {
-  await insideProject(root, file);
-  await regularFile(root, file);
-  for (let attempt = 0; ; attempt++) {
-    const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      const opened = await handle.stat({ bigint: true });
-      const target = await realpath(file);
-      const named = await stat(target, { bigint: true });
-      if (
-        opened.isFile() &&
-        !(await leavesProject(root, target)) &&
-        named.dev === opened.dev &&
-        named.ino === opened.ino
-      ) {
-        return {
-          suffix,
-          handle,
-          identity: [
-            suffix,
-            opened.dev,
-            opened.ino,
-            opened.size,
-            opened.mtimeNs,
-            opened.ctimeNs,
-          ].map(String),
-        };
-      }
-    } catch (error) {
-      await handle.close();
-      throw error;
-    }
-    await handle.close();
-    if (attempt > 0) {
-      throw new SourceRefused(
-        "HM2074",
-        `"${shown(root, file)}" changed while it was read, and the file read is not the one inside the project`,
-        "copy the data file into the project, or point the source at a file inside it",
-      );
-    }
-  }
+async function openIdentified(root: string, file: string, suffix: string): Promise<Opened> {
+  const { handle, opened } = await openInside(root, file);
+  return {
+    suffix,
+    handle,
+    identity: [suffix, opened.dev, opened.ino, opened.size, opened.mtimeNs, opened.ctimeNs].map(
+      String,
+    ),
+  };
 }
 
 export function stagedSources(
@@ -102,7 +57,7 @@ export function stagedSources(
   };
   const openAll = async (root: string, source: FileSource, file: string) => {
     await openableSource(root, source, file);
-    const opened = [await openInside(root, file, "")];
+    const opened = [await openIdentified(root, file, "")];
     try {
       for (const suffix of sourceCompanions(source)) {
         const companion = file + suffix;
@@ -110,7 +65,7 @@ export function stagedSources(
           () => true,
           () => false,
         );
-        if (present) opened.push(await openInside(root, companion, suffix));
+        if (present) opened.push(await openIdentified(root, companion, suffix));
       }
       return opened;
     } catch (error) {

@@ -549,24 +549,34 @@ export async function loadProject(
       continue;
     }
     if (await host.isFile(file)) {
-      let blocked: string | undefined;
+      let blocked: { code: "HM2010" | "HM2074"; message: string; help: string } | undefined;
       for (const suffix of sourceCompanions(source)) {
-        if (blocked === undefined && (await host.notRegularFile?.(`${file}${suffix}`))) {
-          blocked = `${file}${suffix}`;
+        if (blocked !== undefined) break;
+        const companion = `${file}${suffix}`;
+        if (await host.leavesProject?.(companion)) {
+          blocked = {
+            code: "HM2074",
+            message: `"${companion}" leads outside the project through a link`,
+            help: "copy the data file into the project, or point the source at a file inside it",
+          };
+        } else if (await host.notRegularFile?.(companion)) {
+          blocked = {
+            code: "HM2010",
+            message: `"${companion}" is not a regular file`,
+            help: "point the source at a data file; a folder, pipe or device is not read",
+          };
         }
       }
       if (blocked !== undefined) {
         project.missingData.add(name);
         const pointer = `/sources/${name}/path`;
         diagnostics.push({
-          code: "HM2010",
+          ...blocked,
           severity: "error",
-          message: `"${blocked}" is not a regular file`,
           file: CONFIG_FILE,
           pointer,
           ...config.document.locationOf(pointer),
-          help: "point the source at a data file; a folder, pipe or device is not read",
-          docs: docsCommand("HM2010"),
+          docs: docsCommand(blocked.code),
         });
         continue;
       }
