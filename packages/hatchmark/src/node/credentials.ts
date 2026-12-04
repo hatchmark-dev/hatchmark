@@ -41,12 +41,15 @@ export interface Reply {
   headers: import("node:http").IncomingHttpHeaders;
 }
 
+export const MAX_RESPONSE_BYTES = 128 * 1024 * 1024;
+
 export interface Call {
   url: URL;
   method?: string;
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
+  maxBytes?: number;
 }
 
 class Unavailable {
@@ -110,32 +113,62 @@ export function sendThrough(guard: EgressGuard, ca: string | undefined) {
           ? { "content-length": String(Buffer.byteLength(call.body)) }
           : {}),
       };
-      const settle = (error: Error, isUnreachable: boolean) =>
+      const maxBytes = call.maxBytes ?? MAX_RESPONSE_BYTES;
+      let done = false;
+      const settle = (error: Error, isUnreachable: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         reject(Object.assign(error, { unreachable: isUnreachable }));
+      };
       const timer = setTimeout(() => {
         settle(new Error(`no answer from ${url.host} within ${timeoutMs / 1000} s`), true);
         pending?.destroy();
       }, timeoutMs);
       let pending: { destroy(): void } | undefined;
       const collect = (res: import("node:http").IncomingMessage) => {
-        let body = "";
+        const chunks: Buffer[] = [];
+        let bytes = 0;
         const gzipped = res.headers["content-encoding"]?.toLowerCase() === "gzip";
-        const stream = gzipped ? res.pipe(createGunzip()) : res;
-        stream.setEncoding("utf8");
-        stream.on("data", (chunk: string) => {
-          body += chunk;
+        const gunzip = gzipped ? createGunzip({ maxOutputLength: maxBytes }) : undefined;
+        const stream = gunzip !== undefined ? res.pipe(gunzip) : res;
+        const failSize = () => {
+          gunzip?.destroy();
+          res.destroy();
+          settle(new Error(`response from ${url.host} exceeded ${maxBytes} bytes`), false);
+        };
+        stream.on("data", (chunk: Buffer) => {
+          if (done) return;
+          bytes += chunk.length;
+          if (bytes > maxBytes) {
+            failSize();
+            return;
+          }
+          chunks.push(chunk);
         });
         stream.on("end", () => {
-          clearTimeout(timer);
-          resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
+          if (done) return;
+          try {
+            const body = Buffer.concat(chunks, bytes).toString("utf8");
+            done = true;
+            clearTimeout(timer);
+            resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
+          } catch (error) {
+            settle(error instanceof Error ? error : new Error(String(error)), false);
+          }
         });
         stream.on("error", (error) => {
-          clearTimeout(timer);
-          settle(error, false);
+          res.destroy();
+          settle(
+            (error as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE"
+              ? new Error(`response from ${url.host} exceeded ${maxBytes} bytes`)
+              : error,
+            false,
+          );
         });
-        if (gzipped) {
+        if (gunzip !== undefined) {
           res.on("error", (error) => {
-            clearTimeout(timer);
+            gunzip.destroy();
             settle(error, false);
           });
         }

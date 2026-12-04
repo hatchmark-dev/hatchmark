@@ -128,12 +128,14 @@ function epochToTimestamp(raw: string, withTz: boolean): string {
   const unsigned = negative ? raw.slice(1) : raw;
   const [secStr = "0", fracStr = ""] = unsigned.split(".");
   const micros = Number(fracStr.padEnd(6, "0").slice(0, 6));
+  const subMicro = /[1-9]/.test(fracStr.slice(6));
   let totalSeconds = Number(secStr);
   let outMicros = micros;
   if (negative) {
-    if (micros > 0) {
+    const floorMicros = micros + (subMicro ? 1 : 0);
+    if (floorMicros > 0) {
       totalSeconds = -(totalSeconds + 1);
-      outMicros = 1_000_000 - micros;
+      outMicros = 1_000_000 - floorMicros;
     } else {
       totalSeconds = -totalSeconds;
     }
@@ -345,14 +347,15 @@ function parseJsonBody(body: string): SnowflakeApiResponse | undefined {
 }
 
 function errorDetail(body: string, hidden: readonly string[]): { code?: string; detail: string } {
-  const json = parseJsonBody(body);
-  const rawDetail =
+  const cleanBody = redactHidden(body, hidden);
+  const json = parseJsonBody(cleanBody);
+  const detail =
     typeof json?.message === "string" && json.message.trim() !== ""
       ? json.message.trim()
-      : body.trim().slice(0, 300) || "no details";
+      : cleanBody.trim().slice(0, 300) || "no details";
   return {
     ...(typeof json?.code === "string" ? { code: json.code } : {}),
-    detail: redactHidden(rawDetail, hidden),
+    detail,
   };
 }
 
@@ -500,9 +503,9 @@ async function executeStatement(options: {
     return undefined;
   };
 
-  const pollUntilDone = async (initial: Reply, isGet = false): Promise<SnowflakeApiResponse> => {
+  const pollUntilDone = async (initial: Reply, retryUrl?: URL): Promise<SnowflakeApiResponse> => {
     let reply = initial;
-    let polled = isGet;
+    let polled = retryUrl !== undefined;
     let delay = options.pollInitialMs ?? POLL_INITIAL_MS;
     const maxDelay = options.pollMaxMs ?? POLL_MAX_MS;
     const deadline = Date.now() + REQUEST_TIMEOUT_MS;
@@ -511,7 +514,7 @@ async function executeStatement(options: {
       if (progress === undefined) break;
       const statusUrl = progress.statementStatusUrl;
       const handle = progress.statementHandle;
-      if (statusUrl === undefined && handle === undefined) {
+      if (retryUrl === undefined && statusUrl === undefined && handle === undefined) {
         throw new DatabaseError(
           "HM2041",
           `Snowflake at ${origin} returned ${reply.status} without a statementHandle for source "${name}"`,
@@ -522,8 +525,7 @@ async function executeStatement(options: {
         reply.status === 429
           ? retryAfterSeconds([reply.headers["retry-after"]].flat()[0])
           : undefined;
-      const waitMs =
-        retryAfter !== undefined ? Math.min(maxDelay, Math.max(delay, retryAfter * 1000)) : delay;
+      const waitMs = retryAfter !== undefined ? Math.max(delay, retryAfter * 1000) : delay;
       if (Date.now() + waitMs >= deadline) {
         throw new DatabaseError(
           "HM2041",
@@ -533,10 +535,16 @@ async function executeStatement(options: {
       }
       await new Promise((resolve) => setTimeout(resolve, waitMs));
       delay = Math.min(maxDelay, Math.round(delay * 1.5));
-      const pollPath = statusUrl?.startsWith("/api/v2/statements/")
-        ? statusUrl
-        : `/api/v2/statements/${encodeURIComponent(handle as string)}`;
-      reply = await request(new URL(`${origin}${pollPath}`), "GET");
+      const nextUrl =
+        retryUrl ??
+        new URL(
+          `${origin}${
+            statusUrl?.startsWith("/api/v2/statements/")
+              ? statusUrl
+              : `/api/v2/statements/${encodeURIComponent(handle as string)}`
+          }`,
+        );
+      reply = await request(nextUrl, "GET");
       polled = true;
     }
     if (reply.status !== 200) {
@@ -616,7 +624,7 @@ async function executeStatement(options: {
         const partUrl = new URL(
           `${origin}/api/v2/statements/${encodeURIComponent(handle)}?partition=${p}`,
         );
-        const part = await pollUntilDone(await request(partUrl, "GET"), true);
+        const part = await pollUntilDone(await request(partUrl, "GET"), partUrl);
         if (!Array.isArray(part.data)) {
           throw new DatabaseError(
             "HM2041",

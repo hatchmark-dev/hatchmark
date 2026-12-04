@@ -8,7 +8,9 @@ import { gzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
+import { authority, sendThrough } from "../../src/node/credentials.js";
 import { singleStatement } from "../../src/node/database.js";
+import { startEgressGuard } from "../../src/node/egress.js";
 import { createDatabaseStore } from "../../src/node/index.js";
 import {
   formatSnowflakeValue,
@@ -842,5 +844,123 @@ describe("snowflake SQL REST API v2 mock server", () => {
     const okCopy = await runCopy("poll");
     expect(pollGets).toBe(2);
     expect(okCopy.columns).toEqual([{ name: "AMOUNT", type: "DECIMAL(9,2)" }]);
+  });
+
+  it("preserves ?partition=1 across 202 and 429 QueryStatus retries and honours Retry-After minimum", async () => {
+    const numCol: SnowflakeRowType = { name: "AMOUNT", type: "fixed", precision: 18, scale: 0 };
+    for (const progressStatus of [202, 429] as const) {
+      let part1Calls = 0;
+      let retryAt = 0;
+      let retriedAfterMs = 0;
+      const server = await mockSnowflake((req) => {
+        const sql = String(req.body.statement ?? "");
+        if (req.method === "POST" && sql.endsWith("LIMIT 0")) {
+          return {
+            status: 200,
+            json: {
+              statementHandle: "p",
+              resultSetMetaData: {
+                numRows: 0,
+                rowType: [numCol],
+                partitionInfo: [{ rowCount: 0 }],
+              },
+              data: [],
+            },
+          };
+        }
+        if (req.method === "POST") {
+          return {
+            status: 200,
+            json: {
+              statementHandle: "h",
+              resultSetMetaData: {
+                numRows: 4,
+                rowType: [numCol],
+                partitionInfo: [{ rowCount: 2 }, { rowCount: 2 }],
+              },
+              data: [["1"], ["2"]],
+            },
+          };
+        }
+        if (req.path === "/api/v2/statements/h?partition=1") {
+          part1Calls++;
+          if (part1Calls === 1) {
+            retryAt = Date.now();
+            return {
+              status: progressStatus,
+              ...(progressStatus === 429 ? { headers: { "retry-after": "1" } } : {}),
+              json: {
+                code: "333334",
+                statementHandle: "h",
+                statementStatusUrl: "/api/v2/statements/h",
+              },
+            };
+          }
+          retriedAfterMs = Date.now() - retryAt;
+          return { status: 200, gzip: true, json: { data: [["3"], ["4"]] } };
+        }
+        return {
+          status: 200,
+          json: {
+            statementHandle: "h",
+            resultSetMetaData: {
+              numRows: 4,
+              rowType: [numCol],
+              partitionInfo: [{ rowCount: 2 }, { rowCount: 2 }],
+            },
+            data: [["1"], ["2"]],
+          },
+        };
+      });
+
+      const root = await tempDir();
+      const store = createDatabaseStore({ root, env: { SNOWFLAKE_KEY: RSA.privateKey } });
+      try {
+        const copy = await store.copy("orders", {
+          ...BASE_SOURCE,
+          host: server.host,
+          table: "ORDERS",
+          read: "copy",
+        });
+        const inst = await DuckDBInstance.create(":memory:");
+        const conn = await inst.connect();
+        try {
+          const vals = (
+            await conn.runAndReadAll(
+              `SELECT AMOUNT::VARCHAR FROM read_parquet('${path.join(root, copy.file)}') ORDER BY AMOUNT`,
+            )
+          )
+            .getRows()
+            .map((r) => r[0]);
+          expect(vals).toEqual(["1", "2", "3", "4"]);
+        } finally {
+          conn.closeSync();
+          inst.closeSync();
+        }
+        expect(part1Calls).toBe(2);
+        if (progressStatus === 429) expect(retriedAfterMs).toBeGreaterThanOrEqual(900);
+      } finally {
+        await store.close();
+      }
+    }
+  });
+
+  it("caps decompressed gzip bytes in sendThrough without throwing unhandled errors", async () => {
+    const bomb = gzipSync(Buffer.alloc(32 * 1024, 120));
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+      res.end(bomb);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    servers.push(server);
+    const url = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/part`);
+    const guard = await startEgressGuard([authority(url)], {}, { blockLinkLocal: true });
+    try {
+      await expect(sendThrough(guard, undefined)({ url, maxBytes: 4096 })).rejects.toThrow(
+        /exceeded 4096 bytes/,
+      );
+    } finally {
+      await guard.close();
+    }
   });
 });
