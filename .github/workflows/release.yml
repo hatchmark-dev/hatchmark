@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  HATCHMARK_TELEMETRY_DISABLED: "1"
   IMAGE: ghcr.io/hatchmark-dev/hatchmark
   DESCRIPTION: Open-source BI for people and agents. Runs hatchmark serve to rebuild and serve your dashboards on a schedule.
   NPM_PACKAGES: "@hatchmark/render hatchmark @hatchmark/elements @hatchmark/react"
