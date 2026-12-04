@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { Agent, request } from "node:http";
 import { isIP } from "node:net";
 import { connect as tlsConnect } from "node:tls";
+import { createGunzip } from "node:zlib";
 import type {
   AWS_CREDENTIAL_SOURCES,
   AZURE_CREDENTIAL_SOURCES,
@@ -118,18 +119,26 @@ export function sendThrough(guard: EgressGuard, ca: string | undefined) {
       let pending: { destroy(): void } | undefined;
       const collect = (res: import("node:http").IncomingMessage) => {
         let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk: string) => {
+        const gzipped = res.headers["content-encoding"]?.toLowerCase() === "gzip";
+        const stream = gzipped ? res.pipe(createGunzip()) : res;
+        stream.setEncoding("utf8");
+        stream.on("data", (chunk: string) => {
           body += chunk;
         });
-        res.on("end", () => {
+        stream.on("end", () => {
           clearTimeout(timer);
           resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
         });
-        res.on("error", (error) => {
+        stream.on("error", (error) => {
           clearTimeout(timer);
           settle(error, false);
         });
+        if (gzipped) {
+          res.on("error", (error) => {
+            clearTimeout(timer);
+            settle(error, false);
+          });
+        }
       };
       if (url.protocol === "http:") {
         const req = request(
