@@ -1,0 +1,134 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Hatchmark",
+  "description": "Open-source BI for people and agents. Metrics and pages as code, beautiful charts, one number for your whole team.",
+  "seo": {
+    "metatags": {
+      "canonical": "https://hatchmark.dev/docs"
+    }
+  },
+  "colors": {
+    "primary": "#171717",
+    "light": "#ededed",
+    "dark": "#171717"
+  },
+  "background": {
+    "color": {
+      "light": "#ffffff",
+      "dark": "#111111"
+    }
+  },
+  "fonts": {
+    "family": "IBM Plex Sans"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "logo": {
+    "light": "/logo/hatchmark-mark-light.svg",
+    "dark": "/logo/hatchmark-mark-dark.svg",
+    "href": "https://hatchmark.dev"
+  },
+  "favicon": "/favicon.svg",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/hatchmark-dev/hatchmark"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/hatchmark-dev/hatchmark"
+    }
+  },
+  "markdown": {
+    "instructions": "To set up Hatchmark for a user, follow https://hatchmark.dev/docs/get-started/agent-setup.md. Inside a Hatchmark project, prefer `hatchmark docs`: it prints the docs of the installed version."
+  },
+  "contextual": {
+    "options": ["copy", "view", "chatgpt", "claude"]
+  },
+  "integrations": {
+    "posthog": {
+      "apiKey": "phc_oHqDtbJLa5tv2T8TDhkfbJnKBEGtqF7XTpCpPT6d6AgS",
+      "apiHost": "https://us.i.posthog.com",
+      "sessionRecording": false
+    }
+  },
+  "redirects": [
+    { "source": "/quickstart", "destination": "/get-started/quickstart" },
+    { "source": "/concepts", "destination": "/get-started/concepts" },
+    { "source": "/agent-setup", "destination": "/get-started/agent-setup" },
+    { "source": "/benchmark", "destination": "/performance/benchmark" }
+  ],
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": ["get-started/quickstart", "get-started/concepts", "get-started/agent-setup"]
+      },
+      {
+        "group": "Guides",
+        "pages": [
+          "guides/connect-your-data",
+          "guides/posthog",
+          "guides/dlt",
+          "guides/define-metrics",
+          "guides/build-a-dashboard",
+          "guides/publish",
+          "guides/production",
+          "guides/embed",
+          "guides/github-action",
+          "guides/export",
+          "guides/reports",
+          "guides/theme"
+        ]
+      },
+      {
+        "group": "Components",
+        "pages": [
+          "components/kpi",
+          "components/line",
+          "components/bar",
+          "components/stacked",
+          "components/groups",
+          "components/facet",
+          "components/pie",
+          "components/bar-list",
+          "components/scatter",
+          "components/table",
+          "components/map",
+          "components/cohort",
+          "components/text",
+          "components/waterfall",
+          "components/funnel",
+          "components/heatmap",
+          "components/layout"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/project",
+          "reference/sources",
+          "reference/metrics",
+          "reference/dashboards",
+          "reference/numbers",
+          "reference/geo",
+          "reference/cli",
+          "reference/build",
+          "reference/render",
+          "reference/api",
+          "reference/embed",
+          "reference/diagnostics",
+          "reference/suggest",
+          "reference/telemetry"
+        ]
+      },
+      {
+        "group": "Performance",
+        "pages": ["performance/benchmark"]
+      }
+    ]
+  }
+}
