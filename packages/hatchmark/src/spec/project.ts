@@ -26,6 +26,7 @@ import {
   type ProjectConfig,
   projectConfigSchema,
   type RemoteSource,
+  sourceCompanions,
 } from "./config.js";
 import { type Dashboard, dashboardSchema, type ReportPdf, reportSchema } from "./dashboard.js";
 import { KEYWORDS } from "./expr.js";
@@ -300,6 +301,11 @@ export interface ProjectHost {
    */
   leavesProject?(file: string): Promise<boolean>;
   /**
+   * Optional: whether the path exists but is not a regular file, such as a folder or a pipe, found
+   * without opening it. Hosts without such entries leave it out.
+   */
+  notRegularFile?(file: string): Promise<boolean>;
+  /**
    * Up to the first bytes of a file decoded as UTF-8, and whether that is the whole file; undefined
    * when it cannot be read.
    */
@@ -543,6 +549,27 @@ export async function loadProject(
       continue;
     }
     if (await host.isFile(file)) {
+      let blocked: string | undefined;
+      for (const suffix of sourceCompanions(source)) {
+        if (blocked === undefined && (await host.notRegularFile?.(`${file}${suffix}`))) {
+          blocked = `${file}${suffix}`;
+        }
+      }
+      if (blocked !== undefined) {
+        project.missingData.add(name);
+        const pointer = `/sources/${name}/path`;
+        diagnostics.push({
+          code: "HM2010",
+          severity: "error",
+          message: `"${blocked}" is not a regular file`,
+          file: CONFIG_FILE,
+          pointer,
+          ...config.document.locationOf(pointer),
+          help: "point the source at a data file; a folder, pipe or device is not read",
+          docs: docsCommand("HM2010"),
+        });
+        continue;
+      }
       if (source.type === "csv" && source.header !== false) {
         const header = await readCsvHeader(host, file, source.delimiter ?? ",");
         if (header === "too-long") {

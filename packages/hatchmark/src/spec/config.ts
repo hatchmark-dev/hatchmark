@@ -174,6 +174,12 @@ export function isRemotePath(file: string): boolean {
   return /^[a-z0-9]+:\/\//.test(file);
 }
 
+/** The suffixes of the files beside a DuckDB or SQLite source that its engine reads with it. */
+export function sourceCompanions(source: FileSource): string[] {
+  if (source.type === "duckdb") return [".wal"];
+  return source.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
+}
+
 /** A file source in the project whose path DuckDB would read as a glob (HM2016). */
 export function isLocalGlob(source: FileSource): boolean {
   return GLOB_CHARACTERS.test(source.path) && !isRemotePath(source.path);

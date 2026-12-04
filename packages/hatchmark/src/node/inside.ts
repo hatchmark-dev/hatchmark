@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { type FileSource, isLocalGlob } from "../spec/index.js";
 
@@ -23,6 +23,24 @@ export async function leavesProject(root: string, file: string): Promise<boolean
   ]);
   if (base === undefined || target === undefined) return false;
   return target !== base && !target.startsWith(base + path.sep);
+}
+
+/** Whether file exists but is not a regular file, such as a folder or a pipe. Never opens it. */
+export function notRegularFile(file: string): Promise<boolean> {
+  return stat(file).then(
+    (s) => !s.isFile(),
+    () => false,
+  );
+}
+
+/** Rejects with SourceRefused (HM2010) when file exists but is not a regular file. */
+export async function regularFile(root: string, file: string): Promise<void> {
+  if (!(await notRegularFile(file))) return;
+  throw new SourceRefused(
+    "HM2010",
+    `"${path.relative(root, file).split(path.sep).join("/")}" is not a regular file`,
+    "point the source at a data file; a folder, pipe or device is not read",
+  );
 }
 
 /** Rejects with SourceRefused (HM2074) when file leads outside root through a link. */
