@@ -700,12 +700,6 @@ function planBlockAt(
   { block, index, pointer }: PlacedBlock,
 ): { block?: BlockPlan; queries: PlannedQuery[]; diagnostics: Diagnostic[] } {
   const id = blockId(block, index);
-  const ctx: Context = {
-    ...dashboard,
-    params: dashboard.params.filter(
-      (p) => p.kind !== "select" || p.crossfilter?.includes(id) !== true,
-    ),
-  };
   if (!(PLANNED_BLOCK_TYPES as readonly string[]).includes(block.type)) {
     return {
       queries: [],
@@ -714,9 +708,9 @@ function planBlockAt(
           code: "HM4002",
           severity: "warning",
           message: `${block.type} blocks are not built yet; block "${id}" is left out`,
-          file: ctx.file.file,
+          file: dashboard.file.file,
           pointer,
-          ...ctx.file.document.locationOf(pointer),
+          ...dashboard.file.document.locationOf(pointer),
           help: "keep it and build without it, or use a block type this version builds",
           docs: docsCommand("HM4002"),
         },
@@ -724,7 +718,28 @@ function planBlockAt(
     };
   }
 
-  const shown = [...new Set([...shownMetrics(ctx, block), ...titleMetrics(block.title)])];
+  const shown = [...new Set([...shownMetrics(dashboard, block), ...titleMetrics(block.title)])];
+  const category = dashboard.category(block)?.source;
+  const heatmapCategory =
+    block.type === "heatmap"
+      ? heatmapCategorySources(block, dashboard.metrics, dashboard.sources, dashboard.columns)
+      : [];
+  const blockSources = [
+    ...new Set([
+      ...metricTables(dashboard, shown),
+      ...(category === undefined ? [] : [category]),
+      ...(heatmapCategory.length === 1 ? [heatmapCategory[0] as string] : []),
+    ]),
+  ].filter((s) => Object.hasOwn(dashboard.sources, s));
+  const ctx: Context = {
+    ...dashboard,
+    params: dashboard.params.filter(
+      (p) =>
+        p.kind !== "select" ||
+        p.crossfilter === undefined ||
+        (!p.crossfilter.includes(id) && blockSources.every((s) => p.sources.includes(s))),
+    ),
+  };
   for (const name of shown) {
     const tables = new Set(
       leaves(name, ctx.metrics).flatMap((leaf) => {
