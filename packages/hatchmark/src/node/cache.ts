@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants, createReadStream } from "node:fs";
+import { constants, createWriteStream } from "node:fs";
 import {
   access,
-  copyFile,
+  type FileHandle,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   rename,
@@ -12,6 +13,7 @@ import {
   stat,
 } from "node:fs/promises";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { VERSION } from "@hatchmark/render/version.js";
@@ -31,9 +33,10 @@ import {
   normalizePath,
   type ProjectConfig,
   planningSources,
+  sourceCompanions,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { insideProject, openableSource } from "./inside.js";
+import { openableSource, openInside } from "./inside.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -137,12 +140,30 @@ async function engineFingerprint(duckdb: string): Promise<string> {
   return sha256(`${await engineHash}\n${duckdb}`);
 }
 
-async function hashFile(file: string): Promise<{ bytes: number; sha256: string }> {
+async function hashFile(
+  handle: FileHandle,
+  copy?: string,
+): Promise<{ bytes: number; sha256: string }> {
   const hash = createHash("sha256");
   let bytes = 0;
-  for await (const chunk of createReadStream(file)) {
-    hash.update(chunk as Buffer);
-    bytes += (chunk as Buffer).length;
+  const read = handle.createReadStream({ start: 0, autoClose: false });
+  const count = (chunk: Buffer) => {
+    hash.update(chunk);
+    bytes += chunk.length;
+  };
+  if (copy === undefined) {
+    for await (const chunk of read) count(chunk as Buffer);
+  } else {
+    await pipeline(
+      read,
+      async function* (chunks: AsyncIterable<Buffer>) {
+        for await (const chunk of chunks) {
+          count(chunk);
+          yield chunk;
+        }
+      },
+      createWriteStream(copy, { flags: "wx" }),
+    );
   }
   return { bytes, sha256: hash.digest("hex") };
 }
@@ -302,18 +323,20 @@ export async function createCachedExecutor(options: {
         if (snapshotting && copyPath(root, state, file) !== original) {
           throw new Error(`${file} would share its snapshot with a database copy`);
         }
-        if (!generated) await insideProject(root, original);
-        if (!snapshotting) return { source, file, ...(await hashFile(original)) };
-        await stat(original);
-        const copy = path.join(snapshot, ...file.split("/"));
+        const handle = generated ? await open(original) : (await openInside(root, original)).handle;
         try {
-          snapshotted = true;
-          await mkdir(path.dirname(copy), { recursive: true });
-          await copyFile(original, copy, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
-          return { source, file, ...(await hashFile(copy)) };
-        } catch (error) {
-          turnOff(failure(`copying ${file} into ${shownPath(root, scratch)}`, error));
-          throw error;
+          if (!snapshotting) return { source, file, ...(await hashFile(handle)) };
+          const copy = path.join(snapshot, ...file.split("/"));
+          try {
+            snapshotted = true;
+            await mkdir(path.dirname(copy), { recursive: true });
+            return { source, file, ...(await hashFile(handle, copy)) };
+          } catch (error) {
+            turnOff(failure(`copying ${file} into ${shownPath(root, scratch)}`, error));
+            throw error;
+          }
+        } finally {
+          await handle.close();
         }
       })();
       fingerprints.set(memo, found);
@@ -340,9 +363,7 @@ export async function createCachedExecutor(options: {
         }
         await openableSource(root, s, path.join(root, ...normalizePath(s.path).split("/")));
         out.push(await fingerprint(name, normalizePath(s.path)));
-        const companions =
-          s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
-        for (const companion of companions) {
+        for (const companion of sourceCompanions(s)) {
           const file = `${normalizePath(s.path)}${companion}`;
           const present = await stat(path.join(root, ...file.split("/"))).then(
             () => true,

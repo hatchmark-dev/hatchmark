@@ -342,8 +342,9 @@ The tests run against S3-compatible, GCS-compatible and Azure emulators, not the
 A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query from PostgreSQL, from MySQL or
 MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
 (`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). A
-`bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)), and a `posthog` source the result
-of a HogQL query in PostHog (see [PostHog](#posthog)). Metrics use it exactly like a file source.
+`bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)), a `snowflake` source reads
+Snowflake (see [Snowflake](#snowflake)), and a `posthog` source the result of a HogQL query in
+PostHog (see [PostHog](#posthog)). Metrics use it exactly like a file source.
 
 ```yaml
 sources:
@@ -652,6 +653,74 @@ are checked only when BigQuery declares a collation for them; every text column 
 a dashboard groups or filters is checked, which runs one more query job per copy. Remove the
 collation in the query to compare by bytes, such as `SELECT COLLATE(region, '') AS region`.
 
+### Snowflake
+
+A `snowflake` source reads a table, a view or a SQL query from Snowflake over the Snowflake SQL
+REST API v2 with key-pair JWT authentication. No native driver or DuckDB extension download is
+required. `read` takes `window` (default) or `copy`.
+
+```yaml
+sources:
+  orders:
+    type: snowflake
+    env: SNOWFLAKE_PRIVATE_KEY
+    account: acme-analytics
+    user: HATCHMARK_READER
+    warehouse: ANALYTICS_WH
+    database: PROD
+    schema: PUBLIC
+    role: ANALYST
+    table: ORDERS
+  signups:
+    type: snowflake
+    env: SNOWFLAKE_PRIVATE_KEY
+    account: acme-analytics
+    user: HATCHMARK_READER
+    warehouse: ANALYTICS_WH
+    database: PROD
+    schema: GROWTH
+    query: SELECT user_id, plan, created_at FROM signups WHERE created_at >= '2024-01-01'
+    max_age:
+      hours: 1
+```
+
+| Option      | Meaning                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `account`   | Required. The Snowflake account identifier, such as `acme-analytics` or `xy12345.us-east-1`.                                               |
+| `user`      | The Snowflake login user for key-pair authentication. Optional when the JSON credential in `env` includes `user`.                          |
+| `warehouse` | The Snowflake virtual warehouse that runs the queries.                                                                                     |
+| `database`  | The default database for unqualified table names.                                                                                          |
+| `schema`    | The default schema for unqualified table names.                                                                                            |
+| `role`      | The Snowflake role for the session.                                                                                                        |
+| `host`      | Custom Snowflake endpoint URL (for example PrivateLink). Default: `https://<account>.snowflakecomputing.com` (underscores become hyphens). |
+| `table`     | A table or view as `table`, `schema.table` or `database.schema.table`. Set `table` or `query`.                                             |
+| `query`     | Instead of `table`: one Snowflake SQL `SELECT`. Set `table` or `query`.                                                                    |
+
+`env`, `max_age`, `read`, `timezone`, `freshness` and `snapshot` work as for the other database sources.
+
+**Credentials.** The variable that `env` names holds one of:
+
+- the path of a PKCS#8 RSA PEM private key file (such as `/etc/hatchmark/rsa_key.p8`), with `user` set on the source;
+- the PEM private key text itself (literal `\n` escapes are accepted);
+- a JSON object or the path of a JSON file holding `private_key` (or `private_key_path`), optional `user`, and optional `passphrase` for encrypted keys.
+
+Register the corresponding RSA public key on the Snowflake user (`ALTER USER ... SET RSA_PUBLIC_KEY = '...'`). Hatchmark reads only the variable `env` names and ignores local SnowSQL or Snowflake CLI configuration files. Diagnostics replace private keys, passphrases and signed tokens with `***`.
+
+**How it reads.** `check` probes column names and types with `LIMIT 0` without fetching rows. `build` runs a projected `SELECT` over the SQL REST API v2: with `read: window`, only the columns the dashboards read are selected from Snowflake, so unused wide columns never leave the warehouse. Asynchronous queries (`202 Accepted`) are polled until completion and multi-partition results (including gzip-compressed partitions) are assembled automatically. Requests honour `HTTPS_PROXY`, `NO_PROXY` and `HATCHMARK_CA_FILE`.
+
+| Snowflake type                                          | Read as                    | Numbers rule                                                                                             |
+| ------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `NUMBER(p,0)` with p ≤ 18                               | `BIGINT`                   | Summed exactly (as `HUGEINT`).                                                                           |
+| `NUMBER(p,s)`, `DECIMAL(p,s)`, `INT`, `BIGINT` (p ≤ 38) | `DECIMAL(p,s)`             | Exact, summed in at most 38 digits. Precision or scale above 38 fails with `HM2043`; cast it in `query`. |
+| `FLOAT`, `FLOAT4`, `FLOAT8`, `DOUBLE`, `REAL`           | `DOUBLE`                   | Float rules (`HM4004`).                                                                                  |
+| `BOOLEAN`                                               | `BOOLEAN`                  |                                                                                                          |
+| `DATE`                                                  | `DATE`                     | A calendar date.                                                                                         |
+| `TIMESTAMP_NTZ`                                         | `TIMESTAMP`                | Wall-clock time in the source's `timezone` (default UTC); keeps microseconds.                            |
+| `TIMESTAMP_LTZ`, `TIMESTAMP_TZ`                         | `TIMESTAMP WITH TIME ZONE` | An instant in UTC; keeps microseconds.                                                                   |
+| `VARCHAR`, `STRING`, `TEXT`, `CHAR`, `TIME`             | `VARCHAR`                  | Text, compared by bytes.                                                                                 |
+| `VARIANT`, `OBJECT`, `ARRAY`, `GEOGRAPHY`, `GEOMETRY`   | `VARCHAR`                  | JSON or well-known text.                                                                                 |
+| `BINARY`                                                | `BLOB`                     | A metric that uses one fails `check` with `HM2043`.                                                      |
+
 ### PostHog
 
 A `posthog` source reads the result of one HogQL query from PostHog Cloud or a self-hosted PostHog
@@ -666,7 +735,7 @@ sources:
     env: POSTHOG_API_KEY
     host: https://eu.posthog.com
     project: 12345
-    query: SELECT toDate(timestamp, 'Europe/London') AS day, count() AS signups FROM events WHERE event = 'signed_up' GROUP BY day
+    query: SELECT toDate(toTimeZone(timestamp, 'Europe/London')) AS day, count() AS signups FROM events WHERE event = 'signed_up' GROUP BY day
 ```
 
 | Option    | Meaning                                                                                                                                                               |
@@ -709,7 +778,7 @@ rejects with `HM2051` and PostHog's message. The key is replaced with `***` in e
 
 Hatchmark asks PostHog to run the query in UTC, so date functions and date literals without a zone use
 UTC, not the PostHog project's time zone that PostHog's SQL editor uses. Name the zone, such as
-`toDate(timestamp, 'America/New_York')`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
+`toDate(toTimeZone(timestamp, 'America/New_York'))`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
 
 ### Checking without a connection
 

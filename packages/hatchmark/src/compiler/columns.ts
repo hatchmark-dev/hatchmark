@@ -1,7 +1,7 @@
 import { closestMatch, type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { foldColumn } from "../spec/columns.js";
 import { type Filter, leafBlocks, type Project } from "../spec/index.js";
-import type { PlannedQuery, QueryPlan } from "./plan.js";
+import type { PlannedDimension, PlannedQuery, QueryPlan } from "./plan.js";
 import { planDashboard } from "./planner.js";
 
 /**
@@ -95,6 +95,14 @@ export function queryColumns(queries: readonly PlannedQuery[]): Record<string, s
       if (f.op === "in_table" || f.op === "not_in_table") add(f.table, f.key);
     }
   };
+  const dimension = (source: string, d: PlannedDimension) => {
+    add(source, d.column);
+    if (d.kind === "time") filters(source, d.filters ?? []);
+    if (d.kind === "cohort") {
+      add(source, d.entity);
+      filters(source, d.filters);
+    }
+  };
   for (const q of queries) {
     const s = q.source;
     if (!out.has(s)) out.set(s, new Set());
@@ -107,14 +115,9 @@ export function queryColumns(queries: readonly PlannedQuery[]): Record<string, s
         filters(s, set.filters);
       }
     }
-    for (const d of q.dimensions) {
-      add(s, d.column);
-      if (d.kind === "time") filters(s, d.filters ?? []);
-      if (d.kind === "cohort") {
-        add(s, d.entity);
-        filters(s, d.filters);
-      }
-    }
+    for (const d of q.dimensions) dimension(s, d);
+    for (const d of q.among?.dimensions ?? []) dimension(s, d);
+    filters(s, q.where ?? []);
     add(s, q.window.column);
     for (const h of q.window.horizons ?? []) add(h.source, h.column);
     for (const p of q.params) {
@@ -139,12 +142,13 @@ export function projectColumns(
   project: Project,
   ...extra: readonly Project[]
 ): Record<string, string[] | null> {
-  const plans = [project, ...extra].flatMap((p) =>
-    [...p.dashboards.keys()].flatMap((name) => {
-      const { plan } = planDashboard(p, name);
+  const plans = [project, ...extra].flatMap((p) => {
+    const crossed: Project = p.crossfilter === true ? p : { ...p, crossfilter: true };
+    return [...crossed.dashboards.keys()].flatMap((name) => {
+      const { plan } = planDashboard(crossed, name);
       return plan === undefined ? [] : [plan];
-    }),
-  );
+    });
+  });
   const out = queryColumns(plans.flatMap((p) => p.queries));
   const add = (source: string, column: string | undefined) => {
     const set = out[source];

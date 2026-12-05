@@ -3,7 +3,7 @@ import { type FileHandle, open, readdir, readFile, realpath, stat } from "node:f
 import path from "node:path";
 import type { ProjectHost } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { leavesProject } from "./inside.js";
+import { leavesProject, notRegularFile } from "./inside.js";
 
 const REGION_VALUES = 10_000;
 
@@ -54,6 +54,7 @@ export function nodeProjectHost(
       }
     },
     leavesProject: (file) => leavesProject(root, resolve(file)),
+    notRegularFile: (file) => notRegularFile(resolve(file)),
     async readAsset(file, bytes) {
       const [base, target] = await Promise.all([
         realpath(root).catch(() => undefined),

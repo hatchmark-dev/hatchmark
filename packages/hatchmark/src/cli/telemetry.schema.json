@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hatchmark telemetry batch",
+  "description": "The request body the hatchmark CLI posts to https://api.hatchmark.dev/v1/telemetry, as docs/reference/telemetry.md describes it.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    }
+  },
+  "required": ["id", "events"],
+  "additionalProperties": false,
+  "$defs": {
+    "event": {
+      "type": "object",
+      "properties": {
+        "uuid": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "command": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z-]{0,31}$"
+        },
+        "codes": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^HM\\d{4}$"
+          }
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+        },
+        "os": {
+          "type": "string",
+          "pattern": "^[a-z0-9]{1,16}$"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "agent": {
+          "type": "boolean"
+        }
+      },
+      "required": ["uuid", "command", "codes", "version", "os", "duration_ms", "agent"],
+      "additionalProperties": false
+    }
+  }
+}

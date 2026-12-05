@@ -17,8 +17,8 @@ The flow is always the same: write the files, `hatchmark check` them, `hatchmark
 
 ## Sources
 
-A source is a CSV, Parquet, JSON, DuckDB or SQLite file, a file in cloud storage, or a table in
-PostgreSQL, MySQL, SQL Server or BigQuery, or the result of a HogQL query in PostHog.
+A source is a CSV, Parquet, JSON, DuckDB or SQLite file, a file in cloud storage, a table in
+PostgreSQL, MySQL, SQL Server, BigQuery or Snowflake, or the result of a HogQL query in PostHog.
 `hatchmark data describe <source>` shows its columns.
 
 ## Metrics

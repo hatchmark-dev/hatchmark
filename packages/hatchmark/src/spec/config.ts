@@ -174,6 +174,12 @@ export function isRemotePath(file: string): boolean {
   return /^[a-z0-9]+:\/\//.test(file);
 }
 
+/** The suffixes of the files beside a DuckDB or SQLite source that its engine reads with it. */
+export function sourceCompanions(source: FileSource): string[] {
+  if (source.type === "duckdb") return [".wal"];
+  return source.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
+}
+
 /** A file source in the project whose path DuckDB would read as a glob (HM2016). */
 export function isLocalGlob(source: FileSource): boolean {
   return GLOB_CHARACTERS.test(source.path) && !isRemotePath(source.path);
@@ -587,6 +593,87 @@ const posthogHost = z
       'is PostHog\'s ingestion host, which does not answer queries; use "https://us.posthog.com" or "https://eu.posthog.com"',
   });
 
+const snowflakeAccount = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]$/, {
+  error: 'must be a Snowflake account identifier, such as "acme-analytics" or "xy12345.us-east-1"',
+});
+
+const snowflakeIdentifier = z.string().regex(/^[^"'`\\\s;]+$/, {
+  error: "must be a Snowflake identifier without quotes or spaces",
+});
+
+const snowflakeTableName = z.string().regex(/^[^."'`\\\s;]+(\.[^."'`\\\s;]+){0,2}$/, {
+  error:
+    'must be table, schema.table or database.schema.table, such as "orders" or "PUBLIC.ORDERS"',
+});
+
+const snowflakeHost = z.string().refine(
+  (text) => {
+    const url = URL.parse(text);
+    return (
+      url !== null &&
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      url.username === "" &&
+      url.password === "" &&
+      url.search === "" &&
+      url.hash === "" &&
+      !text.includes("?") &&
+      !text.includes("#")
+    );
+  },
+  {
+    error:
+      'must be the URL of a Snowflake endpoint, such as "https://acme-analytics.snowflakecomputing.com"',
+  },
+);
+
+const snowflakeSource = z
+  .strictObject({
+    type: z.literal("snowflake"),
+    ...databaseOptions,
+    env: envName.meta({
+      description:
+        "The environment variable that holds the credential: a path to a PEM private key or JSON credential file, or the PEM private key or JSON itself, such as SNOWFLAKE_PRIVATE_KEY.",
+    }),
+    account: snowflakeAccount.meta({
+      description:
+        'The Snowflake account identifier, such as "acme-analytics" or "xy12345.us-east-1".',
+    }),
+    user: snowflakeIdentifier.optional().meta({
+      description:
+        "The Snowflake login user for key-pair authentication. Optional when the credential JSON in env includes user.",
+    }),
+    warehouse: snowflakeIdentifier.optional().meta({
+      description: "The Snowflake virtual warehouse that runs the queries.",
+    }),
+    database: snowflakeIdentifier.optional().meta({
+      description: "The default Snowflake database for unqualified table names.",
+    }),
+    schema: snowflakeIdentifier.optional().meta({
+      description: "The default Snowflake schema for unqualified table names.",
+    }),
+    role: snowflakeIdentifier.optional().meta({
+      description: "The Snowflake role used for the session.",
+    }),
+    host: snowflakeHost.optional().meta({
+      description:
+        "Custom Snowflake endpoint URL (for example PrivateLink). Default: https://<account>.snowflakecomputing.com.",
+    }),
+    table: snowflakeTableName.optional().meta({
+      description:
+        "The table or view to read, as table, schema.table or database.schema.table. Set table or query.",
+    }),
+    query: z.string().min(1).optional().meta({
+      description: "A Snowflake SQL SELECT that Snowflake runs. Set table or query.",
+    }),
+    read: z
+      .enum(["window", "copy"])
+      .optional()
+      .meta({
+        description: `How much of the source the local copy holds. "window": ${readCopy.window}. "copy": ${readCopy.copy}.`,
+      }),
+  })
+  .meta({ description: "A table, view or query in Snowflake." });
+
 const posthogSource = z
   .strictObject({
     type: z.literal("posthog"),
@@ -664,6 +751,7 @@ export const sourceSchema = z
     mysqlSource,
     sqlserverSource,
     bigquerySource,
+    snowflakeSource,
     posthogSource,
     lookupSource,
   ])
@@ -681,7 +769,7 @@ export type FileSource = Extract<
 >;
 export type DatabaseSource = Extract<
   Source,
-  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" | "posthog" }
+  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" | "snowflake" | "posthog" }
 >;
 /** A CSV, Parquet or JSON source whose path is in cloud storage. */
 export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
@@ -702,6 +790,7 @@ export function isDatabaseSource(source: Source | undefined): source is Database
     source?.type === "mysql" ||
     source?.type === "sqlserver" ||
     source?.type === "bigquery" ||
+    source?.type === "snowflake" ||
     source?.type === "posthog"
   );
 }
