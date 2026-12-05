@@ -284,8 +284,8 @@ claude mcp add hatchmark -- npx hatchmark mcp --cwd /path/to/project
 
 ## init
 
-`hatchmark init [dir] [--template minimal] [--force]` creates a project. It writes the same files
-every time, and never runs git or installs packages.
+`hatchmark init [dir] [--template minimal] [--name <name>] [--force]` creates a project. It writes
+the same files every time, and never runs git or installs packages.
 
 | Writes                                  | Notes                                                                                         |
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -297,6 +297,9 @@ every time, and never runs git or installs packages.
 | `compose.yaml`, `hatchmark.env.example` | A production setup ([production](../guides/production.md#docker-compose)). Never overwritten. |
 | `.gitignore`                            | Adds `hatchmark.env`. Merged, never overwritten.                                              |
 
+- `--name` sets `name` in `hatchmark.yaml`, the project name shown above each page title
+  ([project.md](project.md)). Without it, `hatchmark.yaml` has no name, pages lead with their own
+  title, and the result says so.
 - A file init would overwrite is HM0004 unless you pass `--force`, which overwrites only files init
   writes. Init never writes through a symlink.
 - Init never changes `CLAUDE.md`; when it doesn't include `@AGENTS.md`, the result says so.

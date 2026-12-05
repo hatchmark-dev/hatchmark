@@ -96,6 +96,9 @@ reads. Its JSON Schema ships in the package as `schema/block-1.schema.json`.
   window is a reason such as `"no_data"`, never 0.
 - `block.pick` lists the `keys` a reader can pick in the block, in the order it draws them, with the
   pick filter's `id` and `label`; a key is `null` where picking it would not apply.
+- `block.unfiltered` lists the labels of the page's select filters that leave the block as it is,
+  as its "Not filtered by" line names them. It is absent when every select filters the block, and on
+  a report.
 - `state.cleared` names a requested pick that the other filters leave with no rows: the payload
   shows the block without it, as the page drops it.
 - Payloads are the same for the same state of the same build, except `freshness`.
