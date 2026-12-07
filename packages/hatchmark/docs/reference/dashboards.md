@@ -148,6 +148,15 @@ and segments, so a finding stays true whichever the reader picks. See
 [References in titles](../components/text.md#references-in-titles). A group's title takes none
 (HM3007).
 
+### subtitle
+
+- **Type:** `false` or non-empty string
+- **Default:** auto-generated subtitle
+
+Overrides the card subtitle under the title. Omit `subtitle` to keep the auto-generated subtitle,
+set `subtitle: false` to omit the subtitle line, or pass a string to show custom text. Every block
+takes it except `kpi`, `text` and `group`.
+
 ### span
 
 - **Type:** 1–12

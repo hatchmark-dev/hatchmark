@@ -46,6 +46,14 @@ const blockCommon = {
     .meta({ description: "Width in a 12-column grid." }),
 };
 
+const subtitle = z
+  .union([z.literal(false), z.string().regex(/\S/).trim()])
+  .optional()
+  .meta({
+    description:
+      "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+  });
+
 const height = z.enum(HEIGHT_PRESETS).optional().meta({
   description:
     'Card height: "compact", "default" or "tall". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.',
@@ -221,6 +229,7 @@ const annotationsField = z
 
 const timeSeriesFields = {
   ...blockCommon,
+  subtitle,
   height,
   metrics: metricList,
   grain: grainSchema,
@@ -307,6 +316,7 @@ const areaBlock = z
 const barBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("bar"),
     height,
     metrics: metricList,
@@ -438,6 +448,7 @@ export const PIE_READABLE_LIMIT = 6;
 
 const pieFields = {
   ...blockCommon,
+  subtitle,
   height,
   metric: metricName.meta({
     description: "A part-of-whole metric: a sum or a count, whose slices add up to its total.",
@@ -465,6 +476,7 @@ const donutBlock = z
 const barListBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("bar_list"),
     metric: metricName,
     by: columnName,
@@ -490,6 +502,7 @@ const barListBlock = z
 const tableBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("table"),
     height: height.meta({
       description:
@@ -554,6 +567,7 @@ const tableBlock = z
 const scatterBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("scatter"),
     height,
     x: metricName.meta({ description: "Metric on the horizontal axis." }),
@@ -661,6 +675,7 @@ const mapScale = z
 const mapBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("map"),
     geo: z.enum(GEOGRAPHIES).meta({
       description:
@@ -753,6 +768,7 @@ export const COHORT_AGGREGATES: ReadonlySet<string> = new Set(["sum", "count", "
 const cohortBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("cohort"),
     metric: metricName.meta({
       description:
@@ -779,6 +795,7 @@ export const WATERFALL_MAX_STEPS = 10;
 const waterfallBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("waterfall"),
     height,
     metric: metricName.meta({
@@ -822,6 +839,7 @@ export const FUNNEL_MAX_STEPS = 8;
 const funnelBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("funnel"),
     steps: z
       .array(metricName)
@@ -853,6 +871,7 @@ export const HEATMAP_MAX_LIMIT = 100;
 const heatmapBlock = z
   .strictObject({
     ...blockCommon,
+    subtitle,
     type: z.literal("heatmap"),
     x: columnName.meta({
       description: "Column across the top: one column of cells per value, such as club or hour.",

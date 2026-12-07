@@ -3618,6 +3618,7 @@ export function assembleWith(
     const common: Common = {
       id: blockPlan.blockId,
       ...(block.title === undefined ? {} : { title: block.title }),
+      ...("subtitle" in block && block.subtitle !== undefined ? { subtitle: block.subtitle } : {}),
       ...(blockPlan.title ? { titleValues: assembler.referenceValues(blockPlan.title) } : {}),
       span: block.span ?? (block.type === "kpi" ? 3 : 12),
       ...("height" in block && block.height !== undefined ? { height: block.height } : {}),

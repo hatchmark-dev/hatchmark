@@ -1,5 +1,13 @@
 import { rankedListStyles, rankedRow } from "./bar-list.js";
-import { CAPTION, isNumber, lowerFirst, metricOf, type RenderContext, SHARE } from "./chart.js";
+import {
+  CAPTION,
+  isNumber,
+  lowerFirst,
+  metricOf,
+  type RenderContext,
+  resolveSubtitle,
+  SHARE,
+} from "./chart.js";
 import type { MapData, MapMatch, MapRegion, MapScale, Value } from "./compiler/dashboard-data.js";
 import {
   formatKey,
@@ -727,7 +735,10 @@ export function mapHeading(
   const span = window ? formatSpan(window, ctx.data.locale) : "";
   return {
     title: block.title ?? what,
-    subtitle: block.title ? [what, span].filter(Boolean).join(", ") : span,
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      block.title ? [what, span].filter(Boolean).join(", ") : span,
+    ),
   };
 }
 
