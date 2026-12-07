@@ -189,6 +189,39 @@ beforeAll(async () => {
           },
         ],
       },
+      subtitles: {
+        title: "Subtitle and header check",
+        period,
+        filters: [{ type: "select", id: "region", label: "Region", column: "region" }],
+        blocks: [
+          {
+            type: "bar",
+            id: "default_sub",
+            title: "Default subtitle card",
+            metrics: ["revenue"],
+            by: "region",
+            span: 6,
+          },
+          {
+            type: "bar",
+            id: "hidden_sub",
+            title: "Hidden subtitle card",
+            subtitle: false,
+            metrics: ["revenue"],
+            by: "region",
+            span: 6,
+          },
+          {
+            type: "table",
+            id: "custom_sub",
+            title: "Custom subtitle card",
+            subtitle: "Quarterly regional breakdown",
+            by: ["region"],
+            metrics: ["revenue", "orders"],
+            span: 12,
+          },
+        ],
+      },
     },
   );
   const orders = path.join(root, "data", "orders.csv");
@@ -553,5 +586,69 @@ describe("hatchmark render to PDF", () => {
     const diagnostics = json.diagnostics as { code: string; message: string }[];
     expect(diagnostics.map((d) => d.code)).toEqual(["HM5061"]);
     expect(diagnostics[0]?.message).toContain("revenue_trend");
+  });
+
+  it("prints header items without a trailing dot and respects block subtitle overrides", async () => {
+    const out = path.join(root, "pdf", "subtitles.pdf");
+    const { code, json } = await cli(["subtitles", "--out", out]);
+    expect(code, JSON.stringify(json)).toBe(0);
+    const text = await pdfText(out);
+    expect(text.body).toMatch(/Data through [A-Za-z]+ \d+, \d{4}(?!\s*·)/);
+    expect(text.body).not.toMatch(/Data through [A-Za-z]+ \d+, \d{4}\s*·/);
+    expect(text.body).toContain("Default subtitle card");
+    expect(text.body).toContain("Revenue by region");
+    expect(text.body).toContain("Hidden subtitle card");
+    expect(text.body).toContain("Custom subtitle card");
+    expect(text.body).toContain("Quarterly regional breakdown");
+
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    try {
+      await page.goto(`file://${path.join(root, "dist", "subtitles", "index.html")}`);
+      await page.evaluate(() => document.fonts.ready);
+      await page.emulateMedia({ media: "print" });
+
+      const afterContents = await page.evaluate(() => {
+        const side = document.querySelector(".hm-header-side");
+        if (!side) return [];
+        return [...side.children].map((el) => ({
+          cls: el.className,
+          hidden: el.hasAttribute("hidden"),
+          after: getComputedStyle(el, "::after").content,
+        }));
+      });
+      const asOf = afterContents.find((c) => c.cls === "hm-asof");
+      expect(asOf?.after).toBe("none");
+      const select = afterContents.find((c) => c.cls.includes("hm-select"));
+      expect(select?.after).toContain("\u00B7");
+
+      const singleAfter = await page.evaluate(() => {
+        const side = document.querySelector(".hm-header-side");
+        if (!side) return "missing";
+        for (const el of [...side.children]) {
+          if (
+            !el.classList.contains("hm-asof") &&
+            !el.classList.contains("hm-sr") &&
+            !el.hasAttribute("hidden")
+          ) {
+            el.remove();
+          }
+        }
+        const dateEl = side.querySelector(".hm-asof");
+        return dateEl ? getComputedStyle(dateEl, "::after").content : "missing";
+      });
+      expect(singleAfter).toBe("none");
+
+      expect(
+        await page.locator('[aria-labelledby="hm-default_sub-t"] .hm-card-head p').count(),
+      ).toBe(1);
+      expect(
+        await page.locator('[aria-labelledby="hm-hidden_sub-t"] .hm-card-head p').count(),
+      ).toBe(0);
+      expect(
+        await page.locator('[aria-labelledby="hm-custom_sub-t"] .hm-card-head p').textContent(),
+      ).toBe("Quarterly regional breakdown");
+    } finally {
+      await page.close();
+    }
   });
 });

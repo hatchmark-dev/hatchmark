@@ -1,6 +1,12 @@
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
-import { type Geographies, isNumber, metricOf, type RenderContext } from "./chart.js";
+import {
+  type Geographies,
+  isNumber,
+  metricOf,
+  type RenderContext,
+  resolveSubtitle,
+} from "./chart.js";
 import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import type {
   BarData,
@@ -300,7 +306,10 @@ export function blockHeading(
     const subtitle = [block.title ? what : undefined, span].filter(Boolean).join(", ");
     return {
       title: block.title ?? what,
-      subtitle: subtitle.charAt(0).toUpperCase() + subtitle.slice(1),
+      subtitle: resolveSubtitle(
+        block.subtitle,
+        subtitle.charAt(0).toUpperCase() + subtitle.slice(1),
+      ),
     };
   }
   if (isPie(block)) {
@@ -313,7 +322,10 @@ export function blockHeading(
     const subtitle = [what, span, extra].filter((p) => p !== undefined).join(", ");
     return {
       title: block.title ?? what,
-      subtitle: block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+      subtitle: resolveSubtitle(
+        block.subtitle,
+        block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+      ),
     };
   }
   const measured = metricLabels(
@@ -346,7 +358,10 @@ export function blockHeading(
   const subtitle = [what, span, extra].filter((p) => p !== undefined).join(", ");
   return {
     title: block.title ?? what,
-    subtitle: block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+    ),
   };
 }
 
@@ -406,9 +421,10 @@ function scatterHeading(
   const extra = [span, limited, missing].filter((p) => p !== undefined);
   return {
     title: block.title ?? what,
-    subtitle: (block.title ? [what, ...extra] : extra)
-      .join(", ")
-      .replace(/^./, (c) => c.toUpperCase()),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      (block.title ? [what, ...extra] : extra).join(", ").replace(/^./, (c) => c.toUpperCase()),
+    ),
   };
 }
 
@@ -1511,7 +1527,7 @@ function printStyles(theme: Theme, light: string, root: ThemeRoot): string {
     `.hm-header,.hm-card,.hm-strip,.hm-group-card,.hm-kpi,.hm-table tr{break-inside:avoid}.hm-root h2{break-after:avoid}`,
     `.hm-tip,.hm-hover{display:none!important}.hm-table-wrap{overflow:visible}.hm-table thead .hm-sort{display:contents}`,
     `.hm-table tr>:first-child,.hm-table thead th,.hm-tall tfoot th,.hm-tall tfoot td{position:static}.hm-table tfoot{display:table-row-group}.hm-tall thead th{border-bottom:1px solid var(--hm-border-strong);box-shadow:none}.hm-tall tfoot th,.hm-tall tfoot td{border-top:1px solid var(--hm-border-strong);box-shadow:none}`,
-    `.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:8px}.hm-header-side{display:block;text-align:left;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-header-side>*{display:inline}.hm-header-side button{display:contents}.hm-header-side *{white-space:normal}.hm-header-side>:not(:last-child)::after{content:"\\00A0\\00B7\\00A0\\200B";color:var(--hm-text-subtle)}`,
+    `.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:8px}.hm-header-side{display:block;text-align:left;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-header-side>:not(.hm-sr,[hidden]){display:inline}.hm-header-side button{display:contents}.hm-header-side *{white-space:normal}.hm-header-side>:not(.hm-sr,[hidden]):has(~:not(.hm-sr,[hidden]))::after{content:"\\00A0\\00B7\\00A0\\200B";color:var(--hm-text-subtle)}`,
     `.hm-period-panel,.hm-period-icon,.hm-chip-box,.hm-caret,.hm-seg button:not([aria-checked=true]),.hm-chip:not([aria-pressed=true]){display:none!important}`,
     `.hm-period-button,.hm-seg,.hm-seg button[aria-checked=true],.hm-chips,.hm-chip[aria-pressed=true]{${plain};${sizeCss(theme.type.caption)};gap:0}.hm-period-button{gap:4px}.hm-period-button .hm-period-dates::before{content:" ("}.hm-period-button .hm-period-dates::after{content:")"}`,
     `.hm-chip[aria-pressed=true]:has(~.hm-chip[aria-pressed=true])::after{content:", "}.hm-chips:not(:has([aria-pressed=true]))::before{content:"All " attr(aria-label)}`,

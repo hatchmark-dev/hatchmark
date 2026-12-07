@@ -56,6 +56,12 @@ export const BODY = 13;
 export const TICK_PADDING = 8;
 export const LABEL_LINE = 16;
 
+export function resolveSubtitle(override: false | string | undefined, auto: string): string {
+  if (override === false) return "";
+  if (override !== undefined) return override.trim();
+  return auto;
+}
+
 export function metricOf(ctx: Pick<RenderContext, "data">, name: string): MetricInfo {
   return (
     ctx.data.metrics[name] ?? {

@@ -1,5 +1,5 @@
 import { tickStep } from "d3-array";
-import { lowerFirst, metricOf, type RenderContext } from "./chart.js";
+import { lowerFirst, metricOf, type RenderContext, resolveSubtitle } from "./chart.js";
 import type { CohortCell, CohortData, MapScale } from "./compiler/dashboard-data.js";
 import { classOf } from "./compiler/map-scale.js";
 import { formatBucket, formatDate, formatSpan, formatValue } from "./format.js";
@@ -45,7 +45,10 @@ export function cohortHeading(
       : undefined;
   return {
     title: block.title ?? what,
-    subtitle: [block.title ? what : undefined, span, extra].filter(Boolean).join(", "),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      [block.title ? what : undefined, span, extra].filter(Boolean).join(", "),
+    ),
   };
 }
 
