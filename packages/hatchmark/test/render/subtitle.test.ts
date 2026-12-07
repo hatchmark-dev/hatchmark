@@ -4,10 +4,13 @@ import type {
   LineData,
   TableData,
 } from "@hatchmark/render/compiler/dashboard-data.js";
+import { cardHeading } from "@hatchmark/render/draw.js";
 import { blockHeading, renderDashboardPage, renderedHeading } from "@hatchmark/render/index.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY, SALES } from "../../gallery/variants.js";
 import { dashboardSchema } from "../../src/spec/dashboard.js";
+import { jsonSchema } from "../../src/spec/index.js";
 
 const ASSETS = { runtime: "../_hatchmark/hatchmark.js", fonts: {} };
 
@@ -60,14 +63,22 @@ describe("block subtitle schema", () => {
     }
   });
 
-  it("rejects empty, whitespace-only, and true subtitles", () => {
+  it("rejects empty, whitespace-only, and true subtitles in both Zod and JSON Schema", () => {
+    const validate = new Ajv2020({ strict: false, logger: false }).compile(jsonSchema("dashboard"));
     for (const subtitle of ["", "   ", true]) {
-      const result = dashboardSchema.safeParse({
+      const doc = {
         ...BASE_DASHBOARD,
         blocks: [{ type: "line", metrics: ["revenue"], grain: "month", subtitle }],
-      });
-      expect(result.success, JSON.stringify(subtitle)).toBe(false);
+      };
+      expect(dashboardSchema.safeParse(doc).success, `zod ${JSON.stringify(subtitle)}`).toBe(false);
+      expect(validate(doc), `json-schema ${JSON.stringify(subtitle)}`).toBe(false);
     }
+    expect(
+      validate({
+        ...BASE_DASHBOARD,
+        blocks: [{ type: "line", metrics: ["revenue"], grain: "month", subtitle: "Custom" }],
+      }),
+    ).toBe(true);
   });
 
   it("rejects subtitle on kpi, text, and group blocks", () => {
@@ -174,6 +185,10 @@ describe("block subtitle rendering", () => {
       expect(renderedHeading({ ...titled, subtitle: "Custom" }, entryCtx).subtitle, type).toBe(
         "Custom",
       );
+      expect(cardHeading({ ...titled, subtitle: "Custom" }, entryCtx).subtitle, type).toBe(
+        "Custom",
+      );
+      expect(cardHeading({ ...titled, subtitle: false }, entryCtx).subtitle, type).toBe("");
     }
   });
 });

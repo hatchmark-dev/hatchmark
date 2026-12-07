@@ -1,5 +1,11 @@
 import { barHeight, renderBar } from "./bar.js";
-import { type ChartSize, isNumber, metricOf, type RenderContext } from "./chart.js";
+import {
+  type ChartSize,
+  isNumber,
+  metricOf,
+  type RenderContext,
+  resolveSubtitle,
+} from "./chart.js";
 import type {
   BarData,
   BlockData,
@@ -1343,7 +1349,10 @@ export function cardHeading(
     block.type === "table"
   )
     return blockHeading(block, ctx);
-  return { title: block.title ?? (block.type === "text" ? "" : block.id), subtitle: "" };
+  return {
+    title: block.title ?? (block.type === "text" ? "" : block.id),
+    subtitle: block.type === "text" ? "" : resolveSubtitle(block.subtitle, ""),
+  };
 }
 
 /**

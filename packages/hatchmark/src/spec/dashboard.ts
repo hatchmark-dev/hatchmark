@@ -47,7 +47,7 @@ const blockCommon = {
 };
 
 const subtitle = z
-  .union([z.literal(false), z.string().trim().min(1)])
+  .union([z.literal(false), z.string().regex(/\S/).trim()])
   .optional()
   .meta({
     description:
