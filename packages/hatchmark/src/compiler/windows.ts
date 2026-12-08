@@ -313,6 +313,13 @@ function reaches(cutoff: Cutoff, bound: string, timezone: string): boolean {
   return earlier(own, cutoff, timezone) === own;
 }
 
+/** The last local date a cutoff reads whole: none of its rows come back after the cutoff. */
+function lastCompleteDay(cutoff: Cutoff, timezone: string): string {
+  const day = cutoffDay(cutoff, timezone);
+  const cap = capOf(cutoff, timezone);
+  return previousDay(cap !== undefined && cap < datesEnd(day, timezone) ? previousDay(day) : day);
+}
+
 /** The local date a cutoff ends before: its date, else the latest date begun by its instant. */
 const cutoffDay = (cutoff: Cutoff, timezone: string): string =>
   cutoff.date ?? startedDay(cutoff.at, timezone);
@@ -557,8 +564,8 @@ export function completeAsOf(
   if (range === "all_time" || horizon === undefined || timezone === undefined) return asOf;
   const spec = typeof range === "string" ? NAMED[range] : range;
   if (!("last_complete" in spec)) return asOf;
-  const day = previousDay(cutoffDay(horizon, timezone));
-  return day < asOf ? day : asOf;
+  const day = lastCompleteDay(horizon, timezone);
+  return parseInstant(day) < parseInstant(asOf) ? day : asOf;
 }
 
 /**

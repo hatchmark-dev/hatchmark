@@ -528,3 +528,70 @@ it("keeps a measured horizon at a date's first instant exact, in the window and 
   ]);
   expect([kpi?.value, kpi?.previousValue]).toEqual([1, 1]);
 });
+
+it("compares a DATE source and a timestamp source by local date when picking the as-of date", async () => {
+  const zone = "America/St_Johns";
+  const rows = [
+    ["2009-11-01T02:29:30Z", 1],
+    ["2009-11-01T02:30:30Z", 10],
+    ["2009-11-01T02:45:00Z", 100],
+  ];
+  const { root, project } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Mixed cutoffs",
+      timezone: zone,
+      sources: {
+        events: { type: "csv", path: "events.csv" },
+        daily: { type: "csv", path: "daily.csv" },
+      },
+    },
+    "events.csv": `at,v\n${rows.map(([t, v]) => `${t},${v}`).join("\n")}\n`,
+    "daily.csv": "at,v\n2009-10-29,3\n2009-10-31,7\n",
+    ...Object.fromEntries(
+      ["events", "daily"].map((table) => [
+        `metrics/${table}.yaml`,
+        metric({ type: "aggregate", table, aggregate: "sum", column: "v", time: "at" }),
+      ]),
+    ),
+    ...Object.fromEntries(
+      [
+        ["d", { to_date: "day" }, "latest_data"],
+        ["a", "all_time", "latest_data"],
+        ["c", { to_date: "day" }, "latest_common_data"],
+      ].map(([name, range, asOf]) => [
+        `dashboards/${name}.yaml`,
+        {
+          title: "D",
+          period: { asOf, range, compare: "none" },
+          blocks: [
+            { type: "kpi", id: "events", metric: "events" },
+            { type: "kpi", id: "daily", metric: "daily" },
+            { type: "line", id: "chart", metrics: ["events"], grain: "day" },
+          ],
+        },
+      ]),
+    ),
+  });
+  const options = { threads: 1, now: new Date("2025-01-01T00:00:00Z") };
+  const values = rows.map(([t, v]) => `(TIMESTAMPTZ '${t}', ${v})`).join(",");
+  const [expected] = await oracle.rows(
+    `WITH t(ts,v) AS (VALUES ${values}), seen AS (
+       SELECT CAST(timezone('${zone}', ts) AS DATE) AS d, v FROM t
+     )
+     SELECT strftime(max(d), '%Y-%m-%d') AS day, sum(v) AS full,
+            sum(v) FILTER (WHERE d = (SELECT max(d) FROM seen)) AS focused,
+            strftime(max(d) FILTER (WHERE d < DATE '2009-11-01'), '%Y-%m-%d') AS common_day,
+            sum(v) FILTER (WHERE d = DATE '2009-10-31') AS common_total
+     FROM seen`,
+  );
+  const got = async (name: string) => {
+    const { data } = await run(root, project, name, options);
+    return { asOf: data?.asOf, value: (data?.blocks[0] as KpiData | undefined)?.value };
+  };
+  expect({ d: await got("d"), a: await got("a"), c: await got("c") }).toEqual({
+    d: { asOf: expected?.day, value: Number(expected?.focused) },
+    a: { asOf: expected?.day, value: Number(expected?.full) },
+    c: { asOf: expected?.common_day, value: Number(expected?.common_total) },
+  });
+});

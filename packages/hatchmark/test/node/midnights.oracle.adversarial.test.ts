@@ -1165,3 +1165,51 @@ describe("a DATE source complete through the as-of date leaves another source's 
     expect(wrong).toEqual([]);
   });
 });
+
+describe("a last complete day is whole when the horizon is inside an earlier date's fall-back return", () => {
+  it.each([
+    ["America/St_Johns", "2006-10-29", 90],
+    ["America/Goose_Bay", "2010-11-07", 90],
+    ["America/New_York", "2024-11-03", 90],
+  ])("%s %s latest row +%imin, lag 1h", async (zone, day, off) => {
+    const first = await firstInstantMs(zone, day);
+    const latest = first + off * 60_000;
+    const start = Date.parse(`${addDays(day, -10)}T00:00:00Z`);
+    const fx = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "L",
+        timezone: zone,
+        sources: { orders: { type: "csv", path: "orders.csv", freshness: { lag: { hours: 1 } } } },
+      },
+      "orders.csv": grid(start, latest + 1, 5),
+      "metrics/orders.yaml": metric({
+        type: "aggregate",
+        table: "orders",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "latest_data", range: { last_complete: "day" }, compare: "none" },
+        blocks: [{ type: "kpi", id: "k", metric: "orders" }],
+      },
+    });
+    const config = fx.project.config.spec;
+    if (!config) throw new Error("the project has no config");
+    const executor = await createDuckDbExecutor({ root: fx.root, config, threads: 1 });
+    try {
+      const r = await runDashboard(fx.project, "d", executor);
+      const k = r.data?.blocks[0] as KpiData;
+      const whole = await oracleSum(path.join(fx.root, "orders.csv"), zone, {
+        start: k.current?.start ?? "",
+        end: k.current?.end ?? "",
+      });
+      expect(k.current?.endAt).toBeUndefined();
+      expect(k.value).toBe(whole);
+    } finally {
+      await executor.close();
+    }
+  });
+});

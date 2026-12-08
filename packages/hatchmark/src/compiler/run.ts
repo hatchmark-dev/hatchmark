@@ -61,6 +61,7 @@ import {
   later,
   measureHorizon,
   nextDay,
+  previousDay,
   queryBounds,
   resolveRange,
   SUPPORTED_DATES,
@@ -339,6 +340,17 @@ export async function executionContext(
     });
   }
 
+  const readDate = (cut: Cutoff): string =>
+    cut.date !== undefined
+      ? previousDay(cut.date)
+      : (formatWall(lastWallBefore(cut.at, tz)).split("T")[0] as string);
+  const newer = (a: Cutoff, b: Cutoff, common: boolean): Cutoff => {
+    const [da, db] = [parseInstant(readDate(a)), parseInstant(readDate(b))];
+    if (da !== db) return da < db === common ? a : b;
+    if ((a.date === undefined) !== (b.date === undefined))
+      return (a.date === undefined) === common ? a : b;
+    return common ? earlier(a, b, tz) : later(a, b, tz);
+  };
   let instant: bigint;
   let asOfDate: string | undefined;
   let fixedAsOf: string | undefined;
@@ -352,8 +364,7 @@ export async function executionContext(
         return at === undefined ? [] : [{ at, ...(date !== undefined ? { date } : {}) }];
       })
       .reduce<Cutoff | undefined>(
-        (a, b) =>
-          a === undefined ? b : asOfRule === "latest_data" ? later(a, b, tz) : earlier(a, b, tz),
+        (a, b) => (a === undefined ? b : newer(a, b, asOfRule === "latest_common_data")),
         undefined,
       );
     if (picked === undefined) {
@@ -403,7 +414,9 @@ export async function executionContext(
       ],
     };
   }
-  const asOf = fixedAsOf ?? formatWall(lastDay).slice(0, 10);
+  const asOf =
+    fixedAsOf ??
+    (asOfDate !== undefined ? previousDay(asOfDate) : formatWall(lastDay).slice(0, 10));
 
   const asOfCut: Cutoff = { at: instant, ...(asOfDate !== undefined ? { date: asOfDate } : {}) };
   const cutoffOf = (h: PlannedHorizon): Cutoff | undefined => {
@@ -428,7 +441,7 @@ export async function executionContext(
     .filter((h) => votes(h) && measured.get(h) !== undefined)
     .map(cutoffOf)
     .reduce<Cutoff | undefined>(
-      (a, b) => (b === undefined ? a : a === undefined ? b : later(a, b, tz)),
+      (a, b) => (b === undefined ? a : a === undefined ? b : newer(a, b, false)),
       undefined,
     );
   const page = newestVote === undefined ? asOfCut : earlier(newestVote, asOfCut, tz);

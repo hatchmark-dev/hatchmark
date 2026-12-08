@@ -32,6 +32,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
 - **latest_data** resolves once per dashboard, before any query runs, to the newest horizon the
   dashboard reads; the as-of date is the latest local date begun before it, and every block's window ends on that
   day. `latest_common_data` takes the oldest horizon instead, so no source ends before the others.
+  A date horizon and an instant horizon compare by the last local date each reads.
   A source with `{ through: as_of }` doesn't vote; with no source left to vote, the build fails
   with HM4011. A page on which no block reads data has no as-of date and builds without one. Data checks warn when a source is more than a day behind the as-of (HM4010), when a
   column's newest value is more than a day after the build machine's clock (HM4012; the clock never
@@ -51,7 +52,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   for to-date ranges, `last N` days, weeks, months, quarters or years and `all_time` alike; rows
   after a fixed as-of are ignored. A source that lags inside the page's window shows the days after
   its horizon as no data, never 0, and its KPI says how many days behind it is. A last complete
-  unit is never partial: it is the last unit the page horizon completes (September as of Oct 31,
+  unit is never partial: a day is complete once none of its rows can still come back after a clock change, and the unit is the last one the page horizon completes (September as of Oct 31,
   6:54 p.m.), and it compares with the whole unit before it, cut at the same elapsed time when its
   source lags inside the unit (at the same calendar day for a month or quarter shift, below). The comparison covers the same elapsed time of its own window, in local days and time
   of day, never past that window's end (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
