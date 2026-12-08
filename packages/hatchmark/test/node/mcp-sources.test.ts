@@ -346,6 +346,38 @@ describe.skipIf(URL_ === undefined)("MCP server after the database changes", () 
     expect(grouped.isError).not.toBe(true);
   });
 
+  it("groups by a column added after the first call on the next call", async () => {
+    await reset();
+    const { call } = await shop({ orders: TABLE }, { DB: URL_ });
+    expect((await call("query_metric", { metrics: ["revenue"] })).isError).not.toBe(true);
+    await execute(ADD_REGION);
+    const grouped = await call("query_metric", { metrics: ["revenue"], by: ["region"] });
+    expect(grouped.isError).not.toBe(true);
+    expect(JSON.stringify(grouped.structuredContent)).toContain("West");
+  });
+
+  it("does not connect to a source only another metric's in_table filter reads", async () => {
+    await reset();
+    const other = await countingProxy(URL_ as string);
+    closers.push(other.close);
+    const { root, call } = await shop(
+      { orders: TABLE, other: { ...TABLE, env: "OTHER" } },
+      { DB: URL_, OTHER: other.url },
+    );
+    await write(root, {
+      "metrics/filtered.yaml": {
+        ...REVENUE,
+        label: "Filtered",
+        filters: [{ column: "amount", op: "in_table", table: "other", key: "amount" }],
+      },
+    });
+    const answered = await call("query_metric", { metrics: ["revenue"] });
+    expect(answered.structuredContent).toMatchObject({ values: [{ value: 15 }] });
+    expect(other.connections()).toBe(0);
+    expect((await call("query_metric", { metrics: ["filtered"] })).isError).not.toBe(true);
+    expect(other.connections()).toBeGreaterThan(0);
+  });
+
   it("answers an unchanged query on the first call after a column is added", async () => {
     await reset();
     const { call } = await shop({ orders: TABLE }, { DB: URL_ });

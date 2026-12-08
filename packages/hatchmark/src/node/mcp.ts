@@ -12,7 +12,7 @@ import {
   filterTables,
   isDatabaseSource,
   loadProject,
-  metricSources,
+  metricDeps,
   type Project,
   type ProjectHost,
   type Source,
@@ -97,21 +97,37 @@ async function unchanged(inputs: readonly Input[]): Promise<boolean> {
 
 function querySources(project: Project, query: MetricQuery): string[] {
   const out = new Set<string>(filterTables(query.filters ?? []));
-  for (const name of query.metrics ?? []) {
-    for (const source of metricSources(project, name)) out.add(source);
-  }
-  if (query.dashboard !== undefined && project.dashboards.has(query.dashboard)) {
-    for (const source of dashboardDependencies(project, query.dashboard).sources) out.add(source);
-    const page = planDashboard(project, query.dashboard).plan;
-    for (const h of page?.horizons ?? []) out.add(h.source);
-  }
-  for (const { spec } of project.metrics.values()) {
-    if (spec?.type === "aggregate" || spec?.type === "sql") {
+  const metrics = new Set<string>();
+  const segments = new Set<string>(query.segments ?? []);
+  const visit = (name: string): void => {
+    if (metrics.has(name)) return;
+    metrics.add(name);
+    const spec = project.metrics.get(name)?.spec;
+    if (spec === undefined) return;
+    if (spec.type === "aggregate" || spec.type === "sql") {
+      out.add(spec.table);
       for (const table of filterTables(spec.filters ?? [])) out.add(table);
+      for (const segment of spec.segments ?? []) segments.add(segment);
     }
+    for (const dep of metricDeps(spec)) visit(dep);
+  };
+  for (const name of query.metrics ?? []) visit(name);
+  const dashboard =
+    query.dashboard === undefined ? undefined : project.dashboards.get(query.dashboard);
+  if (query.dashboard !== undefined && dashboard !== undefined) {
+    const depends = dashboardDependencies(project, query.dashboard);
+    for (const source of depends.sources) out.add(source);
+    for (const name of depends.metrics) visit(name);
+    for (const segment of depends.segments) segments.add(segment);
+    for (const filter of dashboard.spec?.filters ?? []) {
+      if (filter.type === "segment") for (const segment of filter.segments) segments.add(segment);
+    }
+    for (const h of planDashboard(project, query.dashboard).plan?.horizons ?? []) out.add(h.source);
   }
-  for (const { spec } of project.segments.values()) {
-    for (const table of filterTables(spec?.filters ?? [])) out.add(table);
+  for (const segment of segments) {
+    for (const table of filterTables(project.segments.get(segment)?.spec?.filters ?? [])) {
+      out.add(table);
+    }
   }
   const built = queryDashboard(project, query).project;
   for (const source of built === undefined ? [] : Object.keys(projectColumns(built))) {
@@ -141,6 +157,7 @@ export function nodeMcpHost(
     return schemas.changed === changed ? result : once(use);
   };
   const once = async <T>(use: (session: McpSession) => Promise<T>): Promise<T> => {
+    const kept = new Map(schemas.entries);
     const databases = createDatabaseStore({ root, env, readOnly: true, schemas });
     try {
       const described = new Map<string, Promise<DatabaseSchema>>();
@@ -240,7 +257,16 @@ export function nodeMcpHost(
             databases,
           });
           try {
-            return await answerQuery(answering, query, executor, new Date());
+            const answered = await answerQuery(answering, query, executor, new Date());
+            if (answered.diagnostics.some((d) => d.severity === "error")) {
+              for (const name of read) {
+                const entry = schemas.entries.get(name);
+                if (entry === undefined || entry !== kept.get(name)) continue;
+                schemas.entries.delete(name);
+                schemas.changed++;
+              }
+            }
+            return answered;
           } finally {
             await executor.close();
           }

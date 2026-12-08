@@ -541,6 +541,140 @@ describe.skipIf(ADMIN === undefined)("first call after a remote schema change", 
   });
 });
 
+describe.skipIf(ADMIN === undefined)("every tool path on the first call after ADD COLUMN", () => {
+  it("describe_metric values, by, filter, dashboard block and sql metric", async () => {
+    await pg("DROP TABLE IF EXISTS hm_mcp_attack_paths CASCADE");
+    await pg(
+      "CREATE TABLE hm_mcp_attack_paths (id integer, region text, amount numeric(12,2), at timestamptz)",
+    );
+    await pg(
+      "INSERT INTO hm_mcp_attack_paths VALUES (1, 'West', 10.50, '2025-03-01 00:00:00+00'), (2, 'East', 2.00, '2025-03-02 00:00:00+00')",
+    );
+    const root = await mkdtemp(path.join(tmpdir(), "hm_mcp_attack-paths-"));
+    roots.push(root);
+    await write(root, {
+      "hatchmark.yaml": {
+        ...project({
+          orders: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_paths" },
+        }),
+        query: { columns: { orders: ["region"] } },
+      },
+      "metrics/revenue.yaml": sumMetric("orders"),
+      "metrics/westsql.yaml": {
+        label: "West SQL",
+        type: "sql",
+        table: "orders",
+        time: "at",
+        sql: "sum(amount) filter (where region = 'West')",
+        additive: false,
+        format: { type: "number" },
+        better: "up",
+      },
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period: { asOf: "latest_data", range: "all_time", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "rev", metric: "revenue", compare: "none" },
+          { type: "bar", id: "byregion", metrics: ["revenue"], by: "region" },
+        ],
+      },
+    });
+    const s = await serve(root, { ORDERS_URL: readerUrl(PW1) });
+    const steps: [string, () => Promise<Result>, () => Promise<string | null>][] = [
+      ["describe", () => s.call("describe_metric", { metric: "revenue" }), async () => null],
+      [
+        "by",
+        () =>
+          s.call("query_metric", {
+            metrics: ["revenue"],
+            by: ["region"],
+            range: "all_time",
+            as_of: "latest_data",
+          }),
+        () => pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_paths"),
+      ],
+      [
+        "filter",
+        () =>
+          s.call("query_metric", {
+            metrics: ["revenue"],
+            filters: [{ column: "region", op: "eq", value: "West" }],
+            ...ALL,
+          }),
+        () => pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_paths WHERE region='West'"),
+      ],
+      [
+        "block",
+        () => s.call("query_metric", { dashboard: "sales", block: "rev" }),
+        () => pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_paths"),
+      ],
+      [
+        "barblock",
+        () => s.call("query_metric", { dashboard: "sales", block: "byregion" }),
+        async () => null,
+      ],
+      [
+        "sql",
+        () => s.call("query_metric", { metrics: ["westsql"], ...ALL }),
+        () => pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_paths WHERE region='West'"),
+      ],
+    ];
+    for (const [name, run] of steps) {
+      expect((await run()).isError, name).not.toBe(true);
+    }
+    const out: string[] = [];
+    let n = 3;
+    for (const [name, run, oracle] of steps) {
+      n++;
+      await pg(`ALTER TABLE hm_mcp_attack_paths ADD COLUMN extra${n} text`);
+      await pg(
+        `INSERT INTO hm_mcp_attack_paths (id, region, amount, at) VALUES (${n}, 'West', ${n}.25, '2025-03-0${n} 00:00:00+00')`,
+      );
+      const r = await run();
+      const want = await oracle();
+      const got = values(r)[0];
+      const fr = await serve(root, { ORDERS_URL: readerUrl(PW1) });
+      const fresh = await (async () => {
+        const sv = s;
+        void sv;
+        return null;
+      })();
+      void fresh;
+      await fr.close();
+      out.push(
+        `${name}: ${r.isError ? `ERROR ${JSON.stringify(r.structuredContent?.diagnostics)}` : `ok v=${got} sql=${want}${name === "describe" ? ` vals=${JSON.stringify((r.structuredContent as { columns?: unknown }).columns)}` : ""}`}`,
+      );
+      if (want !== null && name !== "by") expect(got, name).toBeCloseTo(Number(want), 6);
+    }
+  });
+
+  it("schema changes twice in a row before one call", async () => {
+    await pg("ALTER TABLE hm_mcp_attack_paths ADD COLUMN twice1 text");
+    await pg("ALTER TABLE hm_mcp_attack_paths ALTER COLUMN amount TYPE numeric(16,4)");
+    await pg("UPDATE hm_mcp_attack_paths SET amount = amount + 0.0001 WHERE id = 1");
+    const root = await mkdtemp(path.join(tmpdir(), "hm_mcp_attack-twice-"));
+    roots.push(root);
+    await write(root, {
+      "hatchmark.yaml": project({
+        orders: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_paths" },
+      }),
+      "metrics/revenue.yaml": sumMetric("orders"),
+    });
+    const s = await serve(root, { ORDERS_URL: readerUrl(PW1) });
+    expect((await answered(s.call)).v).toBeCloseTo(
+      Number(await pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_paths")),
+      6,
+    );
+    const seq: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await pg(`ALTER TABLE hm_mcp_attack_paths ADD COLUMN loop${i} text`);
+      const a = await answered(s.call);
+      seq.push(a.r.isError ? "ERR" : String(a.v));
+      expect(a.r.isError).not.toBe(true);
+    }
+  });
+});
+
 describe.skipIf(ADMIN === undefined)("leaks", () => {
   it("no password in anything printed", () => {
     const all = logged.join("\n");
