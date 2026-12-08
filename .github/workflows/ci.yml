@@ -286,7 +286,7 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-config.test.ts packages/hatchmark/test/node/pushdown.test.ts packages/hatchmark/test/node/database-lock.test.ts packages/hatchmark/test/node/sql-metric-sources.test.ts packages/hatchmark/test/node/glob-root.test.ts packages/hatchmark/test/node/state-dir.test.ts packages/hatchmark/test/node/mcp-sources.test.ts
+      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-config.test.ts packages/hatchmark/test/node/pushdown.test.ts packages/hatchmark/test/node/database-lock.test.ts packages/hatchmark/test/node/sql-metric-sources.test.ts packages/hatchmark/test/node/glob-root.test.ts packages/hatchmark/test/node/state-dir.test.ts packages/hatchmark/test/node/mcp-sources.test.ts packages/hatchmark/test/node/mcp-sources.adversarial.test.ts
       - name: MySQL suites on MariaDB
         run: env -u HM_TEST_POSTGRES_URL HM_TEST_MYSQL_URL="host=127.0.0.1 port=3307 user=root password=hatchmark database=shop" pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-lock.test.ts
 
