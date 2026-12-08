@@ -1739,6 +1739,23 @@ async function readHeader(file: string): Promise<Header | undefined> {
   }
 }
 
+interface RemoteSchema {
+  columns: { name: string; type: string }[];
+  decimals: string[];
+  chars: string[];
+}
+
+/**
+ * The columns describe read from each database, shared by the stores of one long-running process
+ * so a database is described once. A store forgets a source's entry when a copy finds its columns
+ * changed.
+ */
+export type SchemaMemo = Map<string, Promise<RemoteSchema>>;
+
+export function createSchemaMemo(): SchemaMemo {
+  return new Map();
+}
+
 /**
  * A store of database copies for one project directory. env holds the connection strings and
  * HATCHMARK_STATE_DIR, where the copies are kept when it is set.
@@ -1749,6 +1766,8 @@ export function createDatabaseStore(options: {
   /** Fetch into .hatchmark/tmp and remove the copies on close, leaving the cache as it was. */
   readOnly?: boolean;
   now?: () => Date;
+  /** Reuses what earlier stores described; failed descriptions are not kept. */
+  schemas?: SchemaMemo;
 }): DatabaseStore & { state: string; root: string } {
   const { root } = options;
   const state = stateDir(root, options.env);
@@ -1873,6 +1892,8 @@ export function createDatabaseStore(options: {
       .digest("hex");
   const baseOf = (source: DatabaseSource) =>
     hmac({ format: FORMAT, source, connection: env[source.env] ?? null });
+  const memoKey = (name: string, source: DatabaseSource) =>
+    `${name}\n${sha256(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }))}`;
   const keyOf = async (source: DatabaseSource, columns: Projection | undefined) => {
     const base = await baseOf(source);
     const kept =
@@ -1906,6 +1927,7 @@ export function createDatabaseStore(options: {
         const copied = projected(kept, remote.columns);
         const seen = described.get(name);
         if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
+          options.schemas?.delete(memoKey(name, source));
           throw new DatabaseError(
             "HM2015",
             `the columns of database source "${name}" changed while the command ran`,
@@ -2054,19 +2076,33 @@ export function createDatabaseStore(options: {
           return usable(name, source, newest);
         }
       }
-      return withDatabase(
-        env,
-        name,
-        source,
-        async (connection) => {
-          const remote = await describeRemote(connection, name, source);
-          const { columns, decimals } = remote;
-          described.set(name, JSON.stringify(columns));
-          chars.set(name, remote.chars);
-          return { columns, decimals, origin: "database" as const };
-        },
-        false,
-      );
+      const read = () =>
+        withDatabase(
+          env,
+          name,
+          source,
+          async (connection): Promise<RemoteSchema> => {
+            const remote = await describeRemote(connection, name, source);
+            return { columns: remote.columns, decimals: remote.decimals, chars: remote.chars };
+          },
+          false,
+        );
+      const memo = options.schemas;
+      const key = memoKey(name, source);
+      let reading = memo?.get(key);
+      if (reading === undefined) {
+        reading = read();
+        if (memo !== undefined) {
+          memo.set(key, reading);
+          reading.catch(() => {
+            if (memo.get(key) === reading) memo.delete(key);
+          });
+        }
+      }
+      const schema = await reading;
+      described.set(name, JSON.stringify(schema.columns));
+      chars.set(name, schema.chars);
+      return { columns: schema.columns, decimals: schema.decimals, origin: "database" as const };
     },
     checkChars(name, source, use) {
       checkChars(name, source, chars.get(name) ?? [], use);

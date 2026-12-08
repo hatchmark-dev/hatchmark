@@ -15,14 +15,19 @@ import {
   parseMetricQuery,
   type QueryAnswer,
 } from "../query/index.js";
-import { identifier, type Project, parseDiagnostics } from "../spec/index.js";
+import { identifier, metricSources, type Project, parseDiagnostics } from "../spec/index.js";
 
-/** A project read fresh for one tool call, and how to answer metric queries against it. */
+/**
+ * The project as of one tool call, and how to answer metric queries against it. The project may
+ * leave the columns of database sources unknown; sources reads them for the sources a tool needs.
+ */
 export interface McpSession {
   project?: Project;
   diagnostics: Diagnostic[];
   answer(query: MetricQuery): Promise<{ answer?: QueryAnswer; diagnostics: Diagnostic[] }>;
   values: ColumnValues;
+  /** Optional: the project with the columns of these sources read. Hosts without it use project. */
+  sources?(names: readonly string[]): Promise<Project>;
 }
 
 /** What the server needs from its host: a session per tool call, closed when the call ends. */
@@ -341,8 +346,9 @@ export function createHatchmarkServer(host: McpHost): McpServer {
     },
     async (args, ctx) =>
       withProject(host, ctx.mcpReq.signal, args.project, async (session) => {
+        const read = [...metricSources(session.project, args.metric)];
         const { description, diagnostics } = await describeMetric(
-          session.project,
+          (await session.sources?.(read)) ?? session.project,
           args.metric,
           session.values,
         );

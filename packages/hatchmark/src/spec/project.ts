@@ -26,6 +26,7 @@ import {
   type ProjectConfig,
   projectConfigSchema,
   type RemoteSource,
+  type Source,
   sourceCompanions,
 } from "./config.js";
 import { type Dashboard, dashboardSchema, type ReportPdf, reportSchema } from "./dashboard.js";
@@ -433,6 +434,53 @@ export interface LoadOptions {
    * reloads the project per request and never reports HM2018 sets it to false.
    */
   axisSchemas?: boolean;
+  /**
+   * The database sources whose columns to read through ProjectHost.database, by name. Defaults to
+   * every database source; the others keep unknown columns, as with a host without database access.
+   */
+  databases?: ReadonlySet<string>;
+}
+
+const DATABASE_READS = 8;
+
+type DatabaseRead = { schema: DatabaseSchema } | { error: unknown };
+
+function readDatabases(
+  host: ProjectHost,
+  sources: Record<string, Source>,
+  wanted: ReadonlySet<string> | undefined,
+): Map<string, Promise<DatabaseRead>> {
+  const reads = new Map<string, Promise<DatabaseRead>>();
+  const read = host.database?.bind(host);
+  if (read === undefined) return reads;
+  let free = DATABASE_READS;
+  const waiting: (() => void)[] = [];
+  const take = (): Promise<void> => {
+    if (free > 0) {
+      free--;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => waiting.push(resolve));
+  };
+  const give = (): void => {
+    const next = waiting.shift();
+    if (next === undefined) free++;
+    else next();
+  };
+  for (const [name, source] of Object.entries(sources)) {
+    if (!isDatabaseSource(source) || (wanted !== undefined && !wanted.has(name))) continue;
+    reads.set(
+      name,
+      take()
+        .then(() => read(name, source))
+        .then(
+          (schema): DatabaseRead => ({ schema }),
+          (error: unknown): DatabaseRead => ({ error }),
+        )
+        .finally(give),
+    );
+  }
+  return reads;
 }
 
 /**
@@ -531,10 +579,14 @@ export async function loadProject(
   }
 
   const diagnostics: Diagnostic[] = [...unread, ...reported];
+  const databaseReads = readDatabases(host, config.spec?.sources ?? {}, options.databases);
   for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
     if (source.type === "lookup") continue;
     if (isDatabaseSource(source)) {
-      diagnostics.push(...(await readDatabase(host, project, config.document, name, source)));
+      const read = databaseReads.get(name);
+      if (read !== undefined) {
+        diagnostics.push(...readDatabase(project, config.document, name, source, await read));
+      }
       continue;
     }
     if (isRemoteSource(source)) {
@@ -673,16 +725,15 @@ const DATABASE_POINTERS: Record<string, string> = {
   HM2045: "timezone",
 };
 
-async function readDatabase(
-  host: ProjectHost,
+function readDatabase(
   project: Project,
   document: SpecDocument,
   name: string,
   source: DatabaseSource,
-): Promise<Diagnostic[]> {
-  if (host.database === undefined) return [];
-  try {
-    const schema = await host.database(name, source);
+  read: DatabaseRead,
+): Diagnostic[] {
+  if ("schema" in read) {
+    const { schema } = read;
     project.databases.set(name, schema);
     project.columns.set(
       name,
@@ -703,29 +754,28 @@ async function readDatabase(
         docs: docsCommand("HM2040"),
       },
     ];
-  } catch (error) {
-    const problem = error as Partial<DatabaseProblem>;
-    const code =
-      typeof problem.code === "string" && isDiagnosticCode(problem.code) ? problem.code : "HM2015";
-    const key = DATABASE_POINTERS[code] ?? "";
-    const pointer = `/sources/${name}${key !== "" && (key !== "table" || ("table" in source && source.table !== undefined)) ? `/${key}` : ""}`;
-    project.missingData.add(name);
-    return [
-      {
-        code,
-        severity: code === "HM2040" ? "warning" : "error",
-        message:
-          code === "HM2040"
-            ? `${problem.message ?? "credentials not set"}; the columns of "${name}" are not checked`
-            : (problem.message ?? String(error)),
-        file: CONFIG_FILE,
-        pointer,
-        ...document.locationOf(pointer),
-        ...(problem.help !== undefined ? { help: problem.help } : {}),
-        docs: docsCommand(code),
-      },
-    ];
   }
+  const problem = read.error as Partial<DatabaseProblem>;
+  const code =
+    typeof problem.code === "string" && isDiagnosticCode(problem.code) ? problem.code : "HM2015";
+  const key = DATABASE_POINTERS[code] ?? "";
+  const pointer = `/sources/${name}${key !== "" && (key !== "table" || ("table" in source && source.table !== undefined)) ? `/${key}` : ""}`;
+  project.missingData.add(name);
+  return [
+    {
+      code,
+      severity: code === "HM2040" ? "warning" : "error",
+      message:
+        code === "HM2040"
+          ? `${problem.message ?? "credentials not set"}; the columns of "${name}" are not checked`
+          : (problem.message ?? String(read.error)),
+      file: CONFIG_FILE,
+      pointer,
+      ...document.locationOf(pointer),
+      ...(problem.help !== undefined ? { help: problem.help } : {}),
+      docs: docsCommand(code),
+    },
+  ];
 }
 
 function regionColumns(project: Project): string[] {
