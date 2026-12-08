@@ -608,6 +608,17 @@ export interface RunOptions {
    * none. Defaults to false.
    */
   readsData?: boolean;
+  /**
+   * The ids of the only blocks to run and assemble, such as a page's map blocks for their checks.
+   * The as-of date and its checks still cover every block of the page. Defaults to every block.
+   */
+  blocks?: ReadonlySet<string>;
+}
+
+function onlyBlocks(plan: QueryPlan, ids: ReadonlySet<string>): QueryPlan {
+  const blocks = plan.blocks.filter((b) => ids.has(b.blockId));
+  const read = new Set(blocks.flatMap((b) => b.queryIds));
+  return { ...plan, blocks, queries: plan.queries.filter((q) => read.has(q.id)) };
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>
@@ -657,10 +668,11 @@ export async function runDashboardBindings(
   diagnostics.push(...resolved.diagnostics);
   const base = resolved.context;
   if (base === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const ran = options.blocks === undefined ? plan : onlyBlocks(plan, options.blocks);
   const contexts: ExecutionContext[] = bindingsList.map((bindings) => ({ ...base, bindings }));
   const outcomes: (QueryOutcome | undefined)[][] = [];
   const failed = new Set<number>();
-  for (const query of plan.queries) {
+  for (const query of ran.queries) {
     const live = contexts.map((context, at) => (failed.has(at) ? undefined : context));
     const outcome = await runQuery(executor, query, live);
     outcome.forEach((o, at) => {
@@ -669,16 +681,16 @@ export async function runDashboardBindings(
     outcomes.push(outcome);
   }
   const empties: (Record<string, number | null> | undefined)[] = [];
-  for (const query of plan.queries) empties.push(await emptyValues(executor, query, base));
-  const snapshots = await snapshotDays(plan, executor, base);
-  const markers = await snapshotMarkers(plan, executor, base);
+  for (const query of ran.queries) empties.push(await emptyValues(executor, query, base));
+  const snapshots = await snapshotDays(ran, executor, base);
+  const markers = await snapshotMarkers(ran, executor, base);
   const edges = readEdges(project);
   const out: { data?: DashboardData; diagnostics: Diagnostic[] }[] = [];
   for (const [at, context] of contexts.entries()) {
     const results = new Map<string, QueryResult>();
     const imprecise = new Map<string, Diagnostic>();
     let failed: { diagnostics: Diagnostic[] } | undefined;
-    for (const [q, query] of plan.queries.entries()) {
+    for (const [q, query] of ran.queries.entries()) {
       const outcome = outcomes[q]?.[at];
       if (outcome === undefined) continue;
       if ("error" in outcome) {
@@ -708,16 +720,16 @@ export async function runDashboardBindings(
       continue;
     }
     const textFit = options.textFit ?? true;
-    let assembled = assemble(project, plan, results, context, textFit);
+    let assembled = assemble(project, ran, results, context, textFit);
     for (let pass = 0; pass < 3 && assembled.others !== undefined; pass++) {
-      await foldExactly(executor, plan, results, assembled.others, context);
-      assembled = assemble(project, plan, results, context, textFit);
+      await foldExactly(executor, ran, results, assembled.others, context);
+      assembled = assemble(project, ran, results, context, textFit);
     }
     const data =
       assembled.data &&
       withReadDays(
         assembled.data,
-        plan,
+        ran,
         context,
         edges,
         (query) => queryBounds(query, context),
@@ -731,9 +743,9 @@ export async function runDashboardBindings(
       diagnostics: [
         ...diagnostics,
         ...(data && at === 0 ? matchDiagnostics(project, data) : []),
-        ...(data && at === 0 ? snapshotGaps(project, plan, data, context, snapshots) : []),
+        ...(data && at === 0 ? snapshotGaps(project, ran, data, context, snapshots) : []),
         ...imprecise.values(),
-        ...largeResults(project, dashboard, plan, results),
+        ...largeResults(project, dashboard, ran, results),
         ...assembled.diagnostics,
       ],
     });
