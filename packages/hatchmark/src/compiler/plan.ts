@@ -67,13 +67,28 @@ export interface PlannedMeasure {
 }
 
 /**
- * How a block gets a metric's value from query results. Ratio metrics may divide measures from
- * queries on different sources; rows are matched on equal dimension values, and a total row
- * divides the two totals, never sums the per-row ratios.
+ * How a block gets a metric's value from query results. Ratio and formula metrics combine measures
+ * from queries on different sources after each is aggregated; rows are matched on equal dimension
+ * values, and a total row combines the operands' totals, never the per-row results. Division by
+ * zero and any null operand give null, except that coalesce takes its first non-null argument. A
+ * number keeps its written digits in text when value cannot hold them all.
  */
 export type MeasureExpression =
   | { op: "ref"; queryId: string; metric: string }
-  | { op: "divide"; numerator: MeasureExpression; denominator: MeasureExpression };
+  | { op: "divide"; numerator: MeasureExpression; denominator: MeasureExpression }
+  | { op: "number"; value: number; text?: string }
+  | { op: FormulaOp; args: MeasureExpression[] };
+
+/** The formula operations besides division, which is a divide node like a ratio's. */
+export type FormulaOp =
+  | "add"
+  | "subtract"
+  | "multiply"
+  | "negate"
+  | "abs"
+  | "coalesce"
+  | "min"
+  | "max";
 
 /**
  * A region dimension groups rows by the map region their column names (regionKeySql in geo/), so

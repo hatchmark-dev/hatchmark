@@ -1,11 +1,11 @@
 import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { ReadEdge } from "../spec/index.js";
+import { expressionRefs } from "./expression.js";
 import { DAY_NS, formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { ExecutionContext, MeasureExpression, PlannedQuery, QueryPlan } from "./plan.js";
 import { boundInstant, type WindowBounds } from "./windows.js";
 
-const queryIds = (e: MeasureExpression): string[] =>
-  e.op === "ref" ? [e.queryId] : [...queryIds(e.numerator), ...queryIds(e.denominator)];
+const queryIds = (e: MeasureExpression): string[] => expressionRefs(e).map((ref) => ref.queryId);
 
 const ordered = new WeakMap<readonly string[], readonly string[]>();
 

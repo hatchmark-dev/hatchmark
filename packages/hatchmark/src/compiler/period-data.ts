@@ -92,6 +92,8 @@ export interface PortableMetric {
   /** A ratio's operands. */
   numerator?: string;
   denominator?: string;
+  /** The metrics a formula names. */
+  operands?: string[];
   nature?: "point";
   edge?: ReadEdge;
 }
@@ -984,9 +986,8 @@ function dependsOn(
 ): boolean {
   if (presetOnly.has(name)) return true;
   const metric = custom.metrics[name];
-  if (metric?.numerator === undefined || metric.denominator === undefined) return false;
-  return (
-    dependsOn(custom, metric.numerator, presetOnly) ||
-    dependsOn(custom, metric.denominator, presetOnly)
+  const deps = [metric?.numerator, metric?.denominator, ...(metric?.operands ?? [])];
+  return deps.some(
+    (dep) => dep !== undefined && dep !== name && dependsOn(custom, dep, presetOnly),
   );
 }

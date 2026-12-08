@@ -623,7 +623,7 @@ export const CODES = {
   HM4032: {
     title: "nothing to answer",
     explanation:
-      "A query, from hatchmark query or the MCP server, asked about a block of a dashboard on which no block reads data, such as a page of text notes, or one whose every block that reads data is left out (HM4023). Such a page has no as-of date, so its blocks have no answer. A block on a dashboard where any block reads data, a text block included, is answered with that dashboard's as-of date: its fixed date, or the date its data resolves to, even when none of its metrics has a time column. Ask about a metric, or about a block of a dashboard that reads data.",
+      "A query, from hatchmark query or the MCP server, asked about a block of a dashboard on which no block reads data, such as a page of text notes, or one whose every block that reads data is left out (HM4023). Such a page has no as-of date, so its blocks have no answer unless the query sets a fixed as_of date. A block on a dashboard where any block reads data, a text block included, is answered with that dashboard's as-of date: its fixed date, or the date its data resolves to, even when none of its metrics has a time column. Ask about a metric, or about a block of a dashboard that reads data.",
   },
   HM4014: {
     title: "partial bucket shown as complete",
@@ -664,7 +664,7 @@ export const CODES = {
     title: "metric primitive not evaluated yet",
     unsupported: true,
     explanation:
-      "check accepts these metric features, but this version does not compute them yet: formula and per_entity metrics; the value, entity, active, trailing and scale options; a metric on a lookup source or with an in_table filter on a lookup source; a segment whose in_table filter uses a lookup source; and a metric on a snapshot source unless it is an aggregate with a time column and over_time last, first, avg, min or max. check and build both warn with this code, and build leaves out each block that shows such a metric rather than computing it as a plain sum, which would show a wrong number. The block appears once Hatchmark computes the feature. A target whose table is a lookup source is not computed yet either: the block keeps its numbers and shows no target, with this warning at its target.",
+      "check accepts these metric features, but this version does not compute them yet: per_entity metrics; the value, entity, active, trailing and scale options; a metric on a lookup source or with an in_table filter on a lookup source; a segment whose in_table filter uses a lookup source; a metric on a snapshot source unless it is an aggregate with a time column and over_time last, first, avg, min or max; and a ratio or formula over any metric that uses one of these. check and build both warn with this code, and build leaves out each block that shows such a metric rather than computing it as a plain sum, which would show a wrong number. The block appears once Hatchmark computes the feature. A target whose table is a lookup source is not computed yet either: the block keeps its numbers and shows no target, with this warning at its target.",
   },
   HM4030: {
     title: "test failed",

@@ -73,6 +73,15 @@ export async function answerQuery(
   };
 }
 
+/** A fixed as_of dates the answer even when no metric reads data, such as a formula of numbers. */
+function datedByQuery(query: MetricQuery): boolean {
+  return (
+    query.as_of !== undefined &&
+    query.as_of !== "latest_data" &&
+    query.as_of !== "latest_common_data"
+  );
+}
+
 /** Diagnostics of the query's own dashboard lose their file location: that file is only in memory. */
 async function answerUnfiltered(
   project: Project,
@@ -90,11 +99,11 @@ async function answerUnfiltered(
     now,
     built.bindings ?? {},
     page === undefined
-      ? {}
+      ? { readsData: datedByQuery(query) }
       : {
           voting: page.horizons.filter((h) => h.votes),
           geographies,
-          readsData: !readsNoData(page),
+          readsData: !readsNoData(page) || datedByQuery(query),
         },
   );
   return answerFrom(project, query, asked, run.data, asked.local(run.diagnostics));

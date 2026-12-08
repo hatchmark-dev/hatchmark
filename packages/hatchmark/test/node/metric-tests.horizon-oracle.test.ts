@@ -31,10 +31,10 @@ async function q(sql: string): Promise<number | null> {
   return v === null || v === undefined ? null : Number(v);
 }
 
-const sumIn = (table: string, [start, end]: string[]) =>
-  q(
-    `SELECT sum(amount) FROM ${table} WHERE sold >= TIMESTAMP '${start}' AND sold < TIMESTAMP '${end}' + INTERVAL 1 DAY`,
-  );
+const sumSql = (table: string, [start, end]: string[]) =>
+  `SELECT sum(amount) FROM ${table} WHERE sold >= TIMESTAMP '${start}' AND sold < TIMESTAMP '${end}' + INTERVAL 1 DAY`;
+
+const sumIn = (table: string, window: string[]) => q(sumSql(table, window));
 
 async function hmTest(files: Record<string, unknown>): Promise<Result[]> {
   const { root } = await writeProject(files);
@@ -300,6 +300,59 @@ describe("hatchmark test windows against a SQL oracle at the data's horizon", ()
       ["pass", r],
       ["pass", s],
     ]);
+  });
+
+  it("ends a formula over two sources at its laggiest operand, as a ratio", async () => {
+    const sales = ["id,sold,amount", "a,2026-03-07T10:00:00Z,100", "b,2026-03-08T12:00:00Z,3"].join(
+      "\n",
+    );
+    const refunds = [
+      "id,sold,amount",
+      "x,2026-03-06T08:00:00Z,40",
+      "y,2026-03-07T09:00:00Z,5",
+    ].join("\n");
+    await load("fs", sales);
+    await load("fr", refunds);
+    const horizon = "(SELECT least((SELECT max(sold) FROM fs), (SELECT max(sold) FROM fr)))";
+    const clipped = (table: string, w: string[]) =>
+      `coalesce((${sumSql(table, w)} AND sold <= ${horizon}), 0)`;
+    const windows = [
+      ["2026-03-07", "2026-03-10"],
+      ["2026-03-06", "2026-03-06"],
+      ["2026-03-01", "2026-03-31"],
+      ["2026-03-06", "2026-03-07"],
+    ];
+    const net = await Promise.all(
+      windows.map((w) => q(`SELECT ${clipped("fs", w)} - ${clipped("fr", w)}`)),
+    );
+    const ratio = await Promise.all(
+      windows.map((w) => q(`SELECT ${clipped("fs", w)} / nullif(${clipped("fr", w)}, 0)`)),
+    );
+    expect(net).toEqual([-5, -40, -45, -45]);
+    const results = await hmTest({
+      "data/s.csv": `${sales}\n`,
+      "data/r.csv": `${refunds}\n`,
+      "hatchmark.yaml": config("UTC", { ...csvSource("s"), ...csvSource("r") }),
+      "metrics/revenue.yaml": revenue("s", []),
+      "metrics/refunds.yaml": revenue("r", []),
+      "metrics/net.yaml": metric({
+        type: "formula",
+        expr: "revenue - refunds",
+        tests: windows.map((window, i) => ({ window, expect: net[i] })),
+      }),
+      "metrics/cover.yaml": metric({
+        type: "ratio",
+        numerator: "revenue",
+        denominator: "refunds",
+        tests: windows.map((window, i) => ({ window, expect: ratio[i] })),
+      }),
+      "metrics/cover_formula.yaml": metric({
+        type: "formula",
+        expr: "revenue / refunds",
+        tests: windows.map((window, i) => ({ window, expect: ratio[i] })),
+      }),
+    });
+    expect(results.map((x) => x.status)).toEqual(Array(12).fill("pass"));
   });
 
   it("reads a covered window with no rows as 0, before the data and spanning it", async () => {

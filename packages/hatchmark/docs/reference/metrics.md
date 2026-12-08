@@ -128,6 +128,32 @@ format:
 better: up
 ```
 
+A formula is computed after its metrics are aggregated, in the block's scope: each metric is
+aggregated over the same window, filters, segments, picks and groups, then the formula combines
+the results. It works wherever a metric does: KPIs with comparison and target, series, tables,
+custom ranges, `hatchmark test` and `hatchmark query`.
+
+- **Totals and Other** combine the metrics' totals, never sum the rows' results: `revenue - refunds`
+  in a total row is total revenue minus total refunds, and `a + 1000` adds 1,000 once.
+- **Empty values.** A division by zero is empty, and so is any arithmetic with an empty value,
+  including `min`, `max` and `abs`. `coalesce(a, b, ...)` gives its first non-empty argument, so
+  `coalesce(refunds, 0)` opts in to zero. A group with no rows reads each metric as it would on
+  its own: 0 for sums and counts, empty for averages.
+- **Different sources.** Metrics may read different sources; rows match on equal group values,
+  null included. Every dashboard filter and segment must apply to every source (HM2013). In a
+  group only the other source has, a sum or count reads 0; a distinct count, an average or a
+  point-in-time metric has no value there, so use `coalesce` to read it as 0.
+- **Time.** All metrics in a formula are timed or none is (HM2012), and flow and point-in-time
+  metrics don't mix (HM4009). Each metric places its rows in time by its own `time` column, at the
+  block's grain, so a DATE column and a timestamp column bucket together. The formula is complete
+  through its laggiest metric, as a ratio is: when one source's newest row is older, every metric
+  of the formula reads only up to it.
+- **Numbers.** `+`, `-`, `*`, `abs`, `min`, `max` and `coalesce` work exactly on the decimals the
+  values spell, as SQL does for DECIMAL, and the result is rounded once: `0.1 + 0.2` is 0.3, and
+  `(a + 0.00001) - a` is 0.00001 however large `a` is. `/` divides as DuckDB does.
+- A formula can't refer back to itself through other metrics (HM2004), and can't set `filters`;
+  filter its metrics.
+
 ## per_entity
 
 Compares each entity at two instants, such as an account's ARR now and a year ago, then aggregates.
