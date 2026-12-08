@@ -1,3 +1,5 @@
+import { readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -16,7 +18,8 @@ import {
   type QueryAnswer,
 } from "../../src/query/index.js";
 import { type Grain, leafBlocks, type Project } from "../../src/spec/index.js";
-import { EXAMPLE, loadAt, run } from "./fixture.js";
+import { fromYaml, toYaml } from "../yaml.js";
+import { copyProject, EXAMPLE, loadAt, run } from "./fixture.js";
 
 let example: Awaited<ReturnType<typeof loadAt>>;
 let executor: Awaited<ReturnType<typeof createDuckDbExecutor>>;
@@ -184,5 +187,41 @@ describe("query answers equal the dashboard blocks they mirror", () => {
         }
       }
     }
+  });
+});
+
+describe("query answers on a project whose hatchmark.yaml has nav", () => {
+  let root: string;
+  let navigated: Project;
+
+  beforeAll(async () => {
+    root = await copyProject(EXAMPLE, "hatchmark-query-nav-");
+    const config = fromYaml(await readFile(path.join(EXAMPLE, "hatchmark.yaml"), "utf8"));
+    const names = [...example.project.dashboards.keys()];
+    const nav = [{ group: "Sales", pages: names.slice(0, 1) }, ...names.slice(1)];
+    await writeFile(path.join(root, "hatchmark.yaml"), toYaml({ ...config, nav }));
+    const loaded = await loadAt(root);
+    expect(loaded.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(loaded.project.config.spec?.nav).toEqual(nav);
+    navigated = loaded.project;
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  it("answers every KPI and block with the same numbers as without nav", async () => {
+    for (const [name, data] of pages) {
+      for (const block of data.blocks.filter((b): b is KpiData => b.type === "kpi")) {
+        const metricQuery = { metrics: [block.metric], dashboard: name };
+        const blockQuery = { dashboard: name, block: block.id };
+        expect(await ask(metricQuery, navigated)).toEqual(await ask(metricQuery));
+        expect(await ask(blockQuery, navigated)).toEqual(await ask(blockQuery));
+      }
+    }
+  });
+
+  it("answers a series without a dashboard", async () => {
+    const [metric] = [...example.project.metrics.keys()];
+    if (metric === undefined) throw new Error("no metric");
+    const series = { metrics: [metric], grain: "month" };
+    expect(await ask(series, navigated)).toEqual(await ask(series));
   });
 });
