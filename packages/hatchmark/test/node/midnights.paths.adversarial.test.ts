@@ -250,3 +250,94 @@ it("reads a DATE column under an instant cutoff by each date's first instant, in
     await executor.close();
   }
 });
+
+async function stJohns(csv: string, freshness?: Record<string, unknown>) {
+  return open({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Midnights",
+      timezone: "America/St_Johns",
+      sources: { orders: { type: "csv", path: "orders.csv", ...(freshness ? { freshness } : {}) } },
+    },
+    "orders.csv": csv,
+    "metrics/orders.yaml": sum("orders"),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: { asOf: "2009-11-02", range: "all_time", compare: "none" },
+      blocks: BLOCKS,
+    },
+  });
+}
+
+it("declines to push day buckets across a date whose local times return after the next one starts", async () => {
+  const zone = "America/St_Johns";
+  const rows: [string, number][] = [
+    ["2009-11-01T02:29:30Z", 1],
+    ["2009-11-01T02:30:30Z", 10],
+    ["2009-11-01T02:45:00Z", 100],
+    ["2009-11-01T03:30:00Z", 1000],
+  ];
+  const values = rows.map(([t, v]) => `(TIMESTAMPTZ '${t}', ${v})`).join(",");
+  const { project, executor } = await stJohns(
+    `at,v\n${rows.map(([t, v]) => `${t},${v}`).join("\n")}\n`,
+  );
+  try {
+    const want = (
+      await oracle.rows(
+        `SELECT CAST(timezone('${zone}', ts) AS DATE) AS d, sum(v) AS v
+         FROM (VALUES ${values}) t(ts, v) GROUP BY d ORDER BY d`,
+      )
+    ).map((r) => Number(r.v));
+    expect(want).toEqual([101, 1010]);
+    const { data } = await runDashboard(project, "d", executor, NOW);
+    expect(dailyOf(data)?.series[0]?.values).toEqual(want);
+    const plan = planDashboard(project, "d").plan;
+    const query = plan?.queries.find((q) => q.dimensions.some((d) => d.kind === "time"));
+    if (plan === undefined || query === undefined) throw new Error("no day query");
+    const pushed = pushdownSql(
+      {
+        name: "orders",
+        relation: `(VALUES ${values}) AS orders("at", v)`,
+        columns: [
+          { name: "at", type: "TIMESTAMP WITH TIME ZONE" },
+          { name: "v", type: "INTEGER" },
+        ],
+      },
+      query,
+      { asOf: "2009-11-02", timezone: zone, anchors: plan.anchors, bindings: {} },
+      { at: { first: "2009-11-01T02:29:30Z", last: "2009-11-01T03:30:00Z" } },
+    );
+    expect("reason" in pushed ? pushed.reason : pushed.text).toMatch(/repeat after it starts/);
+  } finally {
+    await executor.close();
+  }
+});
+
+it("keeps a DATE row whose date started before an instant cutoff where the clock has gone back past it", async () => {
+  const zone = "America/St_Johns";
+  const { project, executor } = await stJohns(
+    "at,v,seen\n2009-10-31,7,2009-11-01T02:28:00Z\n2009-11-01,9,2009-11-01T02:45:00Z\n",
+    { column: "seen" },
+  );
+  try {
+    const [labels] = await oracle.rows(
+      `SELECT strftime(timezone('${zone}', TIMESTAMPTZ '2009-11-01 02:30:00+00'), '%Y-%m-%d') AS starts,
+              strftime(timezone('${zone}', TIMESTAMPTZ '2009-11-01 02:45:00+00'), '%Y-%m-%d') AS back`,
+    );
+    expect(labels).toEqual({ starts: "2009-11-01", back: "2009-10-31" });
+    const [expected] = await oracle.rows(
+      `WITH starts AS (
+         SELECT CAST(timezone('${zone}', ts) AS DATE) AS d, min(ts) AS first
+         FROM generate_series(TIMESTAMPTZ '2009-10-31 00:00:00+00', TIMESTAMPTZ '2009-11-01 04:00:00+00', INTERVAL '1 minute') t(ts)
+         GROUP BY d)
+       SELECT sum(v) AS v FROM starts
+       JOIN (VALUES (DATE '2009-10-31', 7), (DATE '2009-11-01', 9)) s(d, v) USING (d)
+       WHERE first < TIMESTAMPTZ '2009-11-01 02:45:00.000001+00'`,
+    );
+    expect(Number(expected?.v)).toBe(16);
+    const { data } = await runDashboard(project, "d", executor, NOW);
+    expect(kpiOf(data)).toBe(16);
+  } finally {
+    await executor.close();
+  }
+});

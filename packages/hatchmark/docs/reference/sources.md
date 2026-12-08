@@ -474,7 +474,7 @@ Text is compared, grouped and counted by its bytes, as on the copy: PostgreSQL r
 column as `text` in the `"C"` collation, so `citext`, enums and nondeterministic collations group and
 count as the copy does. A query whose time column holds `infinity` or `-infinity` runs on the copy, and
 so does a query whose pushed result cannot be read back, such as a `NaN` in a `numeric` column,
-and a window bound at a date whose local times return after the next date starts (a clock change
+and a window bound or time bucket starting at a date whose local times return after the next date starts (a clock change
 across midnight that goes back past it), since no single span of instants holds exactly that
 date's rows.
 `hatchmark dev` opens a new transaction for every rebuild and ends it, with its connection, when

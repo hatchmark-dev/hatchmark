@@ -304,7 +304,11 @@ function timeBucket(
       ? `ARRAY[${starts.map(dateLiteral).join(", ")}]::date[]`
       : `ARRAY[${starts
           .map((s) => {
-            const ns = firstAtWall(parseInstant(s), zone);
+            const midnight = parseInstant(s);
+            if (!datesSplitAt(midnight, zone)) {
+              refuse(`local times before ${s} repeat after it starts in ${zone}`);
+            }
+            const ns = firstAtWall(midnight, zone);
             return type === "TIMESTAMP WITH TIME ZONE"
               ? `'${microInstant(ns)}+00'`
               : `'${microInstant(ns)}'`;
