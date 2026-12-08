@@ -428,6 +428,7 @@ export function singleStatement(
   const bq = type === "bigquery";
   const ch = type === "posthog";
   const sf = type === "snowflake";
+  let begin = 0;
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -474,6 +475,10 @@ export function singleStatement(
       }
       continue;
     }
+    if (type === "sqlserver" && c === ";" && end === 0) {
+      begin = ++i;
+      continue;
+    }
     if (semicolon !== undefined) return undefined;
     const start = i;
     const tag = pg
@@ -508,7 +513,7 @@ export function singleStatement(
     } else i++;
     end = Math.max(end, i, start + 1);
   }
-  return query.slice(0, end);
+  return query.slice(begin, end);
 }
 
 const oneStatement = (
@@ -653,11 +658,50 @@ function splitCtes(statement: string): { ctes: string; main: string } | undefine
   };
 }
 
-function sqlserverQuery(statement: string, select: string): string {
-  const split = splitCtes(statement);
+/** A trailing OPTION (...) clause of a SQL Server statement, which T-SQL accepts only at its end. */
+function splitOption(statement: string): { body: string; option: string } {
+  const tokens = sqlserverTokens(statement);
+  const last = tokens.at(-1);
+  if (last?.text !== ")") return { body: statement, option: "" };
+  let depth = 0;
+  for (let k = tokens.length - 1; k > 0; k--) {
+    const text = tokens[k]?.text;
+    if (text === ")") depth++;
+    else if (text === "(" && --depth === 0) {
+      const keyword = tokens[k - 1] as { text: string; start: number };
+      if (keyword.text.toUpperCase() !== "OPTION") break;
+      return {
+        body: statement.slice(0, keyword.start).trimEnd(),
+        option: `\n${statement.slice(keyword.start, last.start + 1)}`,
+      };
+    }
+  }
+  return { body: statement, option: "" };
+}
+
+/** An alias for the wrapped query that no name in the statement can be. */
+function freeAlias(statement: string): string {
+  const used = new Set(
+    sqlserverTokens(statement).map(({ text }) =>
+      text.replace(/^\[(.*)\]$|^"(.*)"$/s, "$1$2").toLowerCase(),
+    ),
+  );
+  let alias = "hm_q";
+  for (let n = 1; used.has(alias); n++) alias = `hm_q${n}`;
+  return alias;
+}
+
+/**
+ * A SQL Server statement as the derived table of `select`: CTEs stay in front, a trailing OPTION
+ * clause moves to the end, and the alias is a name the statement does not use.
+ */
+export function sqlserverQuery(statement: string, select: string): string {
+  const { body, option } = splitOption(statement);
+  const alias = freeAlias(statement);
+  const split = splitCtes(body);
   return split === undefined
-    ? `${select} FROM (\n${statement}\n) AS hm_q`
-    : `WITH ${split.ctes},\nhm_q AS (\n${split.main}\n)\n${select} FROM hm_q`;
+    ? `${select} FROM (\n${body}\n) AS ${alias}${option}`
+    : `WITH ${split.ctes},\n${alias} AS (\n${split.main}\n)\n${select} FROM ${alias}${option}`;
 }
 
 interface Relation {
@@ -1314,7 +1358,7 @@ async function describeRemote(
       throw new DatabaseError(
         "HM2051",
         `the query of database source "${sourceName}" fails in SQL Server: ${String(failure)}`,
-        "run the query in SQL Server to fix it. Hatchmark reads it as SELECT * FROM (<query>) AS hm_q, so it must be one SELECT, after WITH if it has CTEs, and cannot end in ORDER BY without TOP or OFFSET",
+        "run the query in SQL Server to fix it. Hatchmark reads it as SELECT * FROM (<query>), so it must be one SELECT, after WITH if it has CTEs and before OPTION if it has hints, and cannot end in ORDER BY without TOP or OFFSET",
       );
     }
     for (const row of rows) serverTypes.set(String(row[0]), String(row[1]).toLowerCase());
