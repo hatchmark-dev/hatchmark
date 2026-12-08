@@ -17,7 +17,7 @@ import {
   parseMetricQuery,
   type QueryAnswer,
 } from "../../src/query/index.js";
-import { type Grain, leafBlocks, type Project } from "../../src/spec/index.js";
+import { checkReferences, type Grain, leafBlocks, type Project } from "../../src/spec/index.js";
 import { fromYaml, toYaml } from "../yaml.js";
 import { copyProject, EXAMPLE, loadAt, run } from "./fixture.js";
 
@@ -198,10 +198,11 @@ describe("query answers on a project whose hatchmark.yaml has nav", () => {
     root = await copyProject(EXAMPLE, "hatchmark-query-nav-");
     const config = fromYaml(await readFile(path.join(EXAMPLE, "hatchmark.yaml"), "utf8"));
     const names = [...example.project.dashboards.keys()];
-    const nav = [{ group: "Sales", pages: names.slice(0, 1) }, ...names.slice(1)];
+    const nav = [...names.slice(1), { group: "Sales", pages: names.slice(0, 1) }];
     await writeFile(path.join(root, "hatchmark.yaml"), toYaml({ ...config, nav }));
     const loaded = await loadAt(root);
     expect(loaded.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(checkReferences(loaded.project).filter((d) => d.severity === "error")).toEqual([]);
     expect(loaded.project.config.spec?.nav).toEqual(nav);
     navigated = loaded.project;
   });
