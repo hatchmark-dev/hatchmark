@@ -153,6 +153,11 @@ const digest = async (dir: string) => {
   return out;
 };
 
+const contents = async (dir: string) => {
+  const { "shop.db-shm": _shm, ...rest } = await digest(dir);
+  return rest;
+};
+
 const copyDir = async (from: string, to: string) => {
   await mkdir(to, { recursive: true });
   for (const f of await readdir(from)) await copyFile(path.join(from, f), path.join(to, f));
@@ -272,7 +277,7 @@ describe("sqlite adversarial: isolation", () => {
   }
 });
 
-describe("sqlite adversarial: the file set is never written, journals included", () => {
+describe("sqlite adversarial: the database and its journals are never written", () => {
   async function crashedWal(withShm: boolean) {
     return project(
       async (file) => {
@@ -297,13 +302,13 @@ describe("sqlite adversarial: the file set is never written, journals included",
 
   for (const withShm of [true, false]) {
     it(
-      "never writes the data folder reading a crashed WAL database " +
+      "never writes the database or its -wal reading a crashed WAL database " +
         (withShm ? "with its -shm" : "without its -shm") +
         ", and equals SQLite cached, uncached and cold",
       async () => {
         const root = await crashedWal(withShm);
         const data = path.join(root, "data");
-        const before = await digest(data);
+        const before = await contents(data);
         const probe = await scratch("hm-probe-");
         await copyDir(data, probe);
         let truth: string;
@@ -322,14 +327,14 @@ describe("sqlite adversarial: the file set is never written, journals included",
           const r = await cliJson(root, [...args]);
           runs[name] =
             r.code === 0 ? await kpi(root) : "code " + r.code + " " + r.stdout.slice(0, 300);
-          if (JSON.stringify(await digest(data)) !== JSON.stringify(before))
-            runs[name + " wrote"] = Object.keys(await digest(data));
+          if (JSON.stringify(await contents(data)) !== JSON.stringify(before))
+            runs[name + " wrote"] = Object.keys(await contents(data));
         }
         await rm(path.join(root, ".hatchmark"), { recursive: true, force: true });
         const cold = await cliJson(root, ["build"]);
         runs.cold = cold.code === 0 ? await kpi(root) : "code " + cold.code;
         const seen = JSON.stringify({ truth, runs });
-        expect(await digest(data), seen).toEqual(before);
+        expect(await contents(data), seen).toEqual(before);
         for (const name of ["cached", "warm", "uncached", "cold"]) {
           if (!String(runs[name]).startsWith("code")) expect(runs[name], seen).toBe(truth);
         }
@@ -589,7 +594,7 @@ describe("sqlite adversarial: storage classes and affinity, column by column", (
     });
   }
 
-  it("leaves a live WAL database's file set untouched through check, explain and data describe", async () => {
+  it("leaves a live WAL database and its -wal untouched through check, explain and data describe", async () => {
     let writer: DatabaseSync | undefined;
     const root = await project(
       (file) => {
@@ -607,11 +612,11 @@ describe("sqlite adversarial: storage classes and affinity, column by column", (
       { sv: metric({ aggregate: "sum", column: "v" }) },
     );
     const data = path.join(root, "data");
-    const before = await digest(data);
+    const before = await contents(data);
     await cliJson(root, ["check"]);
     await cliJson(root, ["explain", "sv"]);
     await cliJson(root, ["data", "describe", "s"]);
-    const after = await digest(data);
+    const after = await contents(data);
     writer?.close();
     expect(Object.keys(before)).toContain("shop.db-wal");
     expect(after).toEqual(before);

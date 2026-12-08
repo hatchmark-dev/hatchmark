@@ -37,6 +37,13 @@ import {
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
 import { openableSource, openInside } from "./inside.js";
+import {
+  companionChanged,
+  missingFile,
+  sqliteHeaders,
+  sqliteReadInside,
+  stableSqliteCopy,
+} from "./sqlite-set.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -311,6 +318,7 @@ export async function createCachedExecutor(options: {
   );
 
   const fingerprints = new Map<string, Promise<DataFile>>();
+  const sqliteSets = new Map<string, Promise<DataFile[]>>();
   const fingerprint = (source: string, file: string, generated = false): Promise<DataFile> => {
     const original = generated ? copyPath(root, state, file) : path.join(root, ...file.split("/"));
     const memo = `${original}\n${file}`;
@@ -361,16 +369,68 @@ export async function createCachedExecutor(options: {
           out.push({ ...(await fingerprint(name, copy.file, true)), fetched_at: copy.stored_at });
           continue;
         }
-        await openableSource(root, s, path.join(root, ...normalizePath(s.path).split("/")));
-        out.push(await fingerprint(name, normalizePath(s.path)));
-        for (const companion of sourceCompanions(s)) {
-          const file = `${normalizePath(s.path)}${companion}`;
-          const present = await stat(path.join(root, ...file.split("/"))).then(
-            () => true,
-            () => false,
-          );
-          if (present) out.push(await fingerprint(name, file));
+        const main = path.join(root, ...normalizePath(s.path).split("/"));
+        await openableSource(root, s, main);
+        const fingerprintSet = async () => {
+          const set = [await fingerprint(name, normalizePath(s.path))];
+          for (const companion of sourceCompanions(s)) {
+            const file = `${normalizePath(s.path)}${companion}`;
+            const present = await stat(path.join(root, ...file.split("/"))).then(
+              () => true,
+              () => false,
+            );
+            if (!present) continue;
+            const data = await fingerprint(name, file).catch(async (error: unknown) => {
+              const at = path.join(root, ...file.split("/"));
+              if (s.type !== "sqlite" || !(await companionChanged(root, at, error))) throw error;
+              fingerprints.delete(`${path.join(root, ...file.split("/"))}\n${file}`);
+              await rm(path.join(snapshot, ...file.split("/")), { force: true });
+              return undefined;
+            });
+            if (data !== undefined) set.push(data);
+          }
+          return set;
+        };
+        if (s.type !== "sqlite") {
+          out.push(...(await fingerprintSet()));
+          continue;
         }
+        const headers = async () => {
+          const opened: FileHandle[] = [];
+          try {
+            return await sqliteHeaders(async (suffix) => {
+              const handle = await openInside(root, main + suffix).then(
+                (o) => o.handle,
+                async (error: unknown) => {
+                  if (missingFile(error)) return undefined;
+                  if (suffix !== "" && (await companionChanged(root, main + suffix, error))) {
+                    return undefined;
+                  }
+                  throw error;
+                },
+              );
+              if (handle !== undefined) opened.push(handle);
+              return handle;
+            });
+          } finally {
+            await Promise.all(opened.map((handle) => handle.close()));
+          }
+        };
+        const forget = async (set: DataFile[]) => {
+          for (const { file } of set) {
+            fingerprints.delete(`${path.join(root, ...file.split("/"))}\n${file}`);
+            await rm(path.join(snapshot, ...file.split("/")), { force: true });
+          }
+        };
+        let set = sqliteSets.get(main);
+        if (set === undefined) {
+          set = stableSqliteCopy(main, headers, fingerprintSet, forget, () =>
+            sqliteReadInside(root, main),
+          );
+          sqliteSets.set(main, set);
+          set.catch(() => sqliteSets.delete(main));
+        }
+        out.push(...(await set).map((data) => ({ ...data, source: name })));
       }
       return out;
     } catch {
