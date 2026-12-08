@@ -297,6 +297,10 @@ function timeBucket(
     grain,
   );
   if (starts.length > 20_000) refuse("the column spans more than 20,000 buckets");
+  const after = bucketEnd(last, grain);
+  if (type !== "DATE" && !datesSplitAt(parseInstant(after), zone)) {
+    refuse(`local times before ${after} repeat after it starts in ${zone}`);
+  }
   const q = quote(column(source, name).name);
   const labels = `ARRAY[${starts.map((s) => `'${s}'`).join(", ")}]::text[]`;
   const thresholds =

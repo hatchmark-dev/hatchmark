@@ -27,7 +27,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   complete through the end of that day. The source's `freshness` can measure another column, take
   a lag off, or fix the date ([sources.md](sources.md#files)). Each build's DashboardData lists the horizons it used.
 - **latest_data** resolves once per dashboard, before any query runs, to the newest horizon the
-  dashboard reads; the as-of date is its last local date, and every block's window ends on that
+  dashboard reads; the as-of date is the latest local date begun before it, and every block's window ends on that
   day. `latest_common_data` takes the oldest horizon instead, so no source ends before the others.
   A source with `{ through: as_of }` doesn't vote; with no source left to vote, the build fails
   with HM4011. A page on which no block reads data has no as-of date and builds without one. Data checks warn when a source is more than a day behind the as-of (HM4010), when a

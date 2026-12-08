@@ -341,3 +341,101 @@ it("keeps a DATE row whose date started before an instant cutoff where the clock
     await executor.close();
   }
 });
+
+const ROLLED: [string, number][] = [
+  ["2009-11-01T02:29:30Z", 1],
+  ["2009-11-01T02:30:30Z", 10],
+  ["2009-11-01T02:45:00Z", 100],
+];
+const rolledCsv = `at,v\n${ROLLED.map(([t, v]) => `${t},${v}`).join("\n")}\n`;
+const rolledValues = ROLLED.map(([t, v]) => `(TIMESTAMPTZ '${t}', ${v})`).join(",");
+const rolledDays = async () =>
+  (
+    await oracle.rows(
+      `SELECT strftime(timezone('America/St_Johns', ts), '%Y-%m-%d') AS d, sum(v) AS v
+       FROM (VALUES ${rolledValues}) t(ts, v) GROUP BY d ORDER BY d`,
+    )
+  ).map((r) => ({ d: r.d as string, v: Number(r.v) }));
+const chartOf = (data: DashboardData | undefined) => {
+  const line = dailyOf(data);
+  const buckets = line?.axis.kind === "time" ? line.axis.buckets : [];
+  return buckets.map((d, i) => ({ d, v: line?.series[0]?.values[i] }));
+};
+
+it("declines to push day buckets whose last extent date hides a date that returns", async () => {
+  const { project, executor } = await stJohns(rolledCsv, { through: "2009-11-01" });
+  try {
+    const want = await rolledDays();
+    expect(want).toEqual([
+      { d: "2009-10-31", v: 101 },
+      { d: "2009-11-01", v: 10 },
+    ]);
+    const { data } = await runDashboard(project, "d", executor, NOW);
+    expect(chartOf(data)).toEqual(want);
+    const plan = planDashboard(project, "d").plan;
+    const query = plan?.queries.find((q) => q.dimensions.some((d) => d.kind === "time"));
+    if (plan === undefined || query === undefined) throw new Error("no day query");
+    const pushed = pushdownSql(
+      {
+        name: "orders",
+        relation: `(VALUES ${rolledValues}) AS orders("at", v)`,
+        columns: [
+          { name: "at", type: "TIMESTAMP WITH TIME ZONE" },
+          { name: "v", type: "INTEGER" },
+        ],
+      },
+      query,
+      { asOf: "2009-11-02", timezone: "America/St_Johns", anchors: plan.anchors, bindings: {} },
+      { at: { first: "2009-11-01T02:29:30Z", last: "2009-11-01T02:45:00Z" } },
+    );
+    expect("reason" in pushed ? pushed.reason : pushed.text).toMatch(/repeat after it starts/);
+  } finally {
+    await executor.close();
+  }
+});
+
+it("charts a date begun before a horizon that has rolled back into the date before", async () => {
+  const { project, executor } = await stJohns(rolledCsv);
+  try {
+    const { data } = await runDashboard(project, "d", executor, NOW);
+    expect(data?.horizons).toEqual([
+      { source: "orders", column: "at", through: "2009-11-01T02:45:00.000001Z" },
+    ]);
+    expect(kpiOf(data)).toBe(111);
+    expect(chartOf(data)).toEqual(await rolledDays());
+  } finally {
+    await executor.close();
+  }
+});
+
+it("takes the latest date begun before a rolled-back horizon as the as-of date", async () => {
+  const fixture = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Midnights",
+      timezone: "America/St_Johns",
+      sources: { orders: { type: "csv", path: "orders.csv" } },
+    },
+    "orders.csv": rolledCsv,
+    "metrics/orders.yaml": sum("orders"),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: { asOf: "latest_data", range: { to_date: "day" }, compare: "none" },
+      blocks: BLOCKS,
+    },
+  });
+  const config = fixture.project.config.spec;
+  if (config === undefined) throw new Error("invalid hatchmark.yaml");
+  const executor = await createDuckDbExecutor({ root: fixture.root, config, threads: 1 });
+  try {
+    const { data } = await runDashboard(fixture.project, "d", executor, NOW);
+    const [row] = await oracle.rows(
+      `SELECT sum(v) AS v FROM (VALUES ${rolledValues}) t(ts, v)
+       WHERE CAST(timezone('America/St_Johns', ts) AS DATE) = DATE '2009-11-01'`,
+    );
+    expect(data?.asOf).toBe("2009-11-01");
+    expect(kpiOf(data)).toBe(Number(row?.v));
+  } finally {
+    await executor.close();
+  }
+});

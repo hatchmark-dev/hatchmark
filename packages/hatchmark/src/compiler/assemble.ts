@@ -99,6 +99,7 @@ import { evaluateExpression, expressionRefs } from "./expression.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import {
+  dayAtOrAfter,
   firstAtWall,
   formatInstant,
   formatWall,
@@ -411,10 +412,8 @@ const wallAt = (bound: string, timezone: string) =>
 const atMidnight = (bound: string, timezone: string) =>
   startsLocalDay(parseInstant(bound), timezone);
 
-const dayEnding = (bound: string, timezone: string) => {
-  const day = wallAt(bound, timezone).slice(0, 10);
-  return atMidnight(bound, timezone) ? day : nextDay(day);
-};
+const dayEnding = (bound: string, timezone: string) =>
+  formatWall(dayAtOrAfter(parseInstant(bound), timezone)).slice(0, 10);
 
 function asOfTime(
   context: ExecutionContext,

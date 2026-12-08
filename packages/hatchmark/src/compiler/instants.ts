@@ -149,8 +149,14 @@ export function isRepeated(wall: bigint, timezone: string): boolean {
   return readings(wall, timezone).shown.length > 1;
 }
 
+/**
+ * The wall time of the last instant before an instant, or the start of the latest local date
+ * begun before it when a clock change has gone back past that date's start.
+ */
 export function lastWallBefore(ns: bigint, timezone: string): bigint {
-  return toLocal(ns - 1n, timezone);
+  const wall = toLocal(ns - 1n, timezone);
+  const started = dayAtOrAfter(ns, timezone) - DAY_NS;
+  return started > wall ? started : wall;
 }
 
 export const describeInstant = (ns: bigint, timezone: string) =>

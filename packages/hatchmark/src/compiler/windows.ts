@@ -9,6 +9,7 @@ import type {
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "../spec/units.js";
 import {
   DAY_NS,
+  dayAtOrAfter,
   firstAtWall,
   formatInstant,
   formatWall,
@@ -425,8 +426,7 @@ export function pageHorizon(context: BoundsContext): bigint | undefined {
 }
 
 function startedDay(horizon: bigint, timezone: string): string {
-  const day = formatWall(toLocal(horizon, timezone)).slice(0, 10);
-  return boundInstant(day, timezone) > horizon ? previousDay(day) : day;
+  return formatWall(dayAtOrAfter(horizon + 1n, timezone) - DAY_NS).slice(0, 10);
 }
 
 /**
