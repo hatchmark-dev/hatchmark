@@ -158,10 +158,11 @@ describe("to-date KPIs at a zone's midnight edge count rows by local date, as UT
           if ((kpi === undefined ? "missing" : kpi.value) !== want || kpi?.empty !== reason)
             wrong.push([offset, asOf, range, kpi?.value, kpi?.empty, want, reason]);
           const daily = built?.blocks.find((b) => b.id === "daily") as LineData | undefined;
-          const last = daily?.axis.kind === "time" ? daily.axis.buckets.at(-1) : undefined;
-          if (range !== "year_to_date" && want !== null && last === asOf) {
+          if (range !== "year_to_date" && want !== null) {
+            const last = daily?.axis.kind === "time" ? daily.axis.buckets.at(-1) : undefined;
             const value = daily?.series[0]?.values.at(-1);
-            if (value !== want) wrong.push([offset, asOf, "daily", value, want]);
+            if (last !== asOf || value !== want)
+              wrong.push([offset, asOf, "daily", last, value, want]);
           }
         }
       }

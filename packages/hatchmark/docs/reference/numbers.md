@@ -17,11 +17,11 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   `previous_year` or `{ shift: { unit: week, by: -1 } }`), with days clamped to the target
   month; under a `month` or `quarter` shift a first or last day on a month's end moves to the
   target month's end. `resolveRange()` in `src/compiler/windows.ts` is the definition of every range and
-  comparison. A row is in the window when its local date is: a date bound starts at the first
-  instant of that local date, so where clocks fall back at midnight (America/Havana,
-  Atlantic/Azores) a row in either midnight hour belongs to that day in every window, custom
-  range and day chart alike, and where they spring forward past midnight the day starts at its
-  first local time.
+  comparison. Between whole-day bounds, a row is in the window when its local date is; a horizon
+  can still cut a window inside a day. A date bound starts at the first instant of that local
+  date, so where clocks fall back at midnight (America/Havana, Atlantic/Azores) a row in either
+  midnight hour belongs to that day in every window, custom range and day chart alike, and where
+  they spring forward past midnight the day starts at its first local time.
 - **Horizons.** A source is complete through its horizon: by default the latest value of the time
   column a metric uses, over all rows, ignoring filters. A timestamp gives that instant; a date is
   complete through the end of that day. The source's `freshness` can measure another column, take
@@ -61,7 +61,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   day (a source read through Sep 30 compares with one read through Aug 31, on a year-to-date page
   as on a `last_12_months` one), and a cutoff inside a day keeps its time. An
   explicit `{start, end}` range names whole days, so in every block it ends at the last complete
-  day, the local midnight at or before the horizon, and its comparison covers the same number of
+  day, the last local day that starts at or before the horizon, and its comparison covers the same number of
   days, except that a complete range of whole months compares with whole months (February 2025
   against all of February 2024, Feb 29 included), and a month or quarter shift ends on the same
   calendar day, a month's last day on the target month's last day (Feb 15 to 29, 2024 a month

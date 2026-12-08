@@ -99,6 +99,7 @@ import { evaluateExpression, expressionRefs } from "./expression.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import {
+  firstAtWall,
   formatInstant,
   formatWall,
   lastWallBefore,
@@ -727,6 +728,14 @@ class Assembler {
     return { ...series, values, ...(partial.length > 0 ? { partial } : {}) };
   }
 
+  /** Whether nothing at or after a wall time is read before a horizon wall time, a skipped hour included. */
+  private atOrPast(wall: bigint, horizon: bigint): boolean {
+    if (wall >= horizon) return true;
+    if (horizon - wall >= DAY_NS) return false;
+    const { timezone } = this.context;
+    return toLocal(firstAtWall(wall, timezone), timezone) >= horizon;
+  }
+
   /**
    * What a time series reads of each bucket [start, end), in local wall-clock nanoseconds: from a
    * clipped window start or the bucket start, to the measure's horizon or the bucket end; null for
@@ -749,7 +758,7 @@ class Assembler {
       const from = index === 0 && clip !== undefined && clip > start ? clip : start;
       if (
         horizon !== undefined &&
-        from >= horizon &&
+        this.atOrPast(from, horizon) &&
         !(lastRead !== undefined && lastRead >= from)
       ) {
         return null;
@@ -788,7 +797,8 @@ class Assembler {
       const bucket = axis.buckets[i] ?? "";
       const from = i === 0 && axis.window.start > bucket ? axis.window.start : bucket;
       return horizons.every(
-        (h) => h !== undefined && parseInstant(from) >= toLocal(h, this.context.timezone),
+        (h) =>
+          h !== undefined && this.atOrPast(parseInstant(from), toLocal(h, this.context.timezone)),
       );
     };
     const empty = (i: number) => hidden.every((s) => s.values[i] === null);

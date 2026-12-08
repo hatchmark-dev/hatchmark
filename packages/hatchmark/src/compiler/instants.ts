@@ -132,6 +132,18 @@ export function startsLocalDay(ns: bigint, timezone: string): boolean {
   return firstAtWall(wall - (((wall % DAY_NS) + DAY_NS) % DAY_NS), timezone) === ns;
 }
 
+/** The local midnight (wall nanoseconds) of the first local date whose first instant is at or after an instant. */
+export function dayAtOrAfter(ns: bigint, timezone: string): bigint {
+  const local = toLocal(ns, timezone);
+  const day = local - (((local % DAY_NS) + DAY_NS) % DAY_NS);
+  return firstAtWall(day, timezone) < ns ? day + DAY_NS : day;
+}
+
+/** Whether every instant before a local date's first instant has an earlier local date. */
+export function datesSplitAt(midnight: bigint, timezone: string): boolean {
+  return fromLocal(midnight - 1n, timezone) < firstAtWall(midnight, timezone);
+}
+
 export function isRepeated(wall: bigint, timezone: string): boolean {
   return readings(wall, timezone).shown.length > 1;
 }
