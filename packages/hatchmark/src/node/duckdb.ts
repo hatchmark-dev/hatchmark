@@ -1,5 +1,15 @@
 import { constants, rmSync } from "node:fs";
-import { copyFile, link, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  link,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -993,17 +1003,64 @@ async function fileRelation(
 
 const SQLITE_COMPANIONS = ["-wal", "-shm", "-journal"];
 
+// The bytes SQLite rewrites when a writer commits in rollback mode (the database header's change
+// counter), starts or ends a transaction (the -journal header) or restarts the WAL after a
+// checkpoint (the -wal header's salts): https://sqlite.org/fileformat.html
+const SQLITE_HEADERS: readonly [suffix: string, bytes: number][] = [
+  ["", 100],
+  ["-wal", 32],
+  ["-journal", 28],
+];
+const SQLITE_SNAPSHOT_ATTEMPTS = 20;
+
+const missing = (error: unknown) => (error as { code?: unknown }).code === "ENOENT";
+
+async function sqliteHeaders(file: string): Promise<string> {
+  const heads: string[] = [];
+  for (const [suffix, bytes] of SQLITE_HEADERS) {
+    const handle = await open(file + suffix, "r").catch((error: unknown) => {
+      if (missing(error)) return undefined;
+      throw error;
+    });
+    if (handle === undefined) {
+      heads.push("-");
+      continue;
+    }
+    try {
+      const head = Buffer.alloc(bytes);
+      const { bytesRead } = await handle.read(head, 0, bytes, 0);
+      heads.push(head.subarray(0, bytesRead).toString("hex"));
+    } finally {
+      await handle.close();
+    }
+  }
+  return heads.join(" ");
+}
+
 // SQLite writes -shm when it reads a WAL and must write the database to roll back a hot -journal,
-// so it only ever opens a private copy of the file set, writable.
+// so it only ever opens a private copy of the file set, writable, and rebuilds the copy's -shm from
+// its -wal. A live writer can change one file of the set while another is copied.
 async function snapshotSqlite(file: string, dir: string): Promise<string> {
   const target = path.join(dir, "source.db");
-  await copyFile(file, target);
-  for (const companion of SQLITE_COMPANIONS) {
-    await copyFile(file + companion, target + companion).catch((error: unknown) => {
-      if ((error as { code?: unknown }).code !== "ENOENT") throw error;
-    });
+  for (let attempt = 1; ; attempt++) {
+    for (const [suffix] of SQLITE_HEADERS) await rm(target + suffix, { force: true });
+    const before = await sqliteHeaders(file);
+    await copyFile(file, target, constants.COPYFILE_FICLONE);
+    for (const [suffix] of SQLITE_HEADERS.slice(1)) {
+      await copyFile(file + suffix, target + suffix, constants.COPYFILE_FICLONE).catch(
+        (error: unknown) => {
+          if (!missing(error)) throw error;
+        },
+      );
+    }
+    if ((await sqliteHeaders(file)) === before) return target;
+    if (attempt === SQLITE_SNAPSHOT_ATTEMPTS) {
+      throw new Error(
+        `${file} changed every time it was copied; run the command again when its writer is idle`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
   }
-  return target;
 }
 
 // DuckDB loads persistent secrets and autoloads extensions when an instance starts, so a view in

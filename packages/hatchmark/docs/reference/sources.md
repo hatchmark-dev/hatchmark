@@ -124,9 +124,12 @@ sources:
     table: orders
 ```
 
-Every command copies the database with its `-wal`, `-shm` and `-journal` files into a private
-directory and reads the copy, so the project's files are never written. SQLite recovers the copy as
-it would the original: a `-wal` left by a writer in WAL mode is read with the database, and a hot
+Every command copies the database with its `-wal` and `-journal` files into a private directory and
+reads the copy, so the project's files are never written. On a file system that clones files, such
+as APFS, Btrfs or XFS, the copy is a clone that takes no time or space up front. When a writer
+commits, starts a transaction or restarts its `-wal` while the files are copied, Hatchmark copies
+them again, so the copy always holds one committed state. SQLite recovers the copy as it would the
+original: a `-wal` left by a writer in WAL mode is read with the database, and a hot
 `-journal` left by a writer that stopped mid-transaction is rolled back. The cache keys the source by
 the contents of all four files.
 
