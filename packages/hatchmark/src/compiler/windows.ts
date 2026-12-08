@@ -15,6 +15,7 @@ import {
   fromLocal,
   lastDayBefore,
   parseInstant,
+  startsLocalDay,
   toLocal,
 } from "./instants.js";
 import type { ExecutionContext, PlannedParam, PlannedQuery } from "./plan.js";
@@ -372,8 +373,14 @@ function settled(
 ): WindowBounds | undefined {
   if (bounds === undefined || timezone === undefined) return bounds;
   const instant = (bound: string) => boundInstant(bound, timezone);
+  const cut =
+    horizon === undefined
+      ? undefined
+      : startsLocalDay(horizon, timezone)
+        ? formatWall(toLocal(horizon, timezone)).slice(0, 10)
+        : formatInstant(horizon);
   const end = (bound: string) =>
-    horizon !== undefined && instant(bound) > horizon ? formatInstant(horizon) : bound;
+    horizon !== undefined && cut !== undefined && instant(bound) > horizon ? cut : bound;
   if (bounds.kind === "unbounded") {
     return bounds.end === undefined ? bounds : { ...bounds, end: end(bounds.end) };
   }
