@@ -108,6 +108,7 @@ const wallAt = (zone: string, wall: string) =>
 let COLS = "{'at':'TIMESTAMPTZ','v':'INTEGER'}";
 let WHERE = "TRUE";
 let HORIZON_MS: number | undefined;
+let CUT_AT_HORIZON = false;
 const endCut = (zone: string, wall: string, current: boolean) =>
   current && HORIZON_MS !== undefined
     ? `make_timestamptz(${HORIZON_MS * 1000})`
@@ -121,6 +122,8 @@ async function oracleSum(
   const conds = [WHERE, `${ld(zone)} >= DATE '${span.start}'`, `${ld(zone)} < DATE '${span.end}'`];
   if (span.startAt) conds.push(`"at" >= ${wallAt(zone, span.startAt)}`);
   if (span.endAt) conds.push(`"at" < ${endCut(zone, span.endAt, current)}`);
+  if (CUT_AT_HORIZON && HORIZON_MS !== undefined)
+    conds.push(`"at" < make_timestamptz(${HORIZON_MS * 1000})`);
   const [row] = await oracle.rows(
     `SELECT count(*) AS n, sum(v) AS s FROM read_csv('${file}', header=true, columns=${COLS}) WHERE ${conds.join(" AND ")}`,
   );
@@ -134,6 +137,8 @@ async function oracleBuckets(file: string, zone: string, buckets: string[], wind
     `${ld(zone)} < DATE '${window.end}'`,
   ];
   if (window.endAt) conds.push(`"at" < ${endCut(zone, window.endAt, true)}`);
+  else if (CUT_AT_HORIZON && HORIZON_MS !== undefined)
+    conds.push(`"at" < make_timestamptz(${HORIZON_MS * 1000})`);
   const rows = await oracle.rows(
     `SELECT strftime(${ld(zone)}, '%Y-%m-%d') AS d, sum(v) AS s FROM read_csv('${file}', header=true, columns=${COLS}) WHERE ${conds.join(" AND ")} GROUP BY 1`,
   );
@@ -1212,4 +1217,133 @@ describe("a last complete day is whole when the horizon is inside an earlier dat
       await executor.close();
     }
   });
+});
+
+describe("a measured horizon inside a fall-back return: SQL, cubes and charts cut at the instant", () => {
+  const R_CASES: [string, string, number][] = [
+    ["America/St_Johns", "2006-10-29", 75],
+    ["America/St_Johns", "2006-10-29", 90],
+    ["America/St_Johns", "2006-10-29", 100],
+    ["America/St_Johns", "2006-10-29", 125],
+    ["America/Goose_Bay", "2010-11-07", 90],
+    ["America/Havana", "2020-11-01", 90],
+  ];
+  it.each(sweep(R_CASES, ([zone, , off]) => zone === "America/St_Johns" && off === 90))(
+    "%s %s latest row +%imin, lag 1h",
+    async (zone, day, off) => {
+      const first = await firstInstantMs(zone, day);
+      const latest = first + off * 60_000;
+      const through = latest - 3_600_000 + 0.001;
+      const start = Date.parse(`${addDays(day, -40)}T00:00:00Z`);
+      const csv = grid(start, latest + 1, 5);
+      const fx = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "Lag",
+          timezone: zone,
+          anchors: { week: "sunday" },
+          sources: {
+            orders: { type: "csv", path: "orders.csv", freshness: { lag: { hours: 1 } } },
+          },
+        },
+        "orders.csv": csv,
+        "metrics/orders.yaml": metric({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "sum",
+          column: "v",
+          time: "at",
+        }),
+        ...Object.fromEntries(
+          (
+            [
+              [{ to_date: "day" }, "previous_period"],
+              [{ last: 3, unit: "day" }, { shift: { unit: "day", by: 1 } }],
+              ["month_to_date", "previous_period"],
+              [{ to_date: "week" }, "previous_year"],
+              [{ last_complete: "day" }, "previous_period"],
+            ] as const
+          ).map(([range, compare], i) => [
+            `dashboards/d${i}.yaml`,
+            {
+              title: "D",
+              period: { asOf: "latest_data", range, compare },
+              filters: [{ type: "period", id: "p", options: [range, "all_time"], default: range }],
+              blocks: BLOCKS,
+            },
+          ]),
+        ),
+      });
+      const config = fx.project.config.spec;
+      if (!config)
+        throw new Error(
+          JSON.stringify((fx.project.config as unknown as { diagnostics: unknown }).diagnostics),
+        );
+      const executor = await createDuckDbExecutor({ root: fx.root, config, threads: 1 });
+      const file = path.join(fx.root, "orders.csv");
+      const wrong: unknown[] = [];
+      HORIZON_MS = through;
+      CUT_AT_HORIZON = true;
+      try {
+        for (let i = 0; i < 5; i++) {
+          const name = `d${i}`;
+          const base = await runDashboard(fx.project, name, executor);
+          wrong.push(...(await checkPage(`${off} ${name} base`, base.data, zone, file)));
+          const periods = await runPeriodData(
+            fx.project,
+            name,
+            executor,
+            base.data as DashboardData,
+          );
+          const custom = periods.data?.custom;
+          if (!custom) {
+            wrong.push({ name, noCustom: periods.diagnostics.map((d) => d.code) });
+            continue;
+          }
+          for (const [s, e] of [
+            [-2, 0],
+            [-2, 1],
+            [-1, 1],
+            [0, 1],
+            [-3, -1],
+          ]) {
+            const range = { start: addDays(day, s as number), end: addDays(day, e as number) };
+            if (range.end > custom.span.end || range.start < custom.span.start) continue;
+            const bound = await runDashboard(fx.project, name, executor, undefined, { p: range });
+            const cubes = customRangeDashboard(custom, "p", range);
+            wrong.push(
+              ...(await checkPage(
+                `${off} ${name} ${range.start}..${range.end} sql`,
+                bound.data,
+                zone,
+                file,
+              )),
+            );
+            wrong.push(
+              ...(await checkPage(
+                `${off} ${name} ${range.start}..${range.end} cubes`,
+                cubes,
+                zone,
+                file,
+              )),
+            );
+            const a = bound.data?.blocks.find((b) => b.id === "k") as KpiData | undefined;
+            const b = cubes.blocks.find((x) => x.id === "k") as KpiData | undefined;
+            if (a?.value !== b?.value || a?.previousValue !== b?.previousValue)
+              wrong.push({
+                name,
+                range,
+                sql: [a?.current, a?.value, a?.previous, a?.previousValue],
+                cubes: [b?.current, b?.value, b?.previous, b?.previousValue],
+              });
+          }
+        }
+      } finally {
+        HORIZON_MS = undefined;
+        CUT_AT_HORIZON = false;
+        await executor.close();
+      }
+      expect(wrong).toEqual([]);
+    },
+  );
 });
