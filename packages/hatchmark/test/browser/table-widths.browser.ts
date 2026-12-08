@@ -52,6 +52,10 @@ const cases = {
       ["North Dakota", "Retail sales"],
     ],
   },
+  many: {
+    span: 12,
+    keys: Array.from({ length: 1000 }, (_, i) => [`${near[0]} ${i}`, `${near[1]} ${i}`]),
+  },
 };
 type Case = keyof typeof cases;
 async function open(browser: Browser, name: Case, width: number, dark: boolean) {
@@ -205,6 +209,35 @@ for (const engine of [chromium, webkit]) {
     });
   }
 }
+
+it("chromium fits the key columns of a 1,000-row table without a layout per row", async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, context } = await open(browser, "many", 1024, false);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const layouts = async () => {
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      return metrics.find((m) => m.name === "LayoutCount")?.value ?? 0;
+    };
+    const before = await layouts();
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+    expect(
+      await page.locator("table.hm-table").evaluate((t) => t.classList.contains("hm-shrink")),
+    ).toBe(true);
+    expect((await layouts()) - before).toBeLessThan(20);
+    const {
+      keys: [a, b],
+    } = await widths(page);
+    if (!a || !b) throw new Error("Missing key columns");
+    expect(
+      Math.abs(a.width / (a.width + b.width) - a.natural / (a.natural + b.natural)),
+    ).toBeLessThan(0.04);
+  } finally {
+    await browser.close();
+  }
+});
 
 it("chromium native clipboard", async () => {
   const browser = await chromium.launch();

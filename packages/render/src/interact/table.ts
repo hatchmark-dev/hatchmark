@@ -192,21 +192,30 @@ export function pinToViewport(table: HTMLTableElement, signal: AbortSignal): voi
   update();
 }
 
-function naturalWidth(table: HTMLTableElement, th: HTMLTableCellElement): number {
-  let widest = th.querySelector("button")?.getBoundingClientRect().width ?? 0;
-  for (const body of table.tBodies)
-    for (const row of body.rows) {
-      const span = row.cells[th.cellIndex]?.querySelector<HTMLElement>("span:not(.hm-sr, .hm-m)");
-      if (!span) continue;
-      const probe = span.cloneNode(true) as HTMLElement;
-      probe.style.cssText =
-        "position:absolute;visibility:hidden;width:max-content;max-width:none;white-space:nowrap";
-      span.after(probe);
+function naturalWidths(table: HTMLTableElement, columns: HTMLTableCellElement[]): number[] {
+  const probes = columns.map((th) => {
+    const placed: HTMLElement[] = [];
+    for (const body of table.tBodies)
+      for (const row of body.rows) {
+        const span = row.cells[th.cellIndex]?.querySelector<HTMLElement>("span:not(.hm-sr, .hm-m)");
+        if (!span) continue;
+        const probe = span.cloneNode(true) as HTMLElement;
+        probe.style.cssText =
+          "position:absolute;visibility:hidden;width:max-content;max-width:none;white-space:nowrap";
+        span.after(probe);
+        placed.push(probe);
+      }
+    return placed;
+  });
+  const widths = columns.map((th, i) => {
+    let widest = th.querySelector("button")?.getBoundingClientRect().width ?? 0;
+    for (const probe of probes[i] ?? [])
       widest = Math.max(widest, probe.getBoundingClientRect().width);
-      probe.remove();
-    }
-  const style = getComputedStyle(th);
-  return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+    const style = getComputedStyle(th);
+    return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+  });
+  for (const placed of probes) for (const probe of placed) probe.remove();
+  return widths;
 }
 
 function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal): void {
@@ -226,15 +235,16 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal
     for (const th of keys) th.style.removeProperty("--hm-w");
     if (keys.some((th) => getComputedStyle(th).maxWidth === "0px")) return;
     const last = keys[keys.length - 1] as HTMLTableCellElement;
-    if (
-      table.getBoundingClientRect().width <= room + 0.5 &&
-      naturalWidth(table, last) <= last.getBoundingClientRect().width + 0.5
-    )
-      return;
-    const natural = keys.map((th) => naturalWidth(table, th));
+    const lastWidth = last.getBoundingClientRect().width;
     const metrics = head
       .filter((th) => !th.classList.contains("hm-key"))
       .reduce((sum, th) => sum + th.getBoundingClientRect().width, 0);
+    if (
+      table.getBoundingClientRect().width <= room + 0.5 &&
+      (naturalWidths(table, [last])[0] ?? 0) <= lastWidth + 0.5
+    )
+      return;
+    const natural = naturalWidths(table, keys);
     const longest = Math.max(...natural);
     const label = natural.map((w) => w * 2 <= longest);
     const hug = natural.reduce((sum, w, i) => sum + (label[i] ? w + 1 : 0), 0);
