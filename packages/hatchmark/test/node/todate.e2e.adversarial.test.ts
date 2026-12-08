@@ -117,7 +117,7 @@ describe("to-date KPIs end to end", () => {
     expect(block?.previousValue).toBe(1 + 2 + 4);
   });
 
-  it("a fixed as-of on the eve of Havana's fall-back keeps that date and is complete", async () => {
+  it("a fixed as-of on the eve of Havana's fall-back keeps that date and ends at the first midnight", async () => {
     const { block, codes, asOf } = await kpi({
       timezone: "America/Havana",
       rows: [
@@ -130,7 +130,7 @@ describe("to-date KPIs end to end", () => {
     });
     expect(asOf).toBe("2027-11-06");
     expect(block?.current).toEqual({ start: "2027-11-01", end: "2027-11-07" });
-    expect(block?.value).toBe(2 + 4);
+    expect(block?.value).toBe(2);
     expect(codes).toEqual([]);
   });
 

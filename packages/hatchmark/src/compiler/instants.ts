@@ -126,15 +126,44 @@ export function firstAtWall(wall: bigint, timezone: string): bigint {
   return high;
 }
 
+/** Whether an instant is the first instant of its local date. */
+export function startsLocalDay(ns: bigint, timezone: string): boolean {
+  const wall = toLocal(ns, timezone);
+  return firstAtWall(wall - (((wall % DAY_NS) + DAY_NS) % DAY_NS), timezone) === ns;
+}
+
+/** The local midnight (wall nanoseconds) of the first local date whose first instant is at or after an instant. */
+export function dayAtOrAfter(ns: bigint, timezone: string): bigint {
+  const local = toLocal(ns, timezone);
+  let day = local - (((local % DAY_NS) + DAY_NS) % DAY_NS);
+  while (firstAtWall(day, timezone) < ns) day += DAY_NS;
+  return day;
+}
+
+/** Whether every instant before a local date's first instant has an earlier local date. */
+export function datesSplitAt(midnight: bigint, timezone: string): boolean {
+  return fromLocal(midnight - 1n, timezone) < firstAtWall(midnight, timezone);
+}
+
 export function isRepeated(wall: bigint, timezone: string): boolean {
   return readings(wall, timezone).shown.length > 1;
 }
 
-// Some zones repeat midnight when clocks go back (America/Havana), so an instant whose wall time is
-// midnight still ends the day before.
+/**
+ * The wall time of the last instant before an instant, or the start of the latest local date
+ * begun before it when a clock change has gone back past that date's start.
+ */
 export function lastWallBefore(ns: bigint, timezone: string): bigint {
-  const wall = toLocal(ns, timezone);
-  return wall % DAY_NS === 0n ? wall - 1n : toLocal(ns - 1n, timezone);
+  const wall = toLocal(ns - 1n, timezone);
+  const started = lastDayBefore(ns, timezone);
+  return started > wall ? started : wall;
+}
+
+/** The local midnight (wall nanoseconds) of the latest local date whose first instant is before an instant. */
+export function lastDayBefore(ns: bigint, timezone: string): bigint {
+  let day = dayAtOrAfter(ns, timezone) - DAY_NS;
+  while (firstAtWall(day, timezone) >= ns) day -= DAY_NS;
+  return day;
 }
 
 export const describeInstant = (ns: bigint, timezone: string) =>

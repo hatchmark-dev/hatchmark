@@ -103,7 +103,7 @@ function actual(
       asOfInstant: iso(T),
       horizons: [],
     },
-    H * 1000n,
+    { at: H * 1000n },
   );
   if (w?.kind !== "bounded") throw new Error("expected a bounded window");
   const start = boundAt(w.start, tz);

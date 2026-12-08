@@ -1,7 +1,7 @@
 import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { ReadEdge } from "../spec/index.js";
 import { expressionRefs } from "./expression.js";
-import { DAY_NS, formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
+import { formatWall, parseInstant, toLocal } from "./instants.js";
 import type { ExecutionContext, MeasureExpression, PlannedQuery, QueryPlan } from "./plan.js";
 import { boundInstant, type WindowBounds } from "./windows.js";
 
@@ -48,11 +48,7 @@ export function withReadDays(
 ): DashboardData {
   const { timezone } = context;
   const queries = new Map(plan.queries.map((q) => [q.id, q]));
-  const localDay = (ns: bigint) => {
-    const day = formatWall(toLocal(ns, timezone)).slice(0, 10);
-    const midnight = parseInstant(day);
-    return ns < fromLocal(midnight, timezone) ? formatWall(midnight - DAY_NS).slice(0, 10) : day;
-  };
+  const localDay = (ns: bigint) => formatWall(toLocal(ns, timezone)).slice(0, 10);
   const dayOf = (marker: string) =>
     marker.endsWith("Z") ? localDay(parseInstant(marker)) : marker;
   const reads = new Map<string, string | undefined>();

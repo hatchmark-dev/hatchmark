@@ -98,7 +98,16 @@ import { cellUnscaled, decimalNumber, floatSum } from "./decimal.js";
 import { evaluateExpression, expressionRefs } from "./expression.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
-import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
+import {
+  dayAtOrAfter,
+  firstAtWall,
+  formatInstant,
+  formatWall,
+  lastWallBefore,
+  parseInstant,
+  startsLocalDay,
+  toLocal,
+} from "./instants.js";
 import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
@@ -123,6 +132,7 @@ import {
   measureHorizon,
   NAMED,
   nextDay,
+  pageCutoff,
   pageHorizon,
   periodWindows,
   previousDay,
@@ -400,10 +410,11 @@ function compareValues(a: Value, b: Value, order: "asc" | "desc"): number {
 const wallAt = (bound: string, timezone: string) =>
   formatWall(toLocal(parseInstant(bound), timezone));
 
-const atMidnight = (wall: string) => wall.endsWith("T00:00:00.000000");
+const atMidnight = (bound: string, timezone: string) =>
+  startsLocalDay(parseInstant(bound), timezone);
 
-const dayEnding = (wall: string) =>
-  atMidnight(wall) ? wall.slice(0, 10) : nextDay(wall.slice(0, 10));
+const dayEnding = (bound: string, timezone: string) =>
+  formatWall(dayAtOrAfter(parseInstant(bound), timezone)).slice(0, 10);
 
 function asOfTime(
   context: ExecutionContext,
@@ -421,11 +432,11 @@ function span(bounds: WindowBounds | undefined, timezone: string): DateSpan | un
   const { start, end } = bounds;
   const startWall = start.endsWith("Z") ? wallAt(start, timezone) : undefined;
   const endWall = end.endsWith("Z") ? wallAt(end, timezone) : undefined;
-  const startAt = startWall !== undefined && !atMidnight(startWall) ? startWall : undefined;
-  const endAt = endWall !== undefined && !atMidnight(endWall) ? endWall : undefined;
+  const startAt = startWall !== undefined && !atMidnight(start, timezone) ? startWall : undefined;
+  const endAt = endWall !== undefined && !atMidnight(end, timezone) ? endWall : undefined;
   return {
     start: startWall === undefined ? start : startWall.slice(0, 10),
-    end: endWall === undefined ? end : dayEnding(endWall),
+    end: endWall === undefined ? end : dayEnding(end, timezone),
     ...(startAt !== undefined ? { startAt } : {}),
     ...(endAt !== undefined ? { endAt } : {}),
   };
@@ -667,7 +678,7 @@ class Assembler {
       if (query?.window.shift !== "none") continue;
       const range = queryRange(query, this.context);
       if (typeof range !== "object" || !("start" in range)) continue;
-      const end = windowAt(query, this.context, page)?.end;
+      const end = windowAt(query, this.context, pageCutoff(this.context))?.end;
       if (end === undefined || end === windowAt(query, this.context, undefined)?.end) continue;
       const stop = boundInstant(end, this.context.timezone);
       if (at !== undefined && stop < at) at = stop;
@@ -717,6 +728,14 @@ class Assembler {
     return { ...series, values, ...(partial.length > 0 ? { partial } : {}) };
   }
 
+  /** Whether nothing at or after a wall time is read before a horizon wall time, a skipped hour included. */
+  private atOrPast(wall: bigint, horizon: bigint): boolean {
+    if (wall >= horizon) return true;
+    if (horizon - wall >= DAY_NS) return false;
+    const { timezone } = this.context;
+    return toLocal(firstAtWall(wall, timezone), timezone) >= horizon;
+  }
+
   /**
    * What a time series reads of each bucket [start, end), in local wall-clock nanoseconds: from a
    * clipped window start or the bucket start, to the measure's horizon or the bucket end; null for
@@ -739,7 +758,7 @@ class Assembler {
       const from = index === 0 && clip !== undefined && clip > start ? clip : start;
       if (
         horizon !== undefined &&
-        from >= horizon &&
+        this.atOrPast(from, horizon) &&
         !(lastRead !== undefined && lastRead >= from)
       ) {
         return null;
@@ -778,7 +797,8 @@ class Assembler {
       const bucket = axis.buckets[i] ?? "";
       const from = i === 0 && axis.window.start > bucket ? axis.window.start : bucket;
       return horizons.every(
-        (h) => h !== undefined && parseInstant(from) >= toLocal(h, this.context.timezone),
+        (h) =>
+          h !== undefined && this.atOrPast(parseInstant(from), toLocal(h, this.context.timezone)),
       );
     };
     const empty = (i: number) => hidden.every((s) => s.values[i] === null);
@@ -831,7 +851,7 @@ class Assembler {
   timeAxis(expressions: (MeasureExpression | undefined)[], grain: ResolvedGrain): TimeAxis {
     const query = expressions[0] && this.queries.get(refs(expressions[0])[0] ?? "")?.query;
     const { timezone } = this.context;
-    const bounds = query && windowAt(query, this.context, pageHorizon(this.context));
+    const bounds = query && windowAt(query, this.context, pageCutoff(this.context));
     const window = span(bounds, timezone);
     if (window !== undefined) {
       return {
@@ -846,7 +866,10 @@ class Assembler {
       .filter((k): k is string => typeof k === "string");
     const last = [this.context.asOf, ...observed].sort().at(-1) ?? this.context.asOf;
     const endWall = bounds?.end?.endsWith("Z") ? wallAt(bounds.end, timezone) : undefined;
-    const end = endWall === undefined ? (bounds?.end ?? nextDay(last)) : dayEnding(endWall);
+    const end =
+      endWall === undefined || bounds?.end === undefined
+        ? (bounds?.end ?? nextDay(last))
+        : dayEnding(bounds.end, timezone);
     const start = observed[0] ?? end;
     const buckets = timeBuckets(start, end, grain);
     return {
@@ -856,7 +879,9 @@ class Assembler {
       window: {
         start: buckets[0] ?? start,
         end,
-        ...(endWall !== undefined && !atMidnight(endWall) ? { endAt: endWall } : {}),
+        ...(endWall !== undefined && bounds?.end !== undefined && !atMidnight(bounds.end, timezone)
+          ? { endAt: endWall }
+          : {}),
       },
     };
   }
@@ -1236,12 +1261,7 @@ class Assembler {
         : resolveRange(
             range,
             "none",
-            completeAsOf(
-              range,
-              this.context.asOf,
-              pageHorizon(this.context),
-              this.context.timezone,
-            ),
+            completeAsOf(range, this.context.asOf, pageCutoff(this.context), this.context.timezone),
             this.plan.anchors,
           );
     if (range === "all_time" || base?.kind !== "bounded") return none;
@@ -3441,7 +3461,7 @@ function namedWindows(
   compare: Comparison,
   context: ExecutionContext,
 ): ReturnType<typeof periodWindows> {
-  const ended = periodWindows(range, compare, context, pageHorizon(context));
+  const ended = periodWindows(range, compare, context, pageCutoff(context));
   return ended.current?.kind === "bounded" && ended.current.start === ended.current.end
     ? periodWindows(range, compare, context, undefined)
     : ended;
@@ -3767,7 +3787,7 @@ export function assembleWith(
     project: config.name ?? "",
     ...(dated ? { asOf: context.asOf } : {}),
     ...(through === undefined ? {} : { asOfTime: through }),
-    horizons: context.horizons ?? [],
+    horizons: (context.horizons ?? []).map(({ date: _, ...h }) => h),
     period: {
       range: period.range,
       compare: period.compare,

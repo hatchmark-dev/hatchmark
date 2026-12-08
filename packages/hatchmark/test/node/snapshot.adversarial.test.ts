@@ -442,9 +442,11 @@ function spanWhere(c: Case, span: DateSpan | undefined, current: boolean): strin
       ? `(epoch_us(${at(wall.slice(0, 26))}) * 1000 + ${Number(wall.slice(26).padEnd(3, "0"))})`
       : at(wall);
   const time = c.kind === "ns" ? "k" : "i";
-  const start = exact(span.startAt ?? span.start);
-  const end = span.endAt === undefined ? exact(span.end) : current ? undefined : exact(span.endAt);
-  return `${time} >= ${start}${end === undefined ? "" : ` AND ${time} < ${end}`}`;
+  const from = span.startAt ?? span.start;
+  const to = span.endAt === undefined ? span.end : current ? undefined : span.endAt;
+  const bound = (wall: string, op: string) =>
+    wall.length === 10 ? `d ${op} DATE ${lit(wall)}` : `${time} ${op} ${exact(wall)}`;
+  return [bound(from, ">="), ...(to === undefined ? [] : [bound(to, "<")])].join(" AND ");
 }
 
 function bucketEnd(start: string, grain: string): string {

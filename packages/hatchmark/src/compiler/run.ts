@@ -19,14 +19,15 @@ import { missingAxisColumns } from "./columns.js";
 import { expressionRefs } from "./expression.js";
 import { canonicalJson } from "./hash.js";
 import {
+  type ContextHorizon,
   type PlannedHorizon,
   planTimeColumns,
-  type SourceHorizon,
   type TimeColumn,
 } from "./horizons.js";
 import {
   DAY_NS,
   describeInstant,
+  firstAtWall,
   formatInstant,
   formatWall,
   fromLocal,
@@ -51,11 +52,16 @@ import {
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
 import { withReadDays } from "./reads.js";
 import {
+  asOfCutoff,
   boundInstant,
   bucketEnd,
   bucketStart,
+  type Cutoff,
+  earlier,
+  later,
   measureHorizon,
   nextDay,
+  previousDay,
   queryBounds,
   resolveRange,
   SUPPORTED_DATES,
@@ -213,7 +219,7 @@ export function blockingErrors(project: Project, dashboard: string): Diagnostic[
   return projectErrors(project).filter((d) => !(d.file !== undefined && others.has(d.file)));
 }
 
-const startOf = (date: string, timezone: string) => fromLocal(parseInstant(date), timezone);
+const startOf = (date: string, timezone: string) => firstAtWall(parseInstant(date), timezone);
 
 /**
  * The ExecutionContext of a plan with nothing bound, and the data diagnostics of its horizons
@@ -280,6 +286,7 @@ export async function executionContext(
     return result;
   };
   const measured = new Map<PlannedHorizon, bigint | undefined>();
+  const civil = new Map<PlannedHorizon, string>();
   const newest = new Map<PlannedHorizon, bigint>();
   const naive = new Set<string>();
   try {
@@ -290,7 +297,10 @@ export async function executionContext(
     }
     for (const h of plan.horizons) {
       if (typeof h.rule === "object" && "through" in h.rule) {
-        if (h.rule.through !== "as_of") measured.set(h, startOf(nextDay(h.rule.through), tz));
+        if (h.rule.through !== "as_of") {
+          measured.set(h, startOf(nextDay(h.rule.through), tz));
+          civil.set(h, nextDay(h.rule.through));
+        }
         continue;
       }
       if (h.column === undefined) continue;
@@ -303,11 +313,18 @@ export async function executionContext(
       const lag = typeof h.rule === "object" ? h.rule.lag : undefined;
       const days = lag !== undefined && "days" in lag ? BigInt(lag.days) * DAY_NS : 0n;
       let through = result.date
-        ? fromLocal(parseInstant(nextDay(result.latest)) - days, tz)
+        ? firstAtWall(parseInstant(nextDay(result.latest)) - days, tz)
         : parseInstant(result.latest) + (/\.\d{7,}$/.test(result.latest) ? 1n : 1000n);
       if (!result.date && days > 0n) through = fromLocal(toLocal(through, tz) - days, tz);
-      if (lag !== undefined && "hours" in lag) through -= BigInt(lag.hours) * 3_600_000_000_000n;
+      const hours = lag !== undefined && "hours" in lag;
+      if (hours) through -= BigInt(lag.hours) * 3_600_000_000_000n;
       measured.set(h, through);
+      if (result.date && !hours) {
+        civil.set(
+          h,
+          formatWall(parseInstant(nextDay(result.latest)) - days).split("T")[0] as string,
+        );
+      }
     }
   } catch (error) {
     return { diagnostics: [dataFailure("cannot measure source horizons: ", error)] };
@@ -323,16 +340,33 @@ export async function executionContext(
     });
   }
 
+  const readDate = (cut: Cutoff): string =>
+    cut.date !== undefined
+      ? previousDay(cut.date)
+      : (formatWall(lastWallBefore(cut.at, tz)).split("T")[0] as string);
+  const newer = (a: Cutoff, b: Cutoff, common: boolean): Cutoff => {
+    const [da, db] = [parseInstant(readDate(a)), parseInstant(readDate(b))];
+    if (da !== db) return da < db === common ? a : b;
+    if ((a.date === undefined) !== (b.date === undefined))
+      return (a.date === undefined) === common ? a : b;
+    return common ? earlier(a, b, tz) : later(a, b, tz);
+  };
   let instant: bigint;
+  let asOfDate: string | undefined;
   let fixedAsOf: string | undefined;
   const asOfRule = plan.period.asOf;
   if (asOfRule === "latest_data" || asOfRule === "latest_common_data") {
-    const voted = plan.horizons
+    const picked = plan.horizons
       .filter(votes)
-      .map((h) => measured.get(h))
-      .filter((v): v is bigint => v !== undefined)
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
+      .flatMap((h) => {
+        const at = measured.get(h);
+        const date = civil.get(h);
+        return at === undefined ? [] : [{ at, ...(date !== undefined ? { date } : {}) }];
+      })
+      .reduce<Cutoff | undefined>(
+        (a, b) => (a === undefined ? b : newer(a, b, asOfRule === "latest_common_data")),
+        undefined,
+      );
     if (picked === undefined) {
       const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {
@@ -351,7 +385,8 @@ export async function executionContext(
         ],
       };
     }
-    instant = picked;
+    instant = picked.at;
+    asOfDate = picked.date;
   } else {
     if (!(asOfRule >= SUPPORTED_DATES.first && asOfRule <= SUPPORTED_DATES.last)) {
       return {
@@ -363,6 +398,7 @@ export async function executionContext(
       };
     }
     instant = startOf(nextDay(asOfRule), tz);
+    asOfDate = nextDay(asOfRule);
     fixedAsOf = asOfRule;
   }
   const lastDay = lastWallBefore(instant, tz);
@@ -378,36 +414,47 @@ export async function executionContext(
       ],
     };
   }
-  const asOf = fixedAsOf ?? formatWall(lastDay).slice(0, 10);
+  const asOf =
+    fixedAsOf ??
+    (asOfDate !== undefined ? previousDay(asOfDate) : formatWall(lastDay).slice(0, 10));
 
-  const horizonOf = (h: PlannedHorizon) => measured.get(h) ?? (h.votes ? undefined : instant);
-  const horizons = plan.horizons.flatMap((h): SourceHorizon[] => {
-    const through = horizonOf(h);
-    if (through === undefined) return [];
+  const asOfCut: Cutoff = { at: instant, ...(asOfDate !== undefined ? { date: asOfDate } : {}) };
+  const cutoffOf = (h: PlannedHorizon): Cutoff | undefined => {
+    const at = measured.get(h);
+    if (at === undefined) return h.votes ? undefined : asOfCut;
+    const date = civil.get(h);
+    return { at, ...(date !== undefined ? { date } : {}) };
+  };
+  const horizons = plan.horizons.flatMap((h): ContextHorizon[] => {
+    const cut = cutoffOf(h);
+    if (cut === undefined) return [];
     return [
       {
         source: h.source,
         ...(h.column !== undefined ? { column: h.column } : {}),
-        through: formatInstant(through),
+        through: formatInstant(cut.at),
+        ...(cut.date !== undefined ? { date: cut.date } : {}),
       },
     ];
   });
   const newestVote = plan.horizons
-    .filter(votes)
-    .map((h) => measured.get(h))
-    .reduce<bigint | undefined>(
-      (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),
+    .filter((h) => votes(h) && measured.get(h) !== undefined)
+    .map(cutoffOf)
+    .reduce<Cutoff | undefined>(
+      (a, b) => (b === undefined ? a : a === undefined ? b : newer(a, b, false)),
       undefined,
     );
-  const page = newestVote !== undefined && newestVote < instant ? newestVote : instant;
+  const page = newestVote === undefined ? asOfCut : earlier(newestVote, asOfCut, tz);
   const context: ExecutionContext = {
     asOf,
     timezone: tz,
     anchors: plan.anchors,
     bindings: {},
     asOfInstant: formatInstant(instant),
+    ...(asOfDate !== undefined ? { asOfDate } : {}),
     horizons,
-    pageThrough: formatInstant(page),
+    pageThrough: formatInstant(page.at),
+    ...(page.date !== undefined ? { pageDate: page.date } : {}),
   };
   try {
     const day = parseInstant(asOf);
@@ -477,7 +524,7 @@ export async function executionContext(
     const first = current[0] && queryBounds(current[0], context);
     const start =
       first?.kind === "bounded" && !first.start.endsWith("Z")
-        ? fromLocal(parseInstant(first.start), tz)
+        ? boundInstant(first.start, tz)
         : undefined;
     const horizon = current
       .map((query) => query && measureHorizon(query, context))
@@ -527,8 +574,7 @@ export async function executionContext(
             ids(expression).some((id) => {
               const query = queries.get(id);
               const horizon = query && measureHorizon(query, context);
-              const bounds =
-                query && windowAt(query, context, parseInstant(context.asOfInstant ?? ""));
+              const bounds = query && windowAt(query, context, asOfCutoff(context));
               if (horizon === undefined || bounds === undefined) return false;
               const at = toLocal(horizon, tz);
               const start = bounds.kind === "bounded" ? local(bounds.start) : undefined;
@@ -962,7 +1008,7 @@ function snapshotGaps(
       buckets.forEach((bucket, i) => {
         if (i === 0 && clipped) return;
         const end = bucketEnd(bucket, grain);
-        if (end <= first || fromLocal(parseInstant(end), tz) > limit) return;
+        if (end <= first || boundInstant(end, tz) > limit) return;
         const inside = days.filter((d) => d >= bucket && d < end);
         const last = inside[inside.length - 1];
         if (last === undefined) missing.push(bucket);

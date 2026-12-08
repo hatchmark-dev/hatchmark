@@ -77,7 +77,7 @@ const kpi = (id: string): KpiData => {
 };
 
 describe("point-in-time captions in an hour a fall-back repeats at midnight", () => {
-  it("names a day inside the compared window for a snapshot the window places before its repeated midnight", async () => {
+  it("reads a snapshot in the first of two midnight hours as the new month's, never the compared one's", async () => {
     const [first] = await oracle.rows(
       "SELECT strftime(timezone('America/Havana', \"at\"), '%Y-%m-%d %H:%M') AS wall FROM read_csv('" +
         root +
@@ -86,11 +86,15 @@ describe("point-in-time captions in an hour a fall-back repeats at midnight", ()
     expect(first?.wall).toBe("2026-11-01 00:30");
     const block = kpi("last");
     expect(block.previous).toEqual({ start: "2026-10-01", end: "2026-11-01" });
-    expect(block.previousValue).toBe(2);
+    const [sql] = await oracle.rows(
+      `SELECT value FROM read_csv('${root}/data/levels.csv') WHERE CAST(timezone('America/Havana', "at") AS DATE) < DATE '2026-11-01' ORDER BY "at" DESC LIMIT 1`,
+    );
+    expect(sql?.value).toBe(1);
+    expect(block.previousValue).toBe(sql?.value);
     if (block.previousAt !== undefined) expect(block.previousAt < "2026-11-01").toBe(true);
     const note = /class="hm-kpi-note">([^<]*)</.exec(
       renderFragment({ ...data, blocks: [block] }),
     )?.[1];
-    expect(note).not.toBe("vs 2 in Nov");
+    expect(note).not.toMatch(/ in Nov$/);
   });
 });
