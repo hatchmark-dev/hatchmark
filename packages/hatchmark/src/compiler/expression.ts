@@ -72,7 +72,11 @@ export function formulaExpression(
   }
 }
 
-function decimal(value: number): { unscaled: bigint; scale: number } | undefined {
+/** A decimal as its unscaled integer (value × 10^scale) and its scale. */
+export type Decimal = { unscaled: bigint; scale: number };
+type Exact = Decimal | number | null;
+
+function decimal(value: number): Decimal | undefined {
   const parts = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
   if (parts === null) return undefined;
   const scale = Math.max(0, (parts[1]?.length ?? 0) - Number(parts[2] ?? 0));
@@ -80,52 +84,85 @@ function decimal(value: number): { unscaled: bigint; scale: number } | undefined
   return unscaled === undefined ? undefined : { unscaled, scale };
 }
 
-/**
- * a + b, a - b or a × b on the decimals the two numbers spell, rounded once to the nearest number:
- * what SQL gives for DECIMAL operands, and 0.3 rather than 0.30000000000000004 for 0.1 + 0.2.
- */
-function exact(op: "add" | "subtract" | "multiply", a: number, b: number): number {
-  const x = decimal(a);
-  const y = decimal(b);
-  if (x === undefined || y === undefined) {
-    return op === "add" ? a + b : op === "subtract" ? a - b : a * b;
-  }
-  if (op === "multiply") return decimalNumber(x.unscaled * y.unscaled, x.scale + y.scale);
+const exactOf = (value: number | null | Decimal): Exact =>
+  value === null || typeof value === "object" ? value : (decimal(value) ?? value);
+
+const numberOf = (value: Exact): number | null =>
+  value === null || typeof value === "number" ? value : decimalNumber(value.unscaled, value.scale);
+
+function aligned(x: Decimal, y: Decimal): [bigint, bigint, number] {
   const scale = Math.max(x.scale, y.scale);
-  const left = x.unscaled * 10n ** BigInt(scale - x.scale);
-  const right = y.unscaled * 10n ** BigInt(scale - y.scale);
-  return decimalNumber(op === "add" ? left + right : left - right, scale);
+  return [
+    x.unscaled * 10n ** BigInt(scale - x.scale),
+    y.unscaled * 10n ** BigInt(scale - y.scale),
+    scale,
+  ];
+}
+
+function compare(x: Decimal | number, y: Decimal | number): number {
+  if (typeof x === "number" || typeof y === "number") {
+    const a = numberOf(x) as number;
+    const b = numberOf(y) as number;
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  const [a, b] = aligned(x, y);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function combine(op: MeasureExpression["op"], values: (Decimal | number)[]): Exact {
+  const [x, y] = values as [Decimal | number, Decimal | number];
+  switch (op) {
+    case "divide": {
+      const b = numberOf(y) as number;
+      return b === 0 ? null : (numberOf(x) as number) / b;
+    }
+    case "add":
+    case "subtract":
+    case "multiply": {
+      if (typeof x === "number" || typeof y === "number") {
+        const a = numberOf(x) as number;
+        const b = numberOf(y) as number;
+        return op === "add" ? a + b : op === "subtract" ? a - b : a * b;
+      }
+      if (op === "multiply") return { unscaled: x.unscaled * y.unscaled, scale: x.scale + y.scale };
+      const [a, b, scale] = aligned(x, y);
+      return { unscaled: op === "add" ? a + b : a - b, scale };
+    }
+    case "negate":
+      return typeof x === "number" ? (x === 0 ? 0 : -x) : { ...x, unscaled: -x.unscaled };
+    case "abs":
+      return typeof x === "number"
+        ? Math.abs(x)
+        : { ...x, unscaled: x.unscaled < 0n ? -x.unscaled : x.unscaled };
+    case "min":
+      return values.reduce((m, v) => (compare(v, m) < 0 ? v : m));
+    case "max":
+      return values.reduce((m, v) => (compare(v, m) > 0 ? v : m));
+    default:
+      return null;
+  }
+}
+
+function exact(expression: MeasureExpression, leaf: (ref: Ref) => Value | Decimal): Exact {
+  if (expression.op === "ref") return exactOf(leaf(expression));
+  if (expression.op === "number") return exactOf(expression.value);
+  const values = operands(expression).map((e) => exact(e, leaf));
+  if (expression.op === "coalesce") return values.find((v) => v !== null) ?? null;
+  if (values.some((v) => v === null)) return null;
+  return combine(expression.op, values as (Decimal | number)[]);
 }
 
 /**
  * The value of an expression from the values of the measures it references. Operands are combined
  * after aggregation; any null operand gives null, a division by zero gives null, and coalesce
- * gives its first non-null argument. min and max are null when any argument is.
+ * gives its first non-null argument. min and max are null when any argument is. +, -, * and the
+ * choosing functions work exactly on decimals, as SQL does for DECIMAL operands: a measure's exact
+ * decimal when leaf gives one, else the decimal its number spells. The result is rounded to the
+ * nearest number once; a division leaves decimals.
  */
 export function evaluateExpression(
   expression: MeasureExpression,
-  leaf: (ref: Ref) => Value,
+  leaf: (ref: Ref) => Value | Decimal,
 ): Value {
-  if (expression.op === "ref") return leaf(expression);
-  if (expression.op === "number") return expression.value;
-  const values = operands(expression).map((e) => evaluateExpression(e, leaf));
-  if (expression.op === "coalesce") return values.find((v) => v !== null) ?? null;
-  if (values.some((v) => v === null)) return null;
-  const [a, b] = values as [number, number];
-  switch (expression.op) {
-    case "divide":
-      return b === 0 ? null : a / b;
-    case "add":
-    case "subtract":
-    case "multiply":
-      return exact(expression.op, a, b);
-    case "negate":
-      return a === 0 ? 0 : -a;
-    case "abs":
-      return Math.abs(a);
-    case "min":
-      return Math.min(...(values as number[]));
-    case "max":
-      return Math.max(...(values as number[]));
-  }
+  return numberOf(exact(expression, leaf));
 }

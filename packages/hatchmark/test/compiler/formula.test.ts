@@ -60,6 +60,13 @@ describe("formula evaluation after aggregation", () => {
     expect(value("a + b", { a: 2 ** 53, b: 1 })).toBe(2 ** 53);
     expect(value("a * b", { a: 1e200, b: 1e200 })).toBe(Number.POSITIVE_INFINITY);
     expect(Object.is(value("-a", { a: 0 }), 0)).toBe(true);
+    expect(value("(a + 0.00001) - a", { a: 1000000000000.25 })).toBe(0.00001);
+    expect(value("(a + b) * 3 - a * 3", { a: 1e15, b: 0.1 })).toBe(0.3);
+    expect(value("abs(-a + 0.000001) - a", { a: 123456789012.5 })).toBe(-0.000001);
+    expect(value("max(a + 0.001, a) - a", { a: 99999999999999.9 })).toBe(0.001);
+    expect(value("min(a + 0.001, a) - a", { a: 99999999999999.9 })).toBe(0);
+    expect(value("coalesce(b, a + 0.01) - a", { a: 4503599627370495.5, b: null })).toBe(0.01);
+    expect(value("a / 3 * 3", { a: 1 })).toBe(1);
   });
 
   it("lists every reference in order, through division and functions", () => {

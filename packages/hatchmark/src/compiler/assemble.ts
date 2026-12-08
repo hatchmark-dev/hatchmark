@@ -557,9 +557,10 @@ class Assembler {
   ): Value {
     if (expression === undefined) return null;
     const keys = rows.map((k) => rowKey(set, k));
-    return evaluateExpression(expression, (ref) =>
-      this.measureOver(ref.queryId, ref.metric, keys, true, false, rows, set, exact),
-    );
+    return evaluateExpression(expression, (ref) => {
+      const value = this.measureOver(ref.queryId, ref.metric, keys, true, false, rows, set, exact);
+      return this.exactMeasure(ref.queryId, ref.metric, keys, value) ?? value;
+    });
   }
 
   evaluate(
@@ -569,9 +570,46 @@ class Assembler {
     parts = false,
   ): Value {
     if (expression === undefined) return null;
-    return evaluateExpression(expression, (ref) =>
-      this.measure(ref.queryId, ref.metric, rowKey(set, keys), parts),
-    );
+    const key = rowKey(set, keys);
+    return evaluateExpression(expression, (ref) => {
+      const value = this.measure(ref.queryId, ref.metric, key, parts);
+      return this.exactMeasure(ref.queryId, ref.metric, [key], value) ?? value;
+    });
+  }
+
+  /**
+   * The exact decimal of a summed integer or DECIMAL measure over rows, from the cells the query
+   * returned, when it rounds to value; undefined when any counted cell has no exact decimal.
+   */
+  private exactMeasure(
+    queryId: string,
+    metric: string,
+    keys: readonly string[],
+    value: Value,
+  ): Exact | undefined {
+    if (value === null) return undefined;
+    const indexed = this.queries.get(queryId);
+    const measure = indexed?.query.measures.find((m) => m.metric === metric);
+    if (indexed === undefined || measure?.combine.op !== "identity") return undefined;
+    const id = measure.combine.component;
+    const reaggregate = measure.components.find((c) => c.id === id)?.reaggregate;
+    if (keys.length > 1 && reaggregate !== "sum") return undefined;
+    const at = indexed.components.get(id);
+    const rowsAt = measure.rows === undefined ? undefined : indexed.components.get(measure.rows);
+    let unscaled = 0n;
+    let scale = 0;
+    for (const key of keys) {
+      const row = indexed.rows.get(key);
+      if (row === undefined || (rowsAt !== undefined && row[rowsAt] === 0)) continue;
+      if (at === undefined || row[at] === null) continue;
+      const cell = indexed.exact.get(JSON.stringify([key, id]));
+      if (cell === undefined) return undefined;
+      const common = Math.max(scale, cell.scale);
+      unscaled =
+        unscaled * 10n ** BigInt(common - scale) + cell.unscaled * 10n ** BigInt(common - cell.scale);
+      scale = common;
+    }
+    return decimalNumber(unscaled, scale) === value ? { unscaled, scale } : undefined;
   }
 
   bounds(expression: MeasureExpression | undefined): WindowBounds | undefined {
