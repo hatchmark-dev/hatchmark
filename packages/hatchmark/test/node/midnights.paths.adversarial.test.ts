@@ -481,3 +481,50 @@ it.each([
     });
   },
 );
+
+it("keeps a measured horizon at a date's first instant exact, in the window and its comparison", async () => {
+  const zone = "America/St_Johns";
+  const rows: [string, number][] = [
+    ["2009-11-01T02:29:30Z", 1],
+    ["2009-11-01T02:30:30Z", 10],
+    ["2009-11-01T02:45:00Z", 100],
+    ["2009-11-01T03:29:59.999999Z", 1000],
+  ];
+  const fixture = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Midnights",
+      timezone: zone,
+      sources: { orders: { type: "csv", path: "orders.csv", freshness: { lag: { hours: 1 } } } },
+    },
+    "orders.csv": `at,v\n${rows.map(([t, v]) => `${t},${v}`).join("\n")}\n`,
+    "metrics/orders.yaml": sum("orders"),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: {
+        asOf: "2009-11-01",
+        range: { last: 7, unit: "day" },
+        compare: { shift: { unit: "day", by: 1 } },
+      },
+      blocks: [{ type: "kpi", id: "orders", metric: "orders" }],
+    },
+  });
+  const values = rows.map(([t, v]) => `(TIMESTAMPTZ '${t}', ${v})`).join(",");
+  const within = async (from: string) => {
+    const [row] = await oracle.rows(
+      `WITH t(ts, v) AS (VALUES ${values}),
+       h AS (SELECT max(ts) + INTERVAL '1 microsecond' - INTERVAL '1 hour' AS through FROM t)
+       SELECT coalesce(sum(v), 0) AS v FROM t, h
+       WHERE CAST(timezone('${zone}', ts) AS DATE) >= DATE '${from}' AND ts < h.through`,
+    );
+    return Number(row?.v);
+  };
+  const { data } = await run(fixture.root, fixture.project, "d");
+  expect(data?.horizons[0]?.through).toBe("2009-11-01T02:30:00.000000Z");
+  const kpi = data?.blocks.find((b) => b.id === "orders") as KpiData | undefined;
+  expect([kpi?.value, kpi?.previousValue]).toEqual([
+    await within("2009-10-26"),
+    await within("2009-10-27"),
+  ]);
+  expect([kpi?.value, kpi?.previousValue]).toEqual([1, 1]);
+});

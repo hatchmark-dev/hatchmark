@@ -9,13 +9,13 @@ import type {
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "../spec/units.js";
 import {
   DAY_NS,
+  datesSplitAt,
   firstAtWall,
   formatInstant,
   formatWall,
   fromLocal,
   lastDayBefore,
   parseInstant,
-  startsLocalDay,
   toLocal,
 } from "./instants.js";
 import type { ExecutionContext, PlannedParam, PlannedQuery } from "./plan.js";
@@ -363,21 +363,31 @@ export function windowAt(
     bounds.start.endsWith("Z")
       ? bounds
       : { ...bounds, start: bucketStart(bounds.start, time.grain) };
-  return settled(snapped, context.timezone, own);
+  return settled(snapped, context, own);
+}
+
+/** Whether a horizon is the civil end of the as-of date rather than a source's measured horizon. */
+function civilEnd(horizon: bigint, context: BoundsContext & { timezone: string }): boolean {
+  const { asOf, timezone, horizons } = context;
+  return (
+    horizon === boundInstant(nextDay(asOf), timezone) &&
+    !(horizons ?? []).some((h) => parseInstant(h.through) === horizon)
+  );
 }
 
 function settled(
   bounds: WindowBounds | undefined,
-  timezone: string | undefined,
+  context: BoundsContext,
   horizon: bigint | undefined,
 ): WindowBounds | undefined {
+  const { timezone } = context;
   if (bounds === undefined || timezone === undefined) return bounds;
   const instant = (bound: string) => boundInstant(bound, timezone);
   const cut =
     horizon === undefined
       ? undefined
-      : startsLocalDay(horizon, timezone)
-        ? formatWall(toLocal(horizon, timezone)).slice(0, 10)
+      : civilEnd(horizon, { ...context, timezone })
+        ? nextDay(context.asOf)
         : formatInstant(horizon);
   const end = (bound: string) =>
     horizon !== undefined && cut !== undefined && instant(bound) > horizon ? cut : bound;
@@ -536,7 +546,11 @@ function rangeWindow(
   }
   const hw = toLocal(horizon, tz);
   const day = startedDay(horizon, tz);
-  const exact = boundInstant(day, tz) === horizon ? day : formatInstant(horizon);
+  const exact =
+    boundInstant(day, tz) === horizon &&
+    (datesSplitAt(parseInstant(day), tz) || civilEnd(horizon, { ...context, timezone: tz }))
+      ? day
+      : formatInstant(horizon);
   if (spec === undefined) return { kind: "unbounded", end: exact };
   if (base?.kind !== "bounded" || target.kind !== "bounded") return target;
   const complete = horizon >= boundInstant(base.end, tz);
