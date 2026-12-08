@@ -1,0 +1,15 @@
+label: Churned MRR
+description: MRR of customers whose last subscription ended, as a negative amount.
+type: aggregate
+table: mrr_movements
+aggregate: sum
+column: amount_converted
+filters:
+  - column: kind
+    op: eq
+    value: churn
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: up

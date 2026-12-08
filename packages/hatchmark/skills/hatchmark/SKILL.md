@@ -40,7 +40,11 @@ ship with it (`hatchmark docs`) over memory.
 3. Write the YAML. A data file becomes a source in `hatchmark.yaml`, each number a metric file, each
    page a dashboard file whose blocks name metrics. See
    [references/metrics.md](references/metrics.md) and
-   [references/dashboards.md](references/dashboards.md).
+   [references/dashboards.md](references/dashboards.md). For Stripe billing data, add `stripe`
+   sources and build MRR, churn and net revenue on `mrr_daily`, `mrr_movements` and
+   `balance_transactions` rather than summing invoices yourself; `hatchmark docs stripe` defines
+   MRR. Never add amounts of two currencies: filter or group by `currency`, or use the converted
+   columns.
 4. Check. `hatchmark check --json` and fix every diagnostic: each has a `code`, a `message`, a
    location and often a `help` line or a fix. `hatchmark explain <code>` explains a code. See
    [references/diagnostics.md](references/diagnostics.md).

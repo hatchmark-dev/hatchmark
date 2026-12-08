@@ -1,0 +1,15 @@
+label: Gross churned MRR
+description: MRR lost to contraction and churn, as a positive amount.
+type: sql
+table: mrr_movements
+sql: -sum(amount_converted)
+additive: true
+filters:
+  - column: kind
+    op: in
+    values: [contraction, churn]
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: down

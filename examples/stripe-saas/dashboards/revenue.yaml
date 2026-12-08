@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Recurring revenue
+description: Synthetic Stripe account. MRR is what each subscription is billed for, per month, after discounts and before tax; other currencies are converted to US dollars at the rates Stripe settled payments at.
+period:
+  asOf: 2026-11-29
+  range:
+    start: 2025-01-01
+    end: 2026-11-30
+  compare: previous_period
+filters:
+  - type: period
+    id: period
+    label: Period
+    options: [{ last_complete: month }, { last: 3, unit: month }, last_12_months, year_to_date]
+    default: { last: 3, unit: month }
+    custom: false
+  - type: select
+    id: country
+    label: Country
+    column: country
+blocks:
+  - type: area
+    title: MRR by product at the end of each month
+    metrics: [mrr]
+    grain: month
+    edges: snap
+    incomplete: mark
+    split: product
+    stack: true
+    span: 8
+    height: tall
+  - type: group
+    span: 4
+    direction: column
+    blocks:
+      - { type: kpi, metric: mrr, sparkline: true }
+      - { type: kpi, metric: net_new_mrr }
+      - { type: kpi, metric: gross_mrr_churn_rate }
+      - { type: kpi, metric: net_revenue }
+  - type: waterfall
+    title: How MRR moved this period
+    metric: mrr
+    steps: [new_mrr, expansion_mrr, reactivation_mrr, contraction_mrr, churned_mrr]
+    span: 6
+  - type: bar
+    title: Net revenue by month
+    metrics: [net_revenue]
+    grain: month
+    edges: snap
+    incomplete: mark
+    span: 6
+  - type: table
+    title: MRR and churn by country
+    by: [country]
+    metrics: [mrr, paying_customers, churned_customers, refunds]
+    bars: [mrr]
+    sort:
+      by: mrr
+      order: desc
+    span: 7
+  - type: text
+    title: What moved this period
+    span: 5
+    markdown: |
+      - MRR ended the period at {{mrr}}, {{mrr.change_pct}} on {{mrr.previous}}.
+      - New customers added {{new_mrr}} and upgrades {{expansion_mrr}}; downgrades came to {{contraction_mrr}} and churn to {{churned_mrr}}.
+      - Gross MRR churn ran at {{gross_mrr_churn_rate}} a month.
+      - Net revenue was {{net_revenue}} after {{refunds}} of refunds.

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../packages/hatchmark/schema/project.schema.json
+version: 1
+name: Larkspur
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: UTC
+anchors:
+  week: sunday
+  quarter: 01-01
+  year: 01-01
+palette: iris
+telemetry: false
+sources:
+  mrr_daily:
+    type: parquet
+    path: data/mrr_daily.parquet
+    freshness:
+      through: 2026-11-29
+  mrr_movements:
+    type: parquet
+    path: data/mrr_movements.parquet
+    freshness:
+      through: 2026-11-29
+  balance_transactions:
+    type: parquet
+    path: data/balance_transactions.parquet
+    freshness:
+      through: 2026-11-29

@@ -1,0 +1,9 @@
+label: Gross MRR churn, monthly
+description: MRR lost to contraction and churn per month, as a share of the MRR at risk that month.
+type: ratio
+numerator: gross_churned_mrr
+denominator: mrr_months
+format:
+  type: percent
+  decimals: 1
+better: down

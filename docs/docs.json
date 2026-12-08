@@ -72,6 +72,7 @@
         "pages": [
           "guides/connect-your-data",
           "guides/posthog",
+          "guides/stripe",
           "guides/dlt",
           "guides/define-metrics",
           "guides/build-a-dashboard",

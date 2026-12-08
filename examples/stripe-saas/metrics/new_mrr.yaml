@@ -1,0 +1,15 @@
+label: New MRR
+description: MRR from customers' first paid subscription.
+type: aggregate
+table: mrr_movements
+aggregate: sum
+column: amount_converted
+filters:
+  - column: kind
+    op: eq
+    value: new
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: up

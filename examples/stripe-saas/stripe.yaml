@@ -1,0 +1,38 @@
+# The same three sources, synced from a Stripe account. Replace the sources in hatchmark.yaml
+# with these and set STRIPE_API_KEY to a restricted key with read access.
+sources:
+  mrr_daily:
+    type: stripe
+    env: STRIPE_API_KEY
+    query: >
+      SELECT d.day, d.customer, d.currency, p.name AS product, c.country, d.mrr,
+        d.converted_currency, d.mrr_converted
+      FROM mrr_daily AS d
+      LEFT JOIN products AS p ON p.id = d.product
+      LEFT JOIN customers AS c ON c.id = d.customer
+    max_age:
+      hours: 6
+  mrr_movements:
+    type: stripe
+    env: STRIPE_API_KEY
+    query: >
+      SELECT m.customer, m.currency, c.country, m.moved_at, m.kind, m.amount,
+        m.converted_currency, m.amount_converted
+      FROM mrr_movements AS m
+      LEFT JOIN customers AS c ON c.id = m.customer
+    max_age:
+      hours: 6
+  balance_transactions:
+    type: stripe
+    env: STRIPE_API_KEY
+    query: >
+      SELECT b.id, b.type, b.reporting_category, b.currency, b.amount, b.fee, b.net, b.created,
+        coalesce(paid.country, returned.country) AS country
+      FROM balance_transactions AS b
+      LEFT JOIN charges AS ch ON ch.id = b.source
+      LEFT JOIN customers AS paid ON paid.id = ch.customer
+      LEFT JOIN refunds AS r ON r.id = b.source
+      LEFT JOIN charges AS rc ON rc.id = r.charge
+      LEFT JOIN customers AS returned ON returned.id = rc.customer
+    max_age:
+      hours: 6

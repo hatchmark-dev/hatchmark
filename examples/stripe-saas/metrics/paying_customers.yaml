@@ -1,0 +1,11 @@
+label: Paying customers
+description: Customers with MRR above zero at the end of the day.
+type: aggregate
+table: mrr_daily
+aggregate: count_distinct
+column: customer
+time: day
+over_time: last
+format:
+  type: number
+better: up

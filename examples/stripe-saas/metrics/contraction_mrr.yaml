@@ -1,0 +1,15 @@
+label: Contraction MRR
+description: MRR lost to downgrades and removed seats, as a negative amount.
+type: aggregate
+table: mrr_movements
+aggregate: sum
+column: amount_converted
+filters:
+  - column: kind
+    op: eq
+    value: contraction
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: up
