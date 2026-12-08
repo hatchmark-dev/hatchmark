@@ -632,7 +632,8 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
     await connection.run(`DELETE FROM hm_objects WHERE seen < ${generation}`);
     const cursor = Number((await meta(connection)).get("events_from"));
     const balanceFrom = Number((await meta(connection)).get("balance_from"));
-    const listed = (await stripeNow(shared)).safe;
+    const listedAt = await stripeNow(shared);
+    const listed = listedAt.safe;
     const touched = new Map<string, { kind: StripeKind; id: string }>();
     for (const group of EVENT_GROUPS) {
       const events = await listAll(shared, "/v1/events", "Events", {
@@ -695,7 +696,7 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
       await setMeta(connection, {
         events_from: listed - OVERLAP_S,
         balance_from: listed - OVERLAP_S,
-        synced_at: listed,
+        synced_at: listedAt.stripe,
       });
     });
     const missing = (await connection.runAndReadAll(MISSING_PRICES))
