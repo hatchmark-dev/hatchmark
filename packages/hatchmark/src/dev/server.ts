@@ -35,6 +35,7 @@ import {
 } from "../cli/commands/build.js";
 import {
   appliedFilters,
+  checkedOnce,
   type DashboardData,
   type DashboardExecutor,
   planDashboard,
@@ -468,6 +469,7 @@ export async function startDevServer(
         plans.delete(name);
         runDiagnostics.delete(name);
       }
+      const crossed = checkedOnce({ ...next, crossfilter: true });
       for (const name of [...next.dashboards.keys()].sort()) {
         const plan = nextPlans.get(name);
         const planKey = plan === undefined ? undefined : JSON.stringify(plan);
@@ -496,7 +498,6 @@ export async function startDevServer(
         plans.set(name, planKey);
         if (!affected) continue;
         const now = new Date();
-        const crossed: Project = { ...next, crossfilter: true };
         const reusing = reusingResults(executor);
         const result = await deps.runDashboard(crossed, name, reusing, now);
         if (result.data === undefined) {

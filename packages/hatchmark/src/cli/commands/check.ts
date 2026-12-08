@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  checkedOnce,
   type DistinctSet,
   distinctChecks,
   type ExplainedQuery,
@@ -143,15 +144,10 @@ export async function check(
       state: databases.state,
     });
     try {
+      const crossed = checkedOnce({ ...project, crossfilter: true });
       for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (!selected(file.file)) continue;
-        const explained = await explainDashboard(
-          { ...project, crossfilter: true },
-          name,
-          executor,
-          undefined,
-          new Date(),
-        );
+        const explained = await explainDashboard(crossed, name, executor, undefined, new Date());
         const seen = new Set(diagnostics.map((d) => JSON.stringify(d)));
         diagnostics.push(
           ...explained.diagnostics.filter((d) => selected(d.file) && !seen.has(JSON.stringify(d))),
@@ -202,8 +198,9 @@ export async function check(
       state: databases.state,
     });
     try {
+      const shared = checkedOnce(project);
       for (const [name] of mapped.sort(([a], [b]) => (a < b ? -1 : 1))) {
-        const run = await runDashboard(project, name, executor, new Date());
+        const run = await runDashboard(shared, name, executor, new Date());
         const seen = new Set(diagnostics.map((d) => JSON.stringify(d)));
         if (run.data === undefined) {
           diagnostics.push(...run.diagnostics.filter((d) => !seen.has(JSON.stringify(d))));

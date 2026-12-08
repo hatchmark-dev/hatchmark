@@ -181,14 +181,35 @@ export function dataFailure(context: string, error: unknown): Diagnostic {
   return failure(`${context}${text}`);
 }
 
+const sharedChecks = new WeakMap<Project, Diagnostic[] | undefined>();
+
+/**
+ * A copy of the project whose errors blockingErrors works out once for every run that reads it,
+ * such as a build's runs of each page. The project must not change while the copy is in use.
+ */
+export function checkedOnce(project: Project): Project {
+  const shared = { ...project };
+  sharedChecks.set(shared, undefined);
+  return shared;
+}
+
+function projectErrors(project: Project): Diagnostic[] {
+  const shared = sharedChecks.has(project);
+  const known = sharedChecks.get(project);
+  if (known !== undefined) return known;
+  const errors = [...parseDiagnostics(project), ...checkReferences(project)].filter(
+    (d) => d.severity === "error",
+  );
+  if (shared) sharedChecks.set(project, errors);
+  return errors;
+}
+
 /** Errors in the project that keep this dashboard from running: all but other dashboards'. */
 export function blockingErrors(project: Project, dashboard: string): Diagnostic[] {
   const others = new Set(
     [...project.dashboards.values()].filter((d) => d.name !== dashboard).map((d) => d.file),
   );
-  return [...parseDiagnostics(project), ...checkReferences(project)].filter(
-    (d) => d.severity === "error" && !(d.file !== undefined && others.has(d.file)),
-  );
+  return projectErrors(project).filter((d) => !(d.file !== undefined && others.has(d.file)));
 }
 
 const startOf = (date: string, timezone: string) => fromLocal(parseInstant(date), timezone);
