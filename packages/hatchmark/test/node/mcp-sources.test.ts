@@ -378,6 +378,33 @@ describe.skipIf(URL_ === undefined)("MCP server after the database changes", () 
     expect(other.connections()).toBeGreaterThan(0);
   });
 
+  it("does not connect to another block's source that does not vote on the as-of date", async () => {
+    await reset();
+    const other = await countingProxy(URL_ as string);
+    closers.push(other.close);
+    const { root, call } = await shop(
+      { orders: TABLE, other: { ...TABLE, env: "OTHER", freshness: { through: "as_of" } } },
+      { DB: URL_, OTHER: other.url },
+    );
+    await write(root, {
+      "metrics/side.yaml": { ...REVENUE, label: "Side", table: "other" },
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period: { asOf: "latest_data", range: "all_time", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "target", metric: "revenue", compare: "none" },
+          { type: "kpi", id: "side", metric: "side", compare: "none" },
+        ],
+      },
+    });
+    const block = await call("query_metric", { dashboard: "sales", block: "target" });
+    expect(block.structuredContent).toMatchObject({
+      block: { id: "target" },
+      values: [{ value: 15 }],
+    });
+    expect(other.connections()).toBe(0);
+  });
+
   it("answers an unchanged query on the first call after a column is added", async () => {
     await reset();
     const { call } = await shop({ orders: TABLE }, { DB: URL_ });

@@ -6,11 +6,13 @@ import type { Diagnostic } from "../diagnostics/index.js";
 import { createHatchmarkServer, type McpHost, type McpSession } from "../mcp/index.js";
 import { answerQuery, type MetricQuery, queryDashboard } from "../query/index.js";
 import {
+  blockId,
   type DatabaseSchema,
   type DatabaseSource,
   dashboardDependencies,
   filterTables,
   isDatabaseSource,
+  leafBlocks,
   loadProject,
   metricDeps,
   type Project,
@@ -115,14 +117,23 @@ function querySources(project: Project, query: MetricQuery): string[] {
   const dashboard =
     query.dashboard === undefined ? undefined : project.dashboards.get(query.dashboard);
   if (query.dashboard !== undefined && dashboard !== undefined) {
-    const depends = dashboardDependencies(project, query.dashboard);
-    for (const source of depends.sources) out.add(source);
-    for (const name of depends.metrics) visit(name);
-    for (const segment of depends.segments) segments.add(segment);
+    const chosen = leafBlocks(dashboard.spec?.blocks ?? []).find(
+      (p) => blockId(p.block, p.index) === query.block,
+    );
+    if (chosen !== undefined && dashboard.spec !== undefined) {
+      const only = { ...dashboard, spec: { ...dashboard.spec, blocks: [chosen.block] } };
+      const scoped = { ...project, dashboards: new Map([[query.dashboard, only]]) };
+      const depends = dashboardDependencies(scoped, query.dashboard);
+      for (const source of depends.sources) out.add(source);
+      for (const name of depends.metrics) visit(name);
+      for (const segment of depends.segments) segments.add(segment);
+    }
     for (const filter of dashboard.spec?.filters ?? []) {
       if (filter.type === "segment") for (const segment of filter.segments) segments.add(segment);
     }
-    for (const h of planDashboard(project, query.dashboard).plan?.horizons ?? []) out.add(h.source);
+    for (const h of planDashboard(project, query.dashboard).plan?.horizons ?? []) {
+      if (h.votes) out.add(h.source);
+    }
   }
   for (const segment of segments) {
     for (const table of filterTables(project.segments.get(segment)?.spec?.filters ?? [])) {
