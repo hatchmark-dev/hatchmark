@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { createDatabaseStore } from "../../src/node/index.js";
@@ -44,18 +45,28 @@ async function s3Put(bucket: string, key: string, body: string): Promise<void> {
 }
 
 async function s3SettledOnStoreClock(bucket: string, key: string): Promise<void> {
+  const deadline = Date.now() + 30_000;
   for (;;) {
-    const headers = execFileSync("curl", [
+    if (Date.now() > deadline)
+      throw new Error(`${key} did not settle on the store's clock in 30 s`);
+    const { stdout: headers } = await promisify(execFile)("curl", [
       "-sfI",
+      "--max-time",
+      "5",
       "--aws-sigv4",
       "aws:amz:us-east-1:s3",
       "--user",
       `${S3_KEY}:${S3_SECRET}`,
       `http://${S3}/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`,
-    ]).toString();
+    ]);
     const header = (name: string) =>
       Date.parse(new RegExp(`^${name}: (.*)$`, "im").exec(headers)?.[1]?.trim() ?? "");
-    if (header("last-modified") < header("date") - 5000) return;
+    const modified = header("last-modified");
+    const now = header("date");
+    if (Number.isNaN(modified) || Number.isNaN(now)) {
+      throw new Error(`${key} has no Last-Modified or Date header:\n${headers}`);
+    }
+    if (modified < now - 5000) return;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
