@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -47,6 +47,21 @@ async function scratch(): Promise<string> {
   roots.push(dir);
   return dir;
 }
+
+const REOPENING = `
+import { DatabaseSync } from "node:sqlite";
+const [file, ms] = process.argv.slice(1);
+const sleep = new Int32Array(new SharedArrayBuffer(4));
+const end = Date.now() + Number(ms);
+for (let i = 1; Date.now() < end; i++) {
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = wal");
+  db.exec("UPDATE a SET n = " + i);
+  db.exec("UPDATE b SET n = " + i);
+  db.close();
+  Atomics.wait(sleep, 0, 0, 20);
+}
+`;
 
 const WRITER = `
 import { DatabaseSync } from "node:sqlite";
@@ -148,34 +163,91 @@ describe("SQLite sources read while a writer is live", () => {
 
   it("builds only committed states while a writer commits about a thousand times a second (HM_SWEEP=full: as fast as it can, truncating the WAL after every commit)", async () => {
     const { root, file, project, config } = await stateProject(FULL ? 60_000 : 10_000);
-    const rounds = FULL ? 60 : 12;
     const child = spawn(
       process.execPath,
       ["--input-type=module", "-e", WRITER, file, "300000", FULL ? "1" : "0", FULL ? "0" : "1"],
       { stdio: "ignore" },
     );
-    const torn: string[] = [];
-    let read = 0;
     try {
-      for (let round = 0; round < rounds; round++) {
-        const executor = await createDuckDbExecutor({ root, config });
-        try {
-          const found = sums(await runDashboard(project, "totals", executor));
-          if (found === undefined) continue;
-          const [a, b] = found;
-          read++;
-          if (b > a || a - b > 1) torn.push(`round ${round}: a=${a} b=${b}`);
-        } finally {
-          await executor.close();
-        }
-      }
+      const { read, torn } = await buildRounds(root, project, config, FULL ? 60 : 12);
+      expect(torn).toEqual([]);
+      if (!FULL) expect(read).toBe(FULL ? 60 : 12);
     } finally {
       child.kill();
     }
-    expect(torn).toEqual([]);
-    if (!FULL) expect(read).toBe(rounds);
+  });
+
+  it("builds while a writer opens, commits and closes the database fifty times a second", async () => {
+    const { root, file, project, config } = await stateProject(FULL ? 60_000 : 10_000);
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", REOPENING, file, "300000"],
+      {
+        stdio: "ignore",
+      },
+    );
+    try {
+      const rounds = FULL ? 60 : 8;
+      const staged = await buildRounds(root, project, config, rounds);
+      const cached = await buildRounds(root, project, config, rounds, true);
+      expect([...staged.torn, ...cached.torn]).toEqual([]);
+      expect(staged.read + cached.read).toBeGreaterThanOrEqual(Math.floor(rounds * 2 * 0.95));
+    } finally {
+      child.kill();
+    }
+  });
+
+  it("reads a WAL database at rest in a read-only folder without writing beside it", async () => {
+    const { root, file, project, config } = await stateProject(0);
+    const data = path.dirname(file);
+    await chmod(data, 0o555);
+    try {
+      const { read, torn } = await buildRounds(root, project, config, 1);
+      const cached = await buildRounds(root, project, config, 1, true);
+      expect([read, cached.read, ...torn, ...cached.torn]).toEqual([1, 1]);
+      expect(await readdir(data)).toEqual(["shop.db"]);
+    } finally {
+      await chmod(data, 0o755);
+    }
   });
 });
+
+async function buildRounds(
+  root: string,
+  project: NonNullable<Awaited<ReturnType<typeof loadProject>>["project"]>,
+  config: Parameters<typeof createDuckDbExecutor>[0]["config"],
+  rounds: number,
+  cached = false,
+): Promise<{ read: number; torn: string[] }> {
+  const torn: string[] = [];
+  let read = 0;
+  for (let round = 0; round < rounds; round++) {
+    const executor = cached
+      ? await createCachedExecutor({
+          root,
+          config,
+          createInner: (at, databases, state, snapshot) =>
+            createDuckDbExecutor({
+              root: at,
+              config,
+              ...(databases === undefined ? {} : { databases }),
+              state,
+              snapshot,
+            }),
+        })
+      : await createDuckDbExecutor({ root, config });
+    try {
+      const found = sums(await runDashboard(project, "totals", executor));
+      if (found === undefined) continue;
+      const [a, b] = found;
+      read++;
+      if (b > a || a - b > 1) torn.push(`round ${round}: a=${a} b=${b}`);
+    } finally {
+      await executor.close();
+    }
+  }
+  return { read, torn };
+}
 
 describe("SQLite sources in one cached build", () => {
   it("never pairs a database fingerprinted for one query with a journal that appears before the next", async () => {

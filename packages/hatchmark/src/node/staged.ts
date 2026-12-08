@@ -4,7 +4,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type FileSource, normalizePath, sourceCompanions } from "../spec/index.js";
 import { openableSource, openInside } from "./inside.js";
-import { sqliteHeaders, stableSqliteCopy } from "./sqlite-set.js";
+import { missingFile, sqliteHeaders, sqliteReadInside, stableSqliteCopy } from "./sqlite-set.js";
 
 interface Held {
   stamp: string;
@@ -66,7 +66,14 @@ export function stagedSources(
           () => true,
           () => false,
         );
-        if (present) opened.push(await openIdentified(root, companion, suffix));
+        if (!present) continue;
+        const companionOpened = await openIdentified(root, companion, suffix).catch(
+          (error: unknown) => {
+            if (source.type === "sqlite" && missingFile(error)) return undefined;
+            throw error;
+          },
+        );
+        if (companionOpened !== undefined) opened.push(companionOpened);
       }
       return opened;
     } catch (error) {
@@ -132,6 +139,19 @@ export function stagedSources(
             },
             copySet,
             drop,
+            async () => {
+              const release = await sqliteReadInside(root, file);
+              if (release === undefined) return undefined;
+              try {
+                const reopened = await openAll(root, source, file);
+                await close(opened);
+                opened = reopened;
+                return release;
+              } catch (error) {
+                release();
+                throw error;
+              }
+            },
           );
         } finally {
           await close(opened);

@@ -37,7 +37,7 @@ import {
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
 import { openableSource, openInside } from "./inside.js";
-import { missingFile, sqliteHeaders, stableSqliteCopy } from "./sqlite-set.js";
+import { missingFile, sqliteHeaders, sqliteReadInside, stableSqliteCopy } from "./sqlite-set.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -373,7 +373,14 @@ export async function createCachedExecutor(options: {
               () => true,
               () => false,
             );
-            if (present) set.push(await fingerprint(name, file));
+            if (!present) continue;
+            const data = await fingerprint(name, file).catch(async (error: unknown) => {
+              if (s.type !== "sqlite" || !missingFile(error)) throw error;
+              fingerprints.delete(`${path.join(root, ...file.split("/"))}\n${file}`);
+              await rm(path.join(snapshot, ...file.split("/")), { force: true });
+              return undefined;
+            });
+            if (data !== undefined) set.push(data);
           }
           return set;
         };
@@ -407,7 +414,9 @@ export async function createCachedExecutor(options: {
         };
         let set = sqliteSets.get(main);
         if (set === undefined) {
-          set = stableSqliteCopy(main, headers, fingerprintSet, forget);
+          set = stableSqliteCopy(main, headers, fingerprintSet, forget, () =>
+            sqliteReadInside(root, main),
+          );
           sqliteSets.set(main, set);
           set.catch(() => sqliteSets.delete(main));
         }
