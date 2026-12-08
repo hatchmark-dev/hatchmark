@@ -84,6 +84,12 @@ export function kpiFills(
   measure: GroupMeasure,
   timed: (index: number) => boolean,
 ): KpiFill[] {
+  const byRow = new Map<number, LayoutItem[]>();
+  for (const item of top) {
+    const mates = byRow.get(item.row);
+    if (mates === undefined) byRow.set(item.row, [item]);
+    else mates.push(item);
+  }
   return top.flatMap((item) => {
     const strip =
       item.kind === "strip"
@@ -92,8 +98,8 @@ export function kpiFills(
           ? item.children[0]
           : undefined;
     if (strip === undefined) return [];
-    const charts = top.flatMap((mate) => {
-      if (mate.row !== item.row || mate === item || mate.kind !== "chart") return [];
+    const charts = (byRow.get(item.row) ?? []).flatMap((mate) => {
+      if (mate === item || mate.kind !== "chart") return [];
       const block = blocks[mate.blocks[0] as number];
       if (!fixedHeightChart(block, block?.split !== undefined)) return [];
       return [chartCardHeight(mate.height, theme)];

@@ -194,20 +194,29 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
   const raw = new Map<string, AmongKey[][]>();
   const nonFinite = new Set<string>();
   const merged = new Set<string>();
+  const nonFiniteByRow = new Map<number, NonNullable<QueryResult["nonFinite"]>>();
+  for (const cell of result.nonFinite ?? []) {
+    const cells = nonFiniteByRow.get(cell.row);
+    if (cells === undefined) nonFiniteByRow.set(cell.row, [cell]);
+    else cells.push(cell);
+  }
   result.rows.forEach((row, i) => {
     const set = result.groupingSet?.[i] ?? 0;
     const values = row.slice(0, dims).map(toKey);
     const key = rowKey(set, values);
     if (rows.has(key)) merged.add(key);
     rows.set(key, row);
-    keys.set(set, [...(keys.get(set) ?? []), values]);
+    const setKeys = keys.get(set);
+    if (setKeys === undefined) keys.set(set, [values]);
+    else setKeys.push(values);
     const held: AmongKey[] = [...values];
-    for (const cell of result.nonFinite ?? []) {
-      if (cell.row !== i) continue;
+    for (const cell of nonFiniteByRow.get(i) ?? []) {
       if (cell.column < dims) held[cell.column] = { double: cell.value };
       else nonFinite.add(JSON.stringify([key, result.columns[cell.column]?.name]));
     }
-    raw.set(key, [...(raw.get(key) ?? []), held]);
+    const heldKeys = raw.get(key);
+    if (heldKeys === undefined) raw.set(key, [held]);
+    else heldKeys.push(held);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
   const exact = new Map<string, Exact>();
@@ -2829,14 +2838,25 @@ class Assembler {
       for (const m of block.metrics) values[m] = get(m);
       return { keys, ...extra, values, ...(percent.length > 0 ? { share: shares(values) } : {}) };
     };
-    const leaves = this.keys(
-      filled.map((m) => plan.measures[m]),
-      0,
-    ).map((keys) => row(keys, (m) => value(m, 0, keys)));
-    if (totalSet >= 0) this.checkAdditive(block, common.id, leaves, totals);
-
     const sort = block.sort ?? { by: block.metrics[0] ?? "", order: "desc" as const };
     const column = block.by.indexOf(sort.by);
+    const additive =
+      totalSet >= 0 ? block.metrics.filter((m) => this.additiveSql(m) !== undefined) : [];
+    const ranked = [
+      ...new Set([
+        ...(column < 0 && block.metrics.includes(sort.by) ? [sort.by] : []),
+        ...additive,
+      ]),
+    ];
+    const leaves: TableRow[] = this.keys(
+      filled.map((m) => plan.measures[m]),
+      0,
+    ).map((keys) => ({
+      keys,
+      values: Object.fromEntries(ranked.map((m) => [m, value(m, 0, keys)])),
+    }));
+    if (totalSet >= 0) this.checkAdditive(block, common.id, leaves, totals);
+
     const numeric = this.numeric(filled.map((m) => plan.measures[m]));
     const order = (a: TableRow, b: TableRow): number =>
       (column >= 0
@@ -2900,7 +2920,9 @@ class Assembler {
         .flatMap((g) => [g.subtotal, ...nest(g.members, g.keys)]);
     };
     const subtotals = block.subtotals === true && width > 1;
-    const rows = subtotals ? nest(leaves, []) : cut(leaves, []);
+    const rows = (subtotals ? nest(leaves, []) : cut(leaves, [])).map((r) =>
+      r.kind === undefined ? row(r.keys, (m) => value(m, 0, r.keys)) : r,
+    );
     const scopes = block.metrics.map((m) => {
       const bounds = this.bounds(plan.measures[m]);
       const end =
@@ -3315,6 +3337,11 @@ class Assembler {
     };
   }
 
+  private additiveSql(name: string) {
+    const file = this.project.metrics.get(name);
+    return file?.spec?.type === "sql" && file.spec.additive ? file : undefined;
+  }
+
   private checkAdditive(
     block: Block & { type: "table" },
     id: string,
@@ -3322,8 +3349,8 @@ class Assembler {
     totals: Record<string, Value>,
   ): void {
     for (const name of block.metrics) {
-      const file = this.project.metrics.get(name);
-      if (file?.spec?.type !== "sql" || !file.spec.additive) continue;
+      const file = this.additiveSql(name);
+      if (file === undefined) continue;
       const total = totals[name] ?? null;
       const sum = rows.reduce((acc, row) => acc + (row.values[name] ?? 0), 0);
       if (total === null || Math.abs(sum - total) <= 1e-9 * Math.max(1, Math.abs(total))) continue;

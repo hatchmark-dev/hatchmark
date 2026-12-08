@@ -32,6 +32,7 @@ import {
   appliedFilters,
   blockReach,
   type CombineData,
+  checkedOnce,
   type DashboardData,
   type DashboardExecutor,
   type DistinctSet,
@@ -1132,7 +1133,7 @@ export async function runAll(
       databases,
       ...(databases.state === undefined ? {} : { state: databases.state }),
     }));
-  const crossed: Project = { ...project, crossfilter: true };
+  const crossed = checkedOnce({ ...project, crossfilter: true });
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();

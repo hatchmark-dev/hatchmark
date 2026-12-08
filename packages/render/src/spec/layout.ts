@@ -218,9 +218,16 @@ export function layoutItems(blocks: readonly LayoutBlock[]): LayoutItem[] {
     };
   };
   const rows = gridRows(top.map((item) => item.span));
+  const byRow = new Map<number, Draft[]>();
+  top.forEach((item, i) => {
+    const row = rows[i] as number;
+    const mates = byRow.get(row);
+    if (mates === undefined) byRow.set(row, [item]);
+    else mates.push(item);
+  });
   return top.map((item, i) => {
     const row = rows[i] as number;
-    const mates = top.filter((_, j) => rows[j] === row);
+    const mates = byRow.get(row) ?? [];
     const shared =
       rowCharts(item).length > 0
         ? tallestPreset(mates.flatMap(rowCharts).map((c) => c.own))
