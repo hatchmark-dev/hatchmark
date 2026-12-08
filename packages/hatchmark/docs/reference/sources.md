@@ -539,8 +539,9 @@ Microsoft Entra ID sign-in is not.
 A `query` source reaches SQL Server only inside an outer `SELECT`, as
 `SELECT * FROM (<query>)`, with a `WITH` clause and its common table expressions kept in front
 (a leading `;WITH` is fine) and a final `OPTION (...)` clause, such as `OPTION (MAXRECURSION n)`,
-moved to the end. The derived table gets an alias that no name in the query uses. So the query must be one `SELECT` that names every column, and it cannot end in `ORDER BY`
-without `TOP` or `OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
+moved to the end. The derived table gets an alias that no name in the query uses. So the query
+must be one `SELECT` that names every column, and it cannot end in `ORDER BY` without `TOP` or
+`OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
 that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs.
 
 **Use a login that may only read: it is the security boundary.** Hatchmark attaches the database
