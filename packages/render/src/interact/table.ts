@@ -209,7 +209,8 @@ function naturalWidths(table: HTMLTableElement, columns: HTMLTableCellElement[])
   });
   const widths = columns.map((th, i) => {
     let widest = th.querySelector("button")?.getBoundingClientRect().width ?? 0;
-    for (const probe of probes[i] ?? []) widest = Math.max(widest, probe.getBoundingClientRect().width);
+    for (const probe of probes[i] ?? [])
+      widest = Math.max(widest, probe.getBoundingClientRect().width);
     const style = getComputedStyle(th);
     return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
   });
