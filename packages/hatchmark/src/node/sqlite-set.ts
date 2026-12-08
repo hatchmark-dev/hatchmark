@@ -2,7 +2,10 @@ import type { FileHandle } from "node:fs/promises";
 
 // The bytes SQLite rewrites when a writer commits in rollback mode (the database header's change
 // counter), starts or ends a transaction (the -journal header) or restarts the WAL after a
-// checkpoint (the -wal header's salts): https://sqlite.org/fileformat.html
+// checkpoint (the -wal header's salts): https://sqlite.org/fileformat.html. A checkpoint writes
+// database pages without changing the database header. Pages it writes while the database is
+// copied are replayed from a -wal copied after it whose header did not change, since only a WAL
+// restart drops frames; without such a -wal, the database's own times and size are compared too.
 const HEADERS: readonly [suffix: string, bytes: number][] = [
   ["", 100],
   ["-wal", 32],
@@ -16,13 +19,16 @@ export const SQLITE_RECOVERED = HEADERS.slice(1).map(([suffix]) => suffix);
 export const missingFile = (error: unknown) => (error as { code?: unknown }).code === "ENOENT";
 
 /**
- * The headers of a SQLite database and its -wal and -journal, opened by `open` for each suffix
- * (undefined for a file that does not exist). Handles that `open` returns are left open.
+ * The headers and file identities of a SQLite database and its -wal and -journal, opened by
+ * `open` for each suffix (undefined for a file that does not exist), with the database's size and
+ * times unless the -wal holds a whole header. Handles that `open` returns are left open.
  */
 export async function sqliteHeaders(
   open: (suffix: string) => Promise<FileHandle | undefined>,
 ): Promise<string> {
   const heads: string[] = [];
+  let times: bigint[] = [];
+  let walHeader = false;
   for (const [suffix, bytes] of HEADERS) {
     const handle = await open(suffix);
     if (handle === undefined) {
@@ -31,9 +37,12 @@ export async function sqliteHeaders(
     }
     const head = Buffer.alloc(bytes);
     const { bytesRead } = await handle.read(head, 0, bytes, 0);
-    heads.push(head.subarray(0, bytesRead).toString("hex"));
+    const { dev, ino, size, mtimeNs, ctimeNs } = await handle.stat({ bigint: true });
+    if (suffix === "") times = [size, mtimeNs, ctimeNs];
+    if (suffix === "-wal") walHeader = bytesRead === bytes;
+    heads.push([head.subarray(0, bytesRead).toString("hex"), dev, ino].join(":"));
   }
-  return heads.join(" ");
+  return [...heads, ...(walHeader ? [] : times)].join(" ");
 }
 
 /**
@@ -52,8 +61,14 @@ export async function stableSqliteCopy<T>(
     if ((await headers()) === before) return copied;
     await discard(copied);
     if (attempt === ATTEMPTS) {
-      throw new Error(
-        `${file} changed every time it was copied; run the command again when its writer is idle`,
+      throw Object.assign(
+        new Error(
+          `the SQLite database ${file} kept changing while it was copied, ${ATTEMPTS} times in a row, so no copy held one committed state`,
+        ),
+        {
+          code: "HM2015",
+          help: "run the command again when the database is quieter: a writer that checkpoints after every transaction, or commits thousands of times a second, can change it during every copy",
+        },
       );
     }
     await new Promise((resolve) => setTimeout(resolve, 10 * attempt));

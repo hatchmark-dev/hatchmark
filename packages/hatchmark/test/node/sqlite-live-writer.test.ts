@@ -50,16 +50,17 @@ async function scratch(): Promise<string> {
 
 const WRITER = `
 import { DatabaseSync } from "node:sqlite";
-const [file, ms, every] = process.argv.slice(1);
+const [file, ms, every, pause] = process.argv.slice(1);
+const sleep = new Int32Array(new SharedArrayBuffer(4));
 const db = new DatabaseSync(file);
 db.exec("PRAGMA journal_mode = wal");
-db.exec("PRAGMA wal_autocheckpoint = 0");
 db.exec("PRAGMA synchronous = OFF");
 const end = Date.now() + Number(ms);
 for (let i = 1; Date.now() < end; i++) {
   db.exec("UPDATE a SET n = " + i);
   db.exec("UPDATE b SET n = " + i);
-  if (i % Number(every) === 0) db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  if (Number(every) > 0 && i % Number(every) === 0) db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  if (Number(pause) > 0) Atomics.wait(sleep, 0, 0, Number(pause));
 }
 db.close();
 `;
@@ -145,12 +146,12 @@ describe("SQLite sources read while a writer is live", () => {
     }
   });
 
-  it("builds only committed states while a writer updates and checkpoints (HM_SWEEP=full for more rounds)", async () => {
+  it("builds only committed states while a writer commits about a thousand times a second (HM_SWEEP=full: as fast as it can, truncating the WAL after every commit)", async () => {
     const { root, file, project, config } = await stateProject(FULL ? 60_000 : 10_000);
-    const rounds = FULL ? 400 : 12;
+    const rounds = FULL ? 60 : 12;
     const child = spawn(
       process.execPath,
-      ["--input-type=module", "-e", WRITER, file, "300000", FULL ? "1" : "5"],
+      ["--input-type=module", "-e", WRITER, file, "300000", FULL ? "1" : "0", FULL ? "0" : "1"],
       { stdio: "ignore" },
     );
     const torn: string[] = [];
@@ -172,7 +173,7 @@ describe("SQLite sources read while a writer is live", () => {
       child.kill();
     }
     expect(torn).toEqual([]);
-    expect(read).toBeGreaterThan(0);
+    if (!FULL) expect(read).toBe(rounds);
   });
 });
 

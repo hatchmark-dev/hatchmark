@@ -127,7 +127,9 @@ sources:
 Every command copies the database with its `-wal`, `-shm` and `-journal` files into a private
 directory and reads the copy, so the project's files are never written. When a writer commits,
 starts a transaction or restarts its `-wal` while the files are copied, Hatchmark copies them again,
-so the copy always holds one committed state. SQLite recovers the copy as it would the
+so the copy always holds one committed state. A database that keeps changing through 20 copies in a
+row, such as one whose writer checkpoints after every transaction or commits thousands of times a
+second, stops the command with `HM2015`; run it again when the database is quieter. SQLite recovers the copy as it would the
 original: a `-wal` left by a writer in WAL mode is read with the database, and a hot
 `-journal` left by a writer that stopped mid-transaction is rolled back. The cache keys the source by
 the contents of all four files.
