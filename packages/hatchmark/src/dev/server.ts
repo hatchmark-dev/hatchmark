@@ -284,6 +284,7 @@ export async function startDevServer(
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;
   let staged: StagedSources | undefined;
+  let pushing = false;
   const pages = new Map<string, Rendered>();
   let settled = true;
   let links: PageLink[] | undefined;
@@ -426,10 +427,10 @@ export async function startDevServer(
       const recovering = !settled;
       settled = false;
       links = nextLinks;
-      const pushes = Object.values(spec.sources).some(
+      pushing = Object.values(spec.sources).some(
         (s) => s.type === "postgres" && s.read === "aggregate",
       );
-      if (configChanged || dataChanged.size > 0 || executor === undefined || pushes) {
+      if (configChanged || dataChanged.size > 0 || executor === undefined) {
         await executor?.close();
         executor = undefined;
         staged ??= await openStagedSources({ config: spec, state: databases.state });
@@ -620,14 +621,24 @@ export async function startDevServer(
   let pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let chain: Promise<void> = Promise.resolve();
+  const endPushedTransactions = async () => {
+    if (!pushing) return;
+    const ending = executor;
+    executor = undefined;
+    await ending?.close();
+  };
   const enqueue = (changed: ReadonlySet<string> | "all") => {
     chain = chain.then(() =>
-      rebuild(changed).catch((error: unknown) => {
-        options.log(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
-        texts = new Map();
-        reading = undefined;
-        report([...projectDiagnostics, internal(error)], [], 0);
-      }),
+      rebuild(changed)
+        .finally(endPushedTransactions)
+        .catch((error: unknown) => {
+          options.log(
+            `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+          );
+          texts = new Map();
+          reading = undefined;
+          report([...projectDiagnostics, internal(error)], [], 0);
+        }),
     );
     return chain;
   };

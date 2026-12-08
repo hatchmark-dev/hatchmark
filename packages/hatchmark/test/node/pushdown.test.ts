@@ -10,6 +10,7 @@ import type {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { runDashboard } from "../../src/compiler/index.js";
+import { startDevServer } from "../../src/dev/server.js";
 import {
   createDatabaseStore,
   createDuckDbExecutor,
@@ -363,6 +364,59 @@ describe.skipIf(URL === undefined)("read: aggregate on PostgreSQL", () => {
       }
     } finally {
       await execute("DROP TABLE IF EXISTS " + chars);
+    }
+  });
+
+  it("dev holds no transaction open between rebuilds", async () => {
+    const app = "hm_dev_" + String(process.pid);
+    const root = await project(table, "aggregate");
+    await rm(path.join(root, "dashboards", "fallback.yaml"));
+    const open = async () =>
+      (
+        await query(
+          "SELECT count(*)::int FROM pg_stat_activity WHERE application_name = " +
+            literal(app) +
+            " AND (xact_start IS NOT NULL OR backend_xmin IS NOT NULL)",
+        )
+      )[0]?.[0];
+    const url =
+      (URL as string) + ((URL as string).includes("?") ? "&" : "?") + "application_name=" + app;
+    const built: { data?: unknown }[] = [];
+    const started = await startDevServer({
+      root,
+      port: 0,
+      open: false,
+      log: () => {},
+      env: { HM_DB_URL: url },
+      deps: {
+        createExecutor: createDuckDbExecutor,
+        runDashboard: async (...args: Parameters<typeof runDashboard>) => {
+          const result = await runDashboard(...args);
+          built.push(result);
+          return result;
+        },
+      },
+    });
+    if (!("server" in started)) throw new Error(JSON.stringify(started.report));
+    const server = started.server;
+    try {
+      await server.idle();
+      expect(built.length).toBeGreaterThan(0);
+      expect(await open()).toBe(0);
+      const before = built.length;
+      await writeFile(
+        path.join(root, "dashboards", "totals.yaml"),
+        toYaml({ ...DASHBOARDS.totals, title: "Totals again" }),
+      );
+      const end = Date.now() + 30_000;
+      while (built.length === before && Date.now() < end) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      await server.idle();
+      expect(built.length).toBeGreaterThan(before);
+      expect(await open()).toBe(0);
+    } finally {
+      await server.close();
     }
   });
 });
