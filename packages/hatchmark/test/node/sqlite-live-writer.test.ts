@@ -1,0 +1,239 @@
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { runDashboard } from "../../src/compiler/index.js";
+import { createCachedExecutor } from "../../src/node/cache.js";
+import { loadSource } from "../../src/node/duckdb.js";
+import { createDuckDbExecutor, nodeProjectHost } from "../../src/node/index.js";
+import { stagedSources } from "../../src/node/staged.js";
+import type { FileSource } from "../../src/spec/config.js";
+import { loadProject, PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { toYaml } from "../yaml.js";
+
+vi.setConfig({ testTimeout: 300_000 });
+
+const FULL = process.env.HM_SWEEP === "full";
+
+const piped = vi.hoisted(() => ({ after: undefined as (() => void) | undefined }));
+
+vi.mock("node:stream/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:stream/promises")>();
+  const pipeline = (async (...args: unknown[]) => {
+    const result = await (actual.pipeline as (...a: unknown[]) => Promise<void>)(...args);
+    const to = String((args[args.length - 1] as { path?: unknown }).path);
+    const after = piped.after;
+    if (after !== undefined && to.endsWith(".db")) {
+      piped.after = undefined;
+      after();
+    }
+    return result;
+  }) as typeof actual.pipeline;
+  return { ...actual, default: { ...actual, pipeline }, pipeline };
+});
+
+const roots: string[] = [];
+const writers: DatabaseSync[] = [];
+afterAll(async () => {
+  for (const writer of writers.splice(0)) writer.close();
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+async function scratch(): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), "hm-sqlite-live-"));
+  roots.push(dir);
+  return dir;
+}
+
+const WRITER = `
+import { DatabaseSync } from "node:sqlite";
+const [file, ms, every] = process.argv.slice(1);
+const db = new DatabaseSync(file);
+db.exec("PRAGMA journal_mode = wal");
+db.exec("PRAGMA wal_autocheckpoint = 0");
+db.exec("PRAGMA synchronous = OFF");
+const end = Date.now() + Number(ms);
+for (let i = 1; Date.now() < end; i++) {
+  db.exec("UPDATE a SET n = " + i);
+  db.exec("UPDATE b SET n = " + i);
+  if (i % Number(every) === 0) db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+}
+db.close();
+`;
+
+const metric = (column: string) => ({
+  label: column,
+  format: { type: "number" },
+  better: "up",
+  type: "aggregate",
+  table: "state",
+  time: "at",
+  aggregate: "sum",
+  column,
+});
+
+describe("SQLite sources read while a writer is live", () => {
+  it("never stages a database copied before a WAL restart with the restarted WAL", async () => {
+    const root = await scratch();
+    const file = path.join(root, "shop.db");
+    const writer = new DatabaseSync(file);
+    writers.push(writer);
+    writer.exec("PRAGMA journal_mode = wal");
+    writer.exec("PRAGMA wal_autocheckpoint = 0");
+    writer.exec("CREATE TABLE a (n INTEGER)");
+    writer.exec("CREATE TABLE b (n INTEGER)");
+    writer.exec("INSERT INTO a VALUES (0)");
+    writer.exec("INSERT INTO b VALUES (0)");
+    writer.exec("CREATE VIEW state AS SELECT (SELECT n FROM a) AS a, (SELECT n FROM b) AS b");
+    writer.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    writer.exec("UPDATE a SET n = 1");
+    piped.after = () => {
+      writer.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      writer.exec("UPDATE b SET n = 1");
+    };
+    const source = { type: "sqlite", path: "shop.db", table: "state" } as unknown as FileSource;
+    const staged = stagedSources(path.join(root, "staged"));
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    try {
+      const copy = await staged.copy(root, source, file);
+      expect(piped.after).toBeUndefined();
+      const copies = await mkdtemp(path.join(root, "copies-"));
+      const loaded = await loadSource(connection, "state", source, copy, { copies });
+      const rows = (
+        await connection.runAndReadAll(`SELECT a::INTEGER, b::INTEGER FROM ${loaded.relation}`)
+      ).getRows();
+      expect(rows.map((row) => row.join(",")).join(";")).toBe("1,1");
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+      await staged.close();
+    }
+  });
+
+  it("never caches a database copied before a WAL restart with the restarted WAL", async () => {
+    const { root, file, project, config } = await stateProject(0);
+    const writer = new DatabaseSync(file);
+    writers.push(writer);
+    writer.exec("PRAGMA wal_autocheckpoint = 0");
+    writer.exec("UPDATE a SET n = 1");
+    piped.after = () => {
+      writer.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      writer.exec("UPDATE b SET n = 1");
+    };
+    const executor = await createCachedExecutor({
+      root,
+      config,
+      createInner: (at, databases, state, snapshot) =>
+        createDuckDbExecutor({
+          root: at,
+          config,
+          ...(databases === undefined ? {} : { databases }),
+          state,
+          snapshot,
+        }),
+    });
+    try {
+      const result = await runDashboard(project, "totals", executor);
+      expect(piped.after).toBeUndefined();
+      expect(sums(result)).toEqual([1, 1]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it("builds only committed states while a writer updates and checkpoints (HM_SWEEP=full for more rounds)", async () => {
+    const { root, file, project, config } = await stateProject(FULL ? 60_000 : 10_000);
+    const rounds = FULL ? 400 : 12;
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", WRITER, file, "300000", FULL ? "1" : "5"],
+      { stdio: "ignore" },
+    );
+    const torn: string[] = [];
+    let read = 0;
+    try {
+      for (let round = 0; round < rounds; round++) {
+        const executor = await createDuckDbExecutor({ root, config });
+        try {
+          const found = sums(await runDashboard(project, "totals", executor));
+          if (found === undefined) continue;
+          const [a, b] = found;
+          read++;
+          if (b > a || a - b > 1) torn.push(`round ${round}: a=${a} b=${b}`);
+        } finally {
+          await executor.close();
+        }
+      }
+    } finally {
+      child.kill();
+    }
+    expect(torn).toEqual([]);
+    expect(read).toBeGreaterThan(0);
+  });
+});
+
+async function stateProject(filler: number) {
+  const root = await scratch();
+  await mkdir(path.join(root, "data"));
+  const file = path.join(root, "data", "shop.db");
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = wal");
+  db.exec("CREATE TABLE a (n INTEGER)");
+  db.exec("CREATE TABLE filler (id INTEGER PRIMARY KEY, pad TEXT)");
+  db.exec("CREATE TABLE b (n INTEGER)");
+  db.exec("INSERT INTO a VALUES (0)");
+  db.exec("INSERT INTO b VALUES (0)");
+  db.exec("BEGIN");
+  const insert = db.prepare("INSERT INTO filler (pad) VALUES (?)");
+  for (let i = 0; i < filler; i++) insert.run("x".repeat(500));
+  db.exec("COMMIT");
+  db.exec("CREATE TABLE meta (k TEXT, at DATETIME)");
+  db.exec("INSERT INTO meta VALUES ('x', '2026-01-01 00:00:00')");
+  db.exec("CREATE VIEW state AS SELECT m.k AS k, m.at AS at, a.n AS a, b.n AS b FROM meta m, a, b");
+  db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  db.close();
+  const files: Record<string, unknown> = {
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Shop",
+      timezone: "UTC",
+      sources: {
+        state: {
+          type: "sqlite",
+          path: "data/shop.db",
+          table: "state",
+          freshness: { through: "as_of" },
+        },
+      },
+    },
+    "dashboards/totals.yaml": {
+      title: "Totals",
+      period: { asOf: "2026-11-01", range: "all_time", compare: "none" },
+      blocks: [{ type: "table", id: "t", by: ["k"], metrics: ["sa", "sb"] }],
+    },
+    "metrics/sa.yaml": metric("a"),
+    "metrics/sb.yaml": metric("b"),
+  };
+  for (const [name, body] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await writeFile(path.join(root, name), toYaml(body));
+  }
+  const { project } = await loadProject(nodeProjectHost(root, {}));
+  const config = project?.config.spec;
+  if (project === undefined || config === undefined) throw new Error("invalid project");
+  return { root, file, project, config };
+}
+
+function sums(result: { data?: unknown }): [number, number] | undefined {
+  const row = JSON.stringify(
+    (result.data as { blocks?: { id: string; rows?: unknown[] }[] } | undefined)?.blocks?.find(
+      (b) => b.id === "t",
+    )?.rows?.[0],
+  );
+  const found = /"sa"[^0-9-]*(-?\d+)[\s\S]*?"sb"[^0-9-]*(-?\d+)/.exec(row ?? "");
+  return found === null ? undefined : [Number(found[1]), Number(found[2])];
+}
