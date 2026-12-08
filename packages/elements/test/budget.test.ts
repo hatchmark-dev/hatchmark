@@ -31,11 +31,11 @@ async function firstLoad(): Promise<{ files: string[]; bytes: number }> {
 }
 
 describe("the served <hatchmark-chart> script", () => {
-  it("loads within its gzipped budget before any palette, map, cohort or heatmap is drawn, as a build with every geography writes it", async () => {
+  it("loads within its gzipped budget before any palette, map, cohort, heatmap or table search is drawn, as a build with every geography writes it", async () => {
     const { files, bytes } = await firstLoad();
     expect(
       files.some((f) =>
-        /-(map|cohort|heatmap|palettes|focus|insets|us-tiles|world-parts)\./.test(f),
+        /-(map|cohort|heatmap|palettes|focus|insets|us-tiles|world-parts|table-view)\./.test(f),
       ),
       files.join(" "),
     ).toBe(false);

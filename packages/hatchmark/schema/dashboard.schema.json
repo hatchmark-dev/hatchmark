@@ -1503,10 +1503,20 @@
           "$ref": "#/$defs/Sort"
         },
         "limit": {
-          "description": "Rows shown, after sort. With subtotals, rows shown in each innermost group. Tables do not paginate.",
+          "description": "Rows kept, after sort. With subtotals, rows kept in each innermost group. rowsPerPage splits the kept rows into pages.",
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "rowsPerPage": {
+          "description": "Split the rows into pages of this many, with Previous and Next under the table. Subtotal rows don't count and repeat at the top of a page that continues their group. The total row, sorting and Download CSV cover every page.",
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100
+        },
+        "search": {
+          "description": "A search box that keeps the rows whose group values contain the text, ignoring case and accents. With subtotals, a group's name keeps all its rows. The total row still covers every row. Default false.",
+          "type": "boolean"
         },
         "other": {
           "description": "With limit: fold the rows past the limit into one \"Other\" row, recomputed from those rows.",

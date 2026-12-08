@@ -314,11 +314,23 @@ export function issuesToDiagnostics(
             expected: allowed,
             ...(paging
               ? {
-                  help: 'tables do not paginate: a dashboard is read at a glance, and rows on a later page are easy to miss. Show the top rows with "limit" and fold the rest into one row with other: true',
+                  help: 'a table pages with "rowsPerPage", the number of rows on each page, such as rowsPerPage: 25; readers move between pages under the table',
                 }
               : match
                 ? { help: `did you mean "${match}"?` }
                 : {}),
+            ...(paging &&
+            keyRange &&
+            Number.isInteger((at.value as Record<string, unknown>)[extraKey])
+              ? {
+                  fix: {
+                    range: keyRange,
+                    text: "rowsPerPage",
+                    applicability: "unsafe",
+                    description: 'rename to "rowsPerPage"',
+                  } satisfies Fix,
+                }
+              : {}),
             ...(!paging && match && keyRange
               ? {
                   fix: {

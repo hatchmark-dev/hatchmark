@@ -2993,6 +2993,8 @@ class Assembler {
       sort,
       ...(block.bars !== undefined && block.bars.length > 0 ? { bars: block.bars } : {}),
       ...(block.overflow !== undefined ? { overflow: block.overflow } : {}),
+      ...(block.rowsPerPage !== undefined ? { rowsPerPage: block.rowsPerPage } : {}),
+      ...(block.search === true ? { search: true } : {}),
       rows,
       ...(texts.length > 0 ? { textOrder: texts } : {}),
       rowCount: leaves.length,

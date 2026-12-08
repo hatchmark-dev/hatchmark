@@ -113,14 +113,49 @@ describe("table options", () => {
   });
 
   for (const key of ["pagination", "pageSize", "page", "per_page", "offset"]) {
-    it(`explains that tables do not paginate when an agent writes "${key}"`, () => {
+    it(`points to rowsPerPage when an agent writes "${key}"`, () => {
       const [d] = schema({ by: ["country"], metrics: ["revenue"], [key]: 25 });
       expect(d).toMatchObject({ code: "HM3002", pointer: `/blocks/0/${key}` });
-      expect(d?.help).toContain("tables do not paginate");
-      expect(d?.help).toContain("other: true");
-      expect(d?.fix).toBeUndefined();
+      expect(d?.help).toContain('"rowsPerPage"');
+      expect(d?.fix).toMatchObject({ text: "rowsPerPage", applicability: "unsafe" });
     });
   }
+
+  it("names rowsPerPage without a rename when the paging key isn't a row count", () => {
+    const [d] = schema({ by: ["country"], metrics: ["revenue"], pagination: true });
+    expect(d?.help).toContain('"rowsPerPage"');
+    expect(d?.fix).toBeUndefined();
+  });
+
+  it("accepts rowsPerPage and search, and rejects a page size outside 5 to 100", () => {
+    expect(
+      schema({ by: ["country"], metrics: ["revenue"], rowsPerPage: 25, search: true }),
+    ).toEqual([]);
+    for (const rowsPerPage of [4, 101, 2.5])
+      expect(schema({ by: ["country"], metrics: ["revenue"], rowsPerPage })[0]?.pointer).toBe(
+        "/blocks/0/rowsPerPage",
+      );
+  });
+
+  it("warns when limit keeps no more rows than one page holds, and not with subtotals", () => {
+    const warned = (block: Record<string, unknown>) =>
+      refs({ by: ["region", "country"], metrics: ["revenue"], ...block }).diagnostics.filter(
+        (d) => d.code === "HM2075",
+      );
+    const [d] = warned({ limit: 10, rowsPerPage: 10 });
+    expect(d).toMatchObject({ severity: "warning", pointer: "/blocks/0/rowsPerPage" });
+    expect(warned({ limit: 10, other: true, rowsPerPage: 10 })).toEqual([]);
+    expect(warned({ limit: 25, rowsPerPage: 10 })).toEqual([]);
+    expect(warned({ limit: 10, subtotals: true, rowsPerPage: 10 })).toEqual([]);
+    expect(warned({ rowsPerPage: 10 })).toEqual([]);
+    const { text } = refs({
+      by: ["region", "country"],
+      metrics: ["revenue"],
+      limit: 10,
+      rowsPerPage: 10,
+    });
+    expect(applyFix(text, d?.fix)).not.toContain("rowsPerPage");
+  });
 
   it("keeps the usual rename hint for a misspelled table option", () => {
     const [d] = schema({ by: ["country"], metrics: ["revenue"], subtotal: true });
