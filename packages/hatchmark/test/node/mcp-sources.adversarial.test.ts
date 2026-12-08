@@ -675,6 +675,260 @@ describe.skipIf(ADMIN === undefined)("every tool path on the first call after AD
   });
 });
 
+describe.skipIf(ADMIN === undefined)(
+  "in_table sources scoped to the query, and retry on error",
+  () => {
+    let root: string;
+    let s: Awaited<ReturnType<typeof serve>>;
+    const env = () => ({ ORDERS_URL: readerUrl(PW1) });
+    beforeAll(async () => {
+      for (const sql of [
+        "DROP TABLE IF EXISTS hm_mcp_attack_sales CASCADE",
+        "DROP TABLE IF EXISTS hm_mcp_attack_vips CASCADE",
+        "DROP TABLE IF EXISTS hm_mcp_attack_blocked CASCADE",
+        "CREATE TABLE hm_mcp_attack_sales (id integer, customer text, region text, amount numeric(12,2), at timestamptz)",
+        "INSERT INTO hm_mcp_attack_sales VALUES (1,'a','West',10,'2025-03-01'),(2,'b','East',20,'2025-03-02'),(3,'c','West',40,'2025-03-03'),(4,NULL,'East',80,'2025-03-04'),(5,'d',NULL,160,'2025-03-05')",
+        "CREATE TABLE hm_mcp_attack_vips (customer text)",
+        "INSERT INTO hm_mcp_attack_vips VALUES ('a'),('c'),('d')",
+        "CREATE TABLE hm_mcp_attack_blocked (customer text)",
+        "INSERT INTO hm_mcp_attack_blocked VALUES ('c')",
+      ])
+        await pg(sql);
+      root = await mkdtemp(path.join(tmpdir(), "hm_mcp_attack-intable-"));
+      roots.push(root);
+      await write(root, {
+        "hatchmark.yaml": {
+          ...project({
+            sales: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_sales" },
+            vips: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_vips" },
+            blocked: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_blocked" },
+          }),
+          segmentsDir: "segments",
+          query: { columns: { sales: ["region"] } },
+        },
+        "segments/vip.yaml": {
+          label: "VIP",
+          filters: [{ column: "customer", op: "in_table", table: "vips", key: "customer" }],
+        },
+        "metrics/revenue.yaml": sumMetric("sales"),
+        "metrics/clean.yaml": {
+          ...sumMetric("sales", "Clean"),
+          filters: [{ column: "customer", op: "not_in_table", table: "blocked", key: "customer" }],
+        },
+        "metrics/vipshare.yaml": {
+          label: "VIP share",
+          type: "ratio",
+          numerator: "viprev",
+          denominator: "revenue",
+          format: { type: "percent" },
+          better: "up",
+        },
+        "metrics/viprev.yaml": { ...sumMetric("sales", "VIP revenue"), segments: ["vip"] },
+        "dashboards/seg.yaml": {
+          title: "Seg",
+          period: { asOf: "latest_data", range: "all_time", compare: "none" },
+          filters: [{ type: "segment", id: "segs", segments: ["vip"] }],
+          blocks: [
+            { type: "kpi", id: "rev", metric: "revenue", compare: "none" },
+            { type: "kpi", id: "share", metric: "vipshare", compare: "none" },
+          ],
+        },
+      });
+    });
+
+    const ask = async (call: (n: string, a?: Record<string, unknown>) => Promise<Result>) => {
+      const q = async (a: Record<string, unknown>) => {
+        const r = await call("query_metric", a);
+        return r.isError
+          ? `ERR ${JSON.stringify((r.structuredContent?.diagnostics as { code: string; message: string }[] | undefined)?.map((d) => `${d.code} ${d.message}`))}`
+          : JSON.stringify(values(r));
+      };
+      return {
+        segQuery: await q({ metrics: ["revenue"], segments: ["vip"], ...ALL }),
+        clean: await q({ metrics: ["clean"], ...ALL }),
+        ratio: await q({ metrics: ["vipshare"], ...ALL }),
+        viprev: await q({ metrics: ["viprev"], ...ALL }),
+        dashRev: await q({ dashboard: "seg", block: "rev" }),
+        dashShare: await q({ dashboard: "seg", block: "share" }),
+        dashSegOn: await q({ dashboard: "seg", metrics: ["revenue"], segments: ["vip"] }),
+        byRegion: await q({
+          metrics: ["revenue"],
+          by: ["region"],
+          range: "all_time",
+          as_of: "latest_data",
+        }),
+        queryFilter: await q({
+          metrics: ["revenue"],
+          filters: [{ column: "customer", op: "in_table", table: "vips", key: "customer" }],
+          ...ALL,
+        }),
+      };
+    };
+
+    it("cold, warm and fresh answers agree with SQL", async () => {
+      s = await serve(root, env());
+      const cold = await ask(s.call);
+      const warm = await ask(s.call);
+      const fr = await serve(root, env());
+      const fresh = await ask(fr.call);
+      await fr.close();
+      const sql = {
+        vip: await pgScalar(
+          "SELECT SUM(amount)::text FROM hm_mcp_attack_sales WHERE customer IN (SELECT customer FROM hm_mcp_attack_vips)",
+        ),
+        clean: await pgScalar(
+          "SELECT SUM(amount)::text FROM hm_mcp_attack_sales WHERE customer IS NULL OR customer NOT IN (SELECT customer FROM hm_mcp_attack_blocked)",
+        ),
+        total: await pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_sales"),
+      };
+      expect(JSON.parse(cold.segQuery)[0]).toBe(Number(sql.vip));
+      expect(JSON.parse(cold.viprev)[0]).toBe(Number(sql.vip));
+      expect(JSON.parse(cold.clean)[0]).toBe(Number(sql.clean));
+      expect(JSON.parse(cold.dashRev)[0]).toBe(Number(sql.total));
+      expect(warm).toEqual(cold);
+      expect(fresh).toEqual(cold);
+    });
+
+    it("grouping by a column added after a warm query, and an always-failing query", async () => {
+      await write(root, {
+        "hatchmark.yaml": {
+          ...project({
+            sales: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_sales" },
+            vips: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_vips" },
+            blocked: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_blocked" },
+          }),
+          segmentsDir: "segments",
+          query: { columns: { sales: ["region", "channel"] } },
+        },
+      });
+      await answered(s.call);
+      await pg("ALTER TABLE hm_mcp_attack_sales ADD COLUMN channel text");
+      await pg(
+        "UPDATE hm_mcp_attack_sales SET channel = CASE WHEN id % 2 = 0 THEN 'web' ELSE 'store' END",
+      );
+      const by = await s.call("query_metric", {
+        metrics: ["revenue"],
+        by: ["channel"],
+        range: "all_time",
+        as_of: "latest_data",
+      });
+      const bad = [];
+      for (let i = 0; i < 3; i++) {
+        const t0 = Date.now();
+        const r = await s.call("query_metric", {
+          metrics: ["revenue"],
+          by: ["nope"],
+          range: "all_time",
+          as_of: "latest_data",
+        });
+        bad.push({
+          err: r.isError,
+          codes: (r.structuredContent?.diagnostics as { code: string }[] | undefined)?.map(
+            (d) => d.code,
+          ),
+          ms: Date.now() - t0,
+        });
+      }
+      const after = await answered(s.call);
+      expect(values(by)).toContain(
+        Number(
+          await pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_sales WHERE channel='web'"),
+        ),
+      );
+      expect(bad.map((b) => b.err)).toEqual([true, true, true]);
+      expect(by.isError).not.toBe(true);
+      expect(after.v).toBe(
+        Number(await pgScalar("SELECT SUM(amount)::text FROM hm_mcp_attack_sales")),
+      );
+    });
+  },
+);
+
+describe.skipIf(ADMIN === undefined)("block-scoped sources and voting horizons", () => {
+  it("a block's value and as-of agree on cold, warm and fresh servers", async () => {
+    for (const sql of [
+      "DROP TABLE IF EXISTS hm_mcp_attack_ba CASCADE",
+      "DROP TABLE IF EXISTS hm_mcp_attack_bb CASCADE",
+      "DROP TABLE IF EXISTS hm_mcp_attack_bc CASCADE",
+      "CREATE TABLE hm_mcp_attack_ba (id integer, amount numeric(12,2), at timestamptz)",
+      "INSERT INTO hm_mcp_attack_ba VALUES (1, 10, '2025-03-01 00:00:00+00'), (2, 20, '2025-03-10 00:00:00+00'), (3, 40, '2025-04-02 00:00:00+00')",
+      "CREATE TABLE hm_mcp_attack_bb (id integer, amount numeric(12,2), at timestamptz)",
+      "INSERT INTO hm_mcp_attack_bb VALUES (1, 1, '2025-03-05 00:00:00+00'), (2, 2, '2025-03-15 00:00:00+00')",
+      "CREATE TABLE hm_mcp_attack_bc (id integer, amount numeric(12,2), at timestamptz)",
+      "INSERT INTO hm_mcp_attack_bc VALUES (1, 100, '2025-03-07 00:00:00+00'), (2, 200, '2025-05-20 00:00:00+00')",
+    ])
+      await pg(sql);
+    const root = await mkdtemp(path.join(tmpdir(), "hm_mcp_attack-blocks-"));
+    roots.push(root);
+    await write(root, {
+      "hatchmark.yaml": project({
+        a: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_ba" },
+        b: { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_attack_bb" },
+        c: {
+          type: "postgres",
+          env: "ORDERS_URL",
+          table: "hm_mcp_attack_bc",
+          freshness: { through: "as_of" },
+        },
+      }),
+      "metrics/ma.yaml": sumMetric("a", "A"),
+      "metrics/mb.yaml": sumMetric("b", "B"),
+      "metrics/mc.yaml": sumMetric("c", "C"),
+      "dashboards/page.yaml": {
+        title: "Page",
+        period: { asOf: "latest_data", range: "month_to_date", compare: "previous_period" },
+        blocks: [
+          {
+            type: "group",
+            span: 3,
+            direction: "column",
+            blocks: [
+              { type: "kpi", metric: "mb" },
+              { type: "kpi", metric: "ma" },
+            ],
+          },
+          { type: "kpi", metric: "mc" },
+          { type: "kpi", id: "named_a", metric: "ma" },
+        ],
+      },
+    });
+    const pick = (r: Result) =>
+      r.isError
+        ? {
+            err: (r.structuredContent?.diagnostics as { code: string }[] | undefined)?.map(
+              (d) => d.code,
+            ),
+          }
+        : {
+            values: (
+              r.structuredContent?.values as { value: number; previous?: number }[] | undefined
+            )?.map((v) => [v.value, v.previous]),
+            as_of: (r.structuredContent?.provenance as { as_of?: string } | undefined)?.as_of,
+          };
+    const asks = [
+      { dashboard: "page", block: "kpi_0" },
+      { dashboard: "page", block: "kpi_1" },
+      { dashboard: "page", block: "kpi_2" },
+      { dashboard: "page", block: "named_a" },
+      { dashboard: "page", metrics: ["mb"] },
+      { dashboard: "page", block: "kpi_9" },
+    ];
+    const s = await serve(root, { ORDERS_URL: readerUrl(PW1) });
+    const cold = [];
+    for (const a of asks) cold.push(pick(await s.call("query_metric", a)));
+    const warm = [];
+    for (const a of asks) warm.push(pick(await s.call("query_metric", a)));
+    const fresh = [];
+    for (const a of asks) {
+      const f = await serve(root, { ORDERS_URL: readerUrl(PW1) });
+      fresh.push(pick(await f.call("query_metric", a)));
+      await f.close();
+    }
+    expect(warm).toEqual(cold);
+    expect(fresh).toEqual(cold);
+  });
+});
+
 describe.skipIf(ADMIN === undefined)("leaks", () => {
   it("no password in anything printed", () => {
     const all = logged.join("\n");
