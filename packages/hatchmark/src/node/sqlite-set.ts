@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { type FileHandle, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { openInside, SourceRefused } from "./inside.js";
+import { insideProject, openInside, SourceRefused } from "./inside.js";
+import { operatorEnvironment } from "./network.js";
 
 // The bytes SQLite rewrites when a writer commits in rollback mode (the database header's change
 // counter), starts or ends a transaction (the -journal header) or restarts the WAL after a
@@ -22,17 +23,49 @@ export const SQLITE_RECOVERED = HEADERS.slice(1).map(([suffix]) => suffix);
 
 export const missingFile = (error: unknown) => (error as { code?: unknown }).code === "ENOENT";
 
+/**
+ * Whether `error`, from opening `file`, a -wal or -journal of a SQLite database inside `root`,
+ * means a writer created, deleted or replaced it while it was opened, rather than a link leading
+ * outside `root`.
+ */
+export async function companionChanged(
+  root: string,
+  file: string,
+  error: unknown,
+): Promise<boolean> {
+  if (missingFile(error)) return true;
+  if (!(error instanceof SourceRefused) || error.code !== "HM2074") return false;
+  return insideProject(root, file).then(
+    () => true,
+    () => false,
+  );
+}
+
 const BUSY_TIMEOUT_MS = 2_000;
 
 const HOLDER = `
+import { openSync, readSync, closeSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 const [file, timeout] = process.argv.slice(1);
+const wal = () => {
+  const header = Buffer.alloc(20);
+  const fd = openSync(file, "r");
+  try {
+    readSync(fd, header, 0, 20, 0);
+  } finally {
+    closeSync(fd);
+  }
+  return header[18] === 2 && header[19] === 2;
+};
 let db;
 try {
   db = new DatabaseSync(file, { readOnly: true, timeout: Number(timeout) });
+  if (!wal()) throw new Error("not WAL");
   db.exec("BEGIN");
   db.prepare("SELECT count(*) FROM sqlite_schema").get();
+  if (db.prepare("PRAGMA journal_mode").get().journal_mode !== "wal") throw new Error("not WAL");
 } catch {
+  if (db?.isTransaction) db.exec("ROLLBACK");
   process.stdout.write("failed\\n");
   process.exit(0);
 }
@@ -53,7 +86,7 @@ function holdRead(target: string): Promise<(() => void) | undefined> {
     const child = spawn(
       process.execPath,
       ["--no-warnings", "--input-type=module", "-e", HOLDER, target, String(BUSY_TIMEOUT_MS)],
-      { stdio: ["pipe", "pipe", "ignore"] },
+      { env: operatorEnvironment(process.env), stdio: ["pipe", "pipe", "ignore"] },
     );
     let answer = "";
     let settled = false;
@@ -77,7 +110,8 @@ function holdRead(target: string): Promise<(() => void) | undefined> {
  * Holds a read transaction on the SQLite database at `file`, a file inside `root`, so its writers
  * neither restart nor delete its -wal nor commit into the database until the returned release is
  * called; SQLite creates or updates the -wal and -shm beside it as it does for any reader.
- * Undefined when SQLite cannot open the database read-only there, such as in a read-only folder.
+ * Undefined when the database is not in WAL mode, where a reader would block its writers, or when
+ * SQLite cannot open it read-only there, such as in a read-only folder.
  * Rejects with SourceRefused (HM2074) when the file SQLite opened is not the one inside `root`.
  */
 export async function sqliteReadInside(
@@ -85,7 +119,13 @@ export async function sqliteReadInside(
   file: string,
 ): Promise<(() => void) | undefined> {
   const { handle, opened } = await openInside(root, file);
-  await handle.close();
+  const header = Buffer.alloc(20);
+  try {
+    await handle.read(header, 0, 20, 0);
+  } finally {
+    await handle.close();
+  }
+  if (header[18] !== 2 || header[19] !== 2) return undefined;
   const target = await realpath(file);
   const release = await holdRead(target);
   if (release === undefined) return undefined;

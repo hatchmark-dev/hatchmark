@@ -37,7 +37,13 @@ import {
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
 import { openableSource, openInside } from "./inside.js";
-import { missingFile, sqliteHeaders, sqliteReadInside, stableSqliteCopy } from "./sqlite-set.js";
+import {
+  companionChanged,
+  missingFile,
+  sqliteHeaders,
+  sqliteReadInside,
+  stableSqliteCopy,
+} from "./sqlite-set.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
@@ -375,7 +381,8 @@ export async function createCachedExecutor(options: {
             );
             if (!present) continue;
             const data = await fingerprint(name, file).catch(async (error: unknown) => {
-              if (s.type !== "sqlite" || !missingFile(error)) throw error;
+              const at = path.join(root, ...file.split("/"));
+              if (s.type !== "sqlite" || !(await companionChanged(root, at, error))) throw error;
               fingerprints.delete(`${path.join(root, ...file.split("/"))}\n${file}`);
               await rm(path.join(snapshot, ...file.split("/")), { force: true });
               return undefined;
@@ -394,8 +401,11 @@ export async function createCachedExecutor(options: {
             return await sqliteHeaders(async (suffix) => {
               const handle = await openInside(root, main + suffix).then(
                 (o) => o.handle,
-                (error: unknown) => {
+                async (error: unknown) => {
                   if (missingFile(error)) return undefined;
+                  if (suffix !== "" && (await companionChanged(root, main + suffix, error))) {
+                    return undefined;
+                  }
                   throw error;
                 },
               );

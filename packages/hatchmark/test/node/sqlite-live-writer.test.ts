@@ -63,6 +63,27 @@ for (let i = 1; Date.now() < end; i++) {
 }
 `;
 
+const ROLLBACK = `
+import { DatabaseSync } from "node:sqlite";
+const [file, ms] = process.argv.slice(1);
+const sleep = new Int32Array(new SharedArrayBuffer(4));
+const db = new DatabaseSync(file, { timeout: 0 });
+db.exec("PRAGMA journal_mode = delete");
+const end = Date.now() + Number(ms);
+for (let i = 1; Date.now() < end; i++) {
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    db.exec("UPDATE a SET n = " + i);
+    db.exec("UPDATE b SET n = " + i);
+    db.exec("COMMIT");
+  } catch {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    process.stdout.write("busy\\n");
+  }
+  Atomics.wait(sleep, 0, 0, 20);
+}
+`;
+
 const WRITER = `
 import { DatabaseSync } from "node:sqlite";
 const [file, ms, every, pause] = process.argv.slice(1);
@@ -192,6 +213,28 @@ describe("SQLite sources read while a writer is live", () => {
       const cached = await buildRounds(root, project, config, rounds, true);
       expect([...staged.torn, ...cached.torn]).toEqual([]);
       expect(staged.read + cached.read).toBeGreaterThanOrEqual(Math.floor(rounds * 2 * 0.95));
+    } finally {
+      child.kill();
+    }
+  });
+
+  it("never holds off a rollback-journal writer with no busy timeout", async () => {
+    const { root, file, project, config } = await stateProject(10_000);
+    const setup = new DatabaseSync(file);
+    setup.exec("PRAGMA journal_mode = delete");
+    setup.close();
+    const child = spawn(process.execPath, ["--input-type=module", "-e", ROLLBACK, file, "300000"], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    let busy = 0;
+    child.stdout.on("data", (chunk: Buffer) => {
+      busy += chunk.toString().split("busy").length - 1;
+    });
+    try {
+      const staged = await buildRounds(root, project, config, 4);
+      const cached = await buildRounds(root, project, config, 4, true);
+      expect([...staged.torn, ...cached.torn]).toEqual([]);
+      expect(busy).toBe(0);
     } finally {
       child.kill();
     }

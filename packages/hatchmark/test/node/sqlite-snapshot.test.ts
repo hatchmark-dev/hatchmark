@@ -1,10 +1,12 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { loadSource } from "../../src/node/duckdb.js";
+import { SourceRefused } from "../../src/node/inside.js";
+import { companionChanged } from "../../src/node/sqlite-set.js";
 import type { FileSource } from "../../src/spec/config.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -96,5 +98,26 @@ describe("SQLite snapshot while a writer is live", () => {
     };
     expect(await read(file, dir)).toBe(`1,1,${FILLER}`);
     expect(copied.after).toBeUndefined();
+  });
+});
+
+describe("SQLite companions opened while a writer is live", () => {
+  it("counts a -journal replaced while it was opened as a change, and a link leading out of the project as refused", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "hm-companion-"));
+    const outside = await mkdtemp(path.join(tmpdir(), "hm-outside-"));
+    roots.push(root, outside);
+    await writeFile(path.join(root, "shop.db-journal"), "");
+    await writeFile(path.join(outside, "other.db-journal"), "");
+    await symlink(path.join(outside, "other.db-journal"), path.join(root, "linked.db-journal"));
+    const swapped = new SourceRefused("HM2074", "changed while it was read", "");
+    const gone = Object.assign(new Error("gone"), { code: "ENOENT" });
+    expect(
+      await Promise.all([
+        companionChanged(root, path.join(root, "shop.db-journal"), swapped),
+        companionChanged(root, path.join(root, "absent.db-journal"), gone),
+        companionChanged(root, path.join(root, "linked.db-journal"), swapped),
+        companionChanged(root, path.join(root, "shop.db-journal"), new Error("EACCES")),
+      ]),
+    ).toEqual([true, true, false, false]);
   });
 });

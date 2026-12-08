@@ -125,16 +125,15 @@ sources:
 ```
 
 Every command copies the database with its `-wal`, `-shm` and `-journal` files into a private
-directory and reads the copy, so the database and its `-wal` are never written. While it copies them,
-Hatchmark holds a read transaction on the database, as any SQLite reader does: a writer keeps
-committing to the `-wal` but cannot reset it, and a writer in rollback-journal mode waits up to its
-busy timeout while the copy runs. Hatchmark itself waits up to 2 seconds for a rollback-journal writer
-that is committing, and copies without the read transaction if it is still committing then. Like any reader, this
-updates the `-shm` and, for a WAL database with no `-wal` or `-shm` beside it, creates them. When
-SQLite cannot open the database there, such as in a read-only folder, Hatchmark copies the files
-without the read transaction and copies them again whenever a writer commits, starts a transaction
-or restarts its `-wal` during the copy, so the copy always holds one committed state; a database that
-keeps changing through every copy for 10 seconds stops the command with `HM2015`. SQLite recovers the
+directory and reads the copy, so the database and its `-wal` are never written. For a database in
+WAL mode, Hatchmark holds a read transaction while it copies the files, as any SQLite reader does: a
+writer keeps committing to the `-wal` but cannot reset it until the copy is done. Like any reader,
+this updates the `-shm` and, for a WAL database with no `-wal` or `-shm` beside it, creates them.
+For a database in rollback-journal mode, where a reader would hold off the database's own writers,
+and for a WAL database SQLite cannot open there, such as one in a read-only folder, Hatchmark copies
+the files without a read transaction. It copies them again whenever a writer commits, starts a
+transaction or restarts its `-wal` during the copy, so the copy always holds one committed state; a
+database that keeps changing through every copy for 10 seconds stops the command with `HM2015`. SQLite recovers the
 copy as it would the original: a `-wal` left by a writer in WAL mode is read with the database, and a
 hot `-journal` left by a writer that stopped mid-transaction is rolled back. The cache keys the
 source by the contents of all four files.
