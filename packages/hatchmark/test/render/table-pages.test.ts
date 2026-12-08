@@ -12,7 +12,6 @@ function random(seed: number): () => number {
   };
 }
 
-/** A random subtotal tree in display order: each subtotal row comes before its rows. */
 function tree(next: () => number, depth: number): PagedRow[] {
   const rows: PagedRow[] = [];
   const grow = (level: number) => {
@@ -32,7 +31,6 @@ function tree(next: () => number, depth: number): PagedRow[] {
   return rows;
 }
 
-/** The subtotal rows above each row, found by walking back up the display order. */
 function parents(rows: PagedRow[], index: number): number[] {
   const out: number[] = [];
   let level = Number.POSITIVE_INFINITY;

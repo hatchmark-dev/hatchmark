@@ -38,4 +38,9 @@ describe("gallery entries", () => {
     for (const c of ["hm-map-body", "hm-map-frame", "hm-map-list"])
       expect(head).toContain(`.${c}{`);
   });
+
+  it("styles the table search and pages", () => {
+    const head = galleryHead("");
+    for (const c of ["hm-tsearch", "hm-pager", "hm-step"]) expect(head).toContain(`.${c}{`);
+  });
 });

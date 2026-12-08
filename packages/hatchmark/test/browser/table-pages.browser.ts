@@ -100,7 +100,6 @@ async function open(
 
 const card = (page: Page, id: string) => page.locator(`section[aria-labelledby="hm-${id}-t"]`);
 
-/** Rows the reader sees: displayed, with their kind and their key text. */
 const seen = (page: Page, id: string) =>
   card(page, id)
     .locator("table.hm-table tbody tr")
@@ -226,6 +225,18 @@ describe("table pages", () => {
     await expect
       .poll(() => card(page, "pages").locator(".hm-sr[aria-live]").textContent())
       .toBe("Page 2 of 4, 16\u201330 of 50 rows");
+  });
+
+  it("keeps keyboard focus on an enabled button at the first and last page", async () => {
+    const page = await open([TABLE_PAGES]);
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await step(page, "pages", "next").focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+    expect(await range(page, "pages")).toBe("46\u201350 of 50 rows");
+    expect(await focused()).toBe("Previous page");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Enter");
+    expect(await range(page, "pages")).toBe("1\u201315 of 50 rows");
+    expect(await focused()).toBe("Next page");
   });
 });
 

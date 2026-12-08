@@ -57,7 +57,7 @@ function pageRange(first: number, last: number, total: number, locale: string): 
 function pager(block: TableData, pages: number[][], locale: string): string {
   const total = block.rows.filter((row) => row.kind !== "subtotal").length;
   const first = (pages[0] ?? []).filter((i) => block.rows[i]?.kind !== "subtotal").length;
-  return `<nav class="hm-pager" aria-label="Pages of the table" data-hm-per="${block.rowsPerPage}" data-hm-locale="${esc(locale)}"><span class="hm-pager-at">${pageRange(1, first, total, locale)}</span><button type="button" class="hm-csv hm-step" data-hm-step="-1" aria-label="Previous page" disabled>${PREV}</button><button type="button" class="hm-csv hm-step" data-hm-step="1" aria-label="Next page">${NEXT}</button></nav><noscript><style>.hm-table tr[data-hm-off]{display:table-row!important}.hm-pager{display:none!important}</style></noscript>`;
+  return `<nav class="hm-pager" aria-label="Pages of the table" data-hm-per="${block.rowsPerPage}" data-hm-locale="${esc(locale)}"><span class="hm-pager-at">${pageRange(1, first, total, locale)}</span><button type="button" class="hm-csv hm-step" data-hm-step="-1" aria-label="Previous page" disabled>${PREV}</button><button type="button" class="hm-csv hm-step" data-hm-step="1" aria-label="Next page" disabled>${NEXT}</button></nav><noscript><style>.hm-table tr[data-hm-off]{display:table-row!important}.hm-pager{display:none!important}</style></noscript>`;
 }
 
 export function renderTable(

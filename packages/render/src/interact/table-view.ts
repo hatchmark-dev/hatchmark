@@ -199,6 +199,8 @@ export function tableView(
         page += Number(step.dataset.hmStep) || 0;
         apply(undefined);
         if (at) live.textContent = `Page ${page + 1} of ${pageCount}, ${at.textContent ?? ""}`;
+        if (step.disabled)
+          (steps.find((other) => !other.disabled) ?? wrap)?.focus({ preventScroll: true });
         toTop();
       },
       { signal },
