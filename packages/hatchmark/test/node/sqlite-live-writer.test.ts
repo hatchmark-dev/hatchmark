@@ -176,6 +176,81 @@ describe("SQLite sources read while a writer is live", () => {
   });
 });
 
+describe("SQLite sources in one cached build", () => {
+  it("never pairs a database fingerprinted for one query with a journal that appears before the next", async () => {
+    const { root, file, config } = await stateProject(0);
+    const setup = new DatabaseSync(file);
+    setup.exec("PRAGMA journal_mode = delete");
+    setup.close();
+    await writeFile(
+      path.join(root, "dashboards", "first.yaml"),
+      toYaml({
+        title: "First",
+        period: { asOf: "2026-11-01", range: "all_time", compare: "none" },
+        blocks: [{ type: "kpi", id: "k", metric: "sa" }],
+      }),
+    );
+    const { project } = await loadProject(nodeProjectHost(root, {}));
+    if (project === undefined) throw new Error("invalid project");
+    const make = () =>
+      createCachedExecutor({
+        root,
+        config,
+        createInner: (at, databases, state, snapshot) =>
+          createDuckDbExecutor({
+            root: at,
+            config,
+            ...(databases === undefined ? {} : { databases }),
+            state,
+            snapshot,
+          }),
+      });
+    const warm = await make();
+    try {
+      await runDashboard(project, "first", warm);
+    } finally {
+      await warm.close();
+    }
+    const writer = new DatabaseSync(file);
+    writers.push(writer);
+    let changed = false;
+    const change = () => {
+      if (changed) return;
+      changed = true;
+      writer.exec("UPDATE a SET n = 1; UPDATE b SET n = 1;");
+      writer.exec("PRAGMA cache_size = 2");
+      writer.exec("BEGIN");
+      writer.exec("UPDATE a SET n = 2");
+      writer.exec("CREATE TABLE IF NOT EXISTS pad (p TEXT)");
+      const insert = writer.prepare("INSERT INTO pad VALUES (?)");
+      for (let i = 0; i < 2000; i++) insert.run("y".repeat(300));
+    };
+    const executor = await make();
+    const changing = new Proxy(executor, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver);
+        if (typeof value !== "function" || key === "close") return value;
+        return async (...args: unknown[]) => {
+          const out = await value.apply(target, args);
+          change();
+          return out;
+        };
+      },
+    });
+    try {
+      const result = await runDashboard(project, "totals", changing);
+      expect(changed).toBe(true);
+      expect([
+        [0, 0],
+        [1, 1],
+      ]).toContainEqual(sums(result));
+    } finally {
+      writer.exec("ROLLBACK");
+      await executor.close();
+    }
+  });
+});
+
 async function stateProject(filler: number) {
   const root = await scratch();
   await mkdir(path.join(root, "data"));

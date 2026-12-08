@@ -312,6 +312,7 @@ export async function createCachedExecutor(options: {
   );
 
   const fingerprints = new Map<string, Promise<DataFile>>();
+  const sqliteSets = new Map<string, Promise<DataFile[]>>();
   const fingerprint = (source: string, file: string, generated = false): Promise<DataFile> => {
     const original = generated ? copyPath(root, state, file) : path.join(root, ...file.split("/"));
     const memo = `${original}\n${file}`;
@@ -404,7 +405,13 @@ export async function createCachedExecutor(options: {
             await rm(path.join(snapshot, ...file.split("/")), { force: true });
           }
         };
-        out.push(...(await stableSqliteCopy(main, headers, fingerprintSet, forget)));
+        let set = sqliteSets.get(main);
+        if (set === undefined) {
+          set = stableSqliteCopy(main, headers, fingerprintSet, forget);
+          sqliteSets.set(main, set);
+          set.catch(() => sqliteSets.delete(main));
+        }
+        out.push(...(await set).map((data) => ({ ...data, source: name })));
       }
       return out;
     } catch {
