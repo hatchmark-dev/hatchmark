@@ -155,8 +155,15 @@ export function isRepeated(wall: bigint, timezone: string): boolean {
  */
 export function lastWallBefore(ns: bigint, timezone: string): bigint {
   const wall = toLocal(ns - 1n, timezone);
-  const started = dayAtOrAfter(ns, timezone) - DAY_NS;
+  const started = lastDayBefore(ns, timezone);
   return started > wall ? started : wall;
+}
+
+/** The local midnight (wall nanoseconds) of the latest local date whose first instant is before an instant. */
+export function lastDayBefore(ns: bigint, timezone: string): bigint {
+  let day = dayAtOrAfter(ns, timezone) - DAY_NS;
+  while (firstAtWall(day, timezone) >= ns) day -= DAY_NS;
+  return day;
 }
 
 export const describeInstant = (ns: bigint, timezone: string) =>

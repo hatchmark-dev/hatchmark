@@ -9,11 +9,11 @@ import type {
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "../spec/units.js";
 import {
   DAY_NS,
-  dayAtOrAfter,
   firstAtWall,
   formatInstant,
   formatWall,
   fromLocal,
+  lastDayBefore,
   parseInstant,
   toLocal,
 } from "./instants.js";
@@ -426,7 +426,7 @@ export function pageHorizon(context: BoundsContext): bigint | undefined {
 }
 
 function startedDay(horizon: bigint, timezone: string): string {
-  return formatWall(dayAtOrAfter(horizon + 1n, timezone) - DAY_NS).slice(0, 10);
+  return formatWall(lastDayBefore(horizon + 1n, timezone)).slice(0, 10);
 }
 
 /**

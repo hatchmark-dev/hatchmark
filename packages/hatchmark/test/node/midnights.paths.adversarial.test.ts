@@ -12,7 +12,7 @@ import {
 } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
 let oracle: Oracle;
 beforeAll(async () => {
@@ -439,3 +439,45 @@ it("takes the latest date begun before a rolled-back horizon as the as-of date",
     await executor.close();
   }
 });
+
+it.each([
+  ["2011-12-30T09:59:59.999999Z", "2011-12-29T20:00:00Z", 11],
+  ["2011-12-29", "2011-12-28", 10],
+] as const)(
+  "takes the last date before a skipped date as the as-of date (newest value %s)",
+  async (latest, first, amount) => {
+    const zone = "Pacific/Apia";
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Midnights",
+        timezone: zone,
+        sources: { orders: { type: "csv", path: "orders.csv" } },
+      },
+      "orders.csv": `at,v\n${first},1\n${latest},10\n`,
+      "metrics/orders.yaml": sum("orders"),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "latest_data", range: { to_date: "day" }, compare: "none" },
+        blocks: BLOCKS,
+      },
+    });
+    const [dates] = await oracle.rows(
+      `SELECT strftime(timezone('${zone}', TIMESTAMPTZ '2011-12-30 09:59:59.999999+00'), '%Y-%m-%d') AS last,
+              strftime(timezone('${zone}', TIMESTAMPTZ '2011-12-30 10:00:00+00'), '%Y-%m-%d') AS next`,
+    );
+    expect(dates).toEqual({ last: "2011-12-29", next: "2011-12-31" });
+    const { data } = await run(fixture.root, fixture.project, "d");
+    expect({
+      asOf: data?.asOf,
+      kpi: kpiOf(data),
+      chart: chartOf(data),
+      horizon: data?.horizons[0]?.through,
+    }).toEqual({
+      asOf: "2011-12-29",
+      kpi: amount,
+      chart: [{ d: "2011-12-29", v: amount }],
+      horizon: "2011-12-30T10:00:00.000000Z",
+    });
+  },
+);

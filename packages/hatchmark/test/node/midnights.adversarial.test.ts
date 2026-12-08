@@ -51,6 +51,8 @@ const MIDNIGHT_ZONES: [string, number][] = [
   ["Asia/Beirut", 2024],
   ["Asia/Gaza", 2024],
   ["America/Scoresbysund", 2024],
+  ["America/St_Johns", 2009],
+  ["Pacific/Apia", 2011],
   ["America/New_York", 2024],
   ["UTC", 2024],
   ...(FULL
@@ -79,12 +81,13 @@ describe("a date bound is the first instant of its local date, as DuckDB's local
       [-90, -60, -30, -1, 0, 1, 30, 60, 90].map((m) => ns / 1000n + BigInt(m * MINUTE_US)),
     );
     const rows = await oracle.rows(
-      `SELECT us, ${localDate(zone, "make_timestamptz(us)")} <> ${localDate(zone, "make_timestamptz(us - 1)")} AS starts
+      `SELECT us, strftime(${localDate(zone, "make_timestamptz(us)")}, '%Y-%m-%d') AS d
        FROM (VALUES ${near.map((us) => `(${us})`).join(",")}) t(us)`,
     );
-    const starts = rows.flatMap((r) =>
-      startsLocalDay(BigInt(r.us as number) * 1000n, zone) === r.starts ? [] : [r.us],
-    );
+    const starts = rows.flatMap((r) => {
+      const ns = BigInt(r.us as number) * 1000n;
+      return startsLocalDay(ns, zone) === (first.get(r.d as string) === ns) ? [] : [r.us];
+    });
     expect(starts).toEqual([]);
   });
 });
