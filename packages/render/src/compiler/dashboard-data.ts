@@ -648,6 +648,10 @@ export interface TableData extends BlockCommon {
   bars?: string[];
   /** Set when the spec chose how a tall table fits; otherwise the renderer picks from the layout. */
   overflow?: "page" | "scroll";
+  /** Rows per page; absent when the table shows every row at once. Subtotal rows don't count. */
+  rowsPerPage?: number;
+  /** True when readers can search the rows by their group values. */
+  search?: boolean;
   /** The text keys in the rows, in the order the build sorts them; absent when no key is text. */
   textOrder?: string[];
   /**

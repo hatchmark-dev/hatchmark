@@ -44,6 +44,7 @@ function build(
     limit?: number;
     other?: boolean;
     subtotals?: boolean;
+    groups?: string[];
     sortBy?: "revenue" | "orders";
   },
 ): Pick<TableData, "rows" | "rowCount" | "total" | "subtotals" | "sort"> {
@@ -78,8 +79,7 @@ function build(
     ];
   };
   const rows = options.subtotals
-    ? REGIONS.map((r) => r.name)
-        .concat("Africa")
+    ? (options.groups ?? REGIONS.map((r) => r.name).concat("Africa"))
         .map((region) => ({ region, group: parts.filter((p) => p.keys[0] === region) }))
         .sort((a, b) => sum(b.group, by) - sum(a.group, by))
         .flatMap(({ region, group }) => [
@@ -289,4 +289,100 @@ export const TABLE_TALL: TableData = {
     width: 1,
     percent: true,
   }),
+};
+
+const CENSUS: Record<string, string[]> = {
+  Northeast: [
+    "Connecticut",
+    "Maine",
+    "Massachusetts",
+    "New Hampshire",
+    "Rhode Island",
+    "Vermont",
+    "New Jersey",
+    "New York",
+    "Pennsylvania",
+  ],
+  Midwest: [
+    "Illinois",
+    "Indiana",
+    "Michigan",
+    "Ohio",
+    "Wisconsin",
+    "Iowa",
+    "Kansas",
+    "Minnesota",
+    "Missouri",
+    "Nebraska",
+    "North Dakota",
+    "South Dakota",
+  ],
+  South: [
+    "Delaware",
+    "Florida",
+    "Georgia",
+    "Maryland",
+    "North Carolina",
+    "South Carolina",
+    "Virginia",
+    "West Virginia",
+    "Alabama",
+    "Kentucky",
+    "Mississippi",
+    "Tennessee",
+    "Arkansas",
+    "Louisiana",
+    "Oklahoma",
+    "Texas",
+  ],
+  West: [
+    "Arizona",
+    "Colorado",
+    "Idaho",
+    "Montana",
+    "Nevada",
+    "New Mexico",
+    "Utah",
+    "Wyoming",
+    "Alaska",
+    "California",
+    "Hawaii",
+    "Oregon",
+    "Washington",
+  ],
+};
+const censusOf = (state: string) =>
+  Object.keys(CENSUS).find((region) => CENSUS[region]?.includes(state)) ?? null;
+
+export const TABLE_PAGES: TableData = {
+  ...TABLE_TALL,
+  id: "pages",
+  title: "California and Texas bring in a fifth of revenue across 50 states",
+  rowsPerPage: 15,
+  search: true,
+};
+
+export const TABLE_PAGES_GROUPS: TableData = {
+  ...base("pages_groups", "The South leads every census region in October revenue"),
+  by: [
+    { column: "census_region", label: "Census region" },
+    { column: "state", label: "State" },
+  ],
+  ...build(
+    STATES.map(statePart).map((p) => ({
+      ...p,
+      keys: [censusOf(p.keys[1] ?? ""), p.keys[1] ?? null],
+    })),
+    {
+      metrics: ["revenue", "orders", "avg_order_value"],
+      width: 2,
+      percent: true,
+      subtotals: true,
+      groups: Object.keys(CENSUS),
+      limit: 8,
+      other: true,
+    },
+  ),
+  rowsPerPage: 10,
+  search: true,
 };

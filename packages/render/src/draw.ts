@@ -1207,7 +1207,10 @@ function tableDrawList(block: TableData, ctx: RenderContext): TableDrawList {
       rows.push({ kind, ...(level ? { level: Number(level) } : {}), cells: padded });
     }
   }
-  const notes = findAll(root, (n) => classes(n).includes("hm-table-note")).map((n) => textOf(n));
+  const notes = findAll(
+    root,
+    (n) => classes(n).includes("hm-table-note") && n.attrs.hidden === undefined,
+  ).map((n) => textOf(n));
   return { type: "table", columns, rows, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
 }
 

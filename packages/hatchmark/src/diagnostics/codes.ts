@@ -238,6 +238,11 @@ export const CODES = {
     explanation:
       'A table with overflow: page grows as tall as its rows, so a "height" preset on it has no effect. Remove "height" (the fix does, and is safe: the page does not change), or remove "overflow" so the table scrolls inside a card of that height.',
   },
+  HM2075: {
+    title: "rowsPerPage on a table that fits on one page",
+    explanation:
+      'A table with "limit" and no subtotals keeps at most that many rows (plus one Other row with other: true). When they fit on one page of "rowsPerPage", the table never shows Previous and Next, so the option has no effect. Remove "rowsPerPage" (the fix does, and is safe: the page does not change), or raise "limit" above it.',
+  },
   HM2028: {
     title: "cards side by side with different heights",
     explanation:

@@ -524,7 +524,15 @@ const tableBlock = z
     sort: sort.optional(),
     limit: z.number().int().min(1).max(1000).optional().meta({
       description:
-        "Rows shown, after sort. With subtotals, rows shown in each innermost group. Tables do not paginate.",
+        "Rows kept, after sort. With subtotals, rows kept in each innermost group. rowsPerPage splits the kept rows into pages.",
+    }),
+    rowsPerPage: z.number().int().min(5).max(100).optional().meta({
+      description:
+        "Split the rows into pages of this many, with Previous and Next under the table. Subtotal rows don't count and repeat at the top of a page that continues their group. The total row, sorting and Download CSV cover every page.",
+    }),
+    search: z.boolean().optional().meta({
+      description:
+        "A search box that keeps the rows whose group values contain the text, ignoring case and accents. With subtotals, a group's name keeps all its rows. The total row still covers every row. Default false.",
     }),
     other: z.boolean().optional().meta({
       description:

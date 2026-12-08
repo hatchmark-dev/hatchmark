@@ -1,6 +1,7 @@
 import { isNumber, metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
 import type { TableData, TableRow } from "./compiler/dashboard-data.js";
 import { formatDate, formatKey, formatSpan, formatValue, parseDate } from "./format.js";
+import { tablePages } from "./interact/table-pages.js";
 import { timeOf } from "./partial.js";
 import type { HeightPreset } from "./spec/layout.js";
 import { esc, langAttr, r } from "./svg.js";
@@ -41,6 +42,22 @@ function track(geometry: { left: number; width: number }, zero: number | undefin
   const axis = zero === undefined ? "" : `<i class="hm-zero" style="left:${clamp(zero)}%"></i>`;
   const left = geometry.left > 0 ? `margin-left:${clamp(geometry.left)}%;` : "";
   return `<span class="hm-track" aria-hidden="true">${axis}<span style="${left}width:${clamp(geometry.width)}%"></span></span>`;
+}
+
+const PREV = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const NEXT = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function pageRange(first: number, last: number, total: number, locale: string): string {
+  const n = new Intl.NumberFormat(locale);
+  return total === 0
+    ? "No rows"
+    : `${n.format(first)}\u2013${n.format(last)} of ${n.format(total)} ${total === 1 ? "row" : "rows"}`;
+}
+
+function pager(block: TableData, pages: number[][], locale: string): string {
+  const total = block.rows.filter((row) => row.kind !== "subtotal").length;
+  const first = (pages[0] ?? []).filter((i) => block.rows[i]?.kind !== "subtotal").length;
+  return `<nav class="hm-pager" aria-label="Pages of the table" data-hm-per="${block.rowsPerPage}" data-hm-locale="${esc(locale)}"><span class="hm-pager-at">${pageRange(1, first, total, locale)}</span><button type="button" class="hm-step" data-hm-step="-1" aria-label="Previous page" disabled>${PREV}</button><button type="button" class="hm-step" data-hm-step="1" aria-label="Next page">${NEXT}</button></nav><noscript><style>.hm-table tr[data-hm-off]{display:table-row!important}.hm-pager{display:none!important}</style></noscript>`;
 }
 
 export function renderTable(
@@ -276,9 +293,19 @@ export function renderTable(
       return keyCell(i, text, nullCls, repeat, key, tail);
     });
   };
+  const pages =
+    block.rowsPerPage === undefined
+      ? undefined
+      : tablePages(
+          block.rows.map((row) => ({ kind: row.kind ?? "row", level: row.level ?? 1 })),
+          block.rowsPerPage,
+        );
+  const paged = pages !== undefined && pages.length > 1;
+  const firstPage = new Set(pages?.[0] ?? []);
   const rows = block.rows
     .map((row, index) => {
       const kind = row.kind ?? "row";
+      const off = paged && !firstPage.has(index) ? " data-hm-off" : "";
       const level = row.kind === "subtotal" ? ` data-hm-level="${row.level ?? 1}"` : "";
       const cls = row.kind === undefined ? "" : ` class="hm-${row.kind}"`;
       const keys = keysOf(row, block.rows[index - 1], revealed[index] ?? new Set()).join("");
@@ -291,7 +318,7 @@ export function renderTable(
       );
       const pick = block.pick?.keys[index];
       const picked = pick === null || pick === undefined ? "" : ` data-hm-k="${attr(pick)}"`;
-      return `<tr${cls} data-hm-kind="${kind}"${level}${single}${picked}>${keys}${cells}</tr>`;
+      return `<tr${cls} data-hm-kind="${kind}"${level}${single}${picked}${off}>${keys}${cells}</tr>`;
     })
     .join("");
   const total = block.total
@@ -318,8 +345,9 @@ export function renderTable(
   const overflow = tableOverflow(block, alone);
   const preset = tableHeight(block, alone);
   const tall =
-    block.rows.length > tableRowLimit(ctx.theme, preset ?? "default")
+    (paged && pages ? Math.max(...pages.map((page) => page.length)) : block.rows.length) >
+    tableRowLimit(ctx.theme, preset ?? "default")
       ? ` hm-tall${overflow === "page" ? " hm-grow" : ""}${preset && !block.total ? " hm-nofoot" : ""}`
       : "";
-  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="group" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${why}${note}`;
+  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="group" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${paged && pages ? pager(block, pages, locale) : ""}${block.search ? '<p class="hm-table-note" data-hm-found hidden></p>' : ""}${empty}${why}${note}`;
 }

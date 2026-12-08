@@ -2174,6 +2174,28 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         },
       );
     }
+    if (
+      block.type === "table" &&
+      block.rowsPerPage !== undefined &&
+      block.limit !== undefined &&
+      block.subtotals !== true &&
+      block.limit + (block.other === true ? 1 : 0) <= block.rowsPerPage
+    ) {
+      r.report(
+        "HM2075",
+        `${base}/rowsPerPage`,
+        `a table that keeps ${block.limit} rows fits on one page of ${block.rowsPerPage}, so "rowsPerPage" has no effect`,
+        {
+          severity: "warning",
+          label: "never pages",
+          help: 'remove "rowsPerPage", or raise "limit" above it',
+          ...optional(
+            "fix",
+            removePropertyFix(file.document, base, "rowsPerPage", "safe", 'remove "rowsPerPage"'),
+          ),
+        },
+      );
+    }
     const drawn = drawnAt.get(index);
     const height = "height" in block ? block.height : undefined;
     if (drawn && drawn.kind !== "table" && drawn.height !== (height ?? "default")) {
