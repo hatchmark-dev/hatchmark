@@ -1,3 +1,4 @@
+import { withheldText } from "@hatchmark/render/chart.js";
 import type { KpiData } from "../compiler/index.js";
 import { type PageData, resolvePageState } from "../compiler/page-state.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
@@ -47,6 +48,8 @@ interface Variant {
   asked: PageStateQuery;
   state: PageStateQuery;
   defaults: (keyof PageStateQuery)[];
+  /** Why the state has no answer in query terms. */
+  refused?: string;
 }
 
 function variants(project: Project, page: PageData): Variant[] {
@@ -94,11 +97,16 @@ function variants(project: Project, page: PageData): Variant[] {
   const shownFilters = shownBy.flat();
   const segmentFilter = data.segmentFilter;
   const on = segmentFilter?.selected ?? [];
-  const choices: { params: [string, string][]; filters?: Filter[]; segments?: string[] }[] = [
-    { params: [] },
-  ];
+  const choices: {
+    params: [string, string][];
+    filters?: Filter[];
+    segments?: string[];
+    refused?: string;
+  }[] = [{ params: [] }];
+  const columnOf = (select: { column: string }) => select.column.toLowerCase();
   selects.forEach((select, i) => {
     if (select.multiple) return;
+    const sharing = selects.filter((s) => s !== select && columnOf(s) === columnOf(select));
     for (const option of select.options) {
       if (select.selected.length === 1 && select.selected[0] === option.key) continue;
       choices.push({
@@ -106,6 +114,11 @@ function variants(project: Project, page: PageData): Variant[] {
         filters: shownBy.flatMap((shown, j) =>
           j === i ? [filterOf(select.column, option.value)] : shown,
         ),
+        ...(sharing.length > 0
+          ? {
+              refused: `select "${select.id}" filters column "${select.column}" as select "${sharing[0]?.id}" does, so a query's filters can't name which one changed`,
+            }
+          : {}),
       });
     }
   });
@@ -139,6 +152,7 @@ function variants(project: Project, page: PageData): Variant[] {
           ...(choice.filters ? [] : (["filters"] as const)),
           ...(choice.segments ? [] : (["segments"] as const)),
         ],
+        ...(choice.refused === undefined ? {} : { refused: choice.refused }),
       };
     }),
   );
@@ -159,6 +173,23 @@ export function pageAnswers(project: Project, pages: readonly PageData[]): PageA
     const kpis = data.blocks.filter((b): b is KpiData => b.type === "kpi");
     if (kpis.length === 0) continue;
     for (const variant of variants(project, page)) {
+      if (variant.refused !== undefined) {
+        const refusal: Diagnostic = {
+          code: "HM0002",
+          severity: "error",
+          message: variant.refused,
+          docs: docsCommand("HM0002"),
+        };
+        for (const block of kpis) {
+          out.unanswered.push({
+            dashboard: data.name,
+            block: block.id,
+            state: variant.state,
+            diagnostics: [refusal],
+          });
+        }
+        continue;
+      }
       const resolved = resolvePageState(page, variant.params);
       for (const block of kpis) {
         const fail = (diagnostics: Diagnostic[]) =>
@@ -175,6 +206,18 @@ export function pageAnswers(project: Project, pages: readonly PageData[]): PageA
               severity: "error",
               message: resolved.problem.message,
               docs: docsCommand(resolved.problem.code),
+            },
+          ]);
+          continue;
+        }
+        const shown = resolved.data.blocks.find((b) => b.id === block.id);
+        if (shown?.type === "kpi" && shown.presetOnly === true) {
+          fail([
+            {
+              code: "HM0002",
+              severity: "error",
+              message: `the page shows no value for block "${block.id}" in this state: ${withheldText(shown.singleOnly)}`,
+              docs: docsCommand("HM0002"),
             },
           ]);
           continue;

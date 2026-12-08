@@ -11,7 +11,6 @@ import { buildProject, metric, removeProjects, writeProject } from "./fixture.js
 afterAll(removeProjects);
 
 const select = (id: string) => ({ type: "select", id, column: "region", default: "East" });
-const regions = ["East", "West"];
 const period = { asOf: "latest_data", range: { last: 2, unit: "day" }, compare: "previous_period" };
 
 async function fixture(filters: object[] = []) {
@@ -75,17 +74,7 @@ async function artifact(root: string) {
   return { raw, body: JSON.parse(raw) as PageAnswers };
 }
 
-it("records both predicates when two selects filter the same column, and each answer equals live", async () => {
-  const { root, project } = await fixture([select("area"), select("territory")]);
-  const { body } = await artifact(root);
-  expect(body.unanswered).toEqual([]);
-  const east = { column: "region", op: "eq", value: regions[0] };
-  const west = { column: "region", op: "eq", value: regions[1] };
-  expect(body.answers.map((a) => a.state.filters)).toEqual([
-    [east, east],
-    [west, east],
-    [east, west],
-  ]);
+async function checkAgainstLive(root: string, project: Project, body: PageAnswers) {
   for (const entry of body.answers) {
     const asked = Object.fromEntries(
       Object.entries(entry.state).filter(
@@ -94,7 +83,53 @@ it("records both predicates when two selects filter the same column, and each an
     );
     expect([entry.state, entry.answer]).toEqual([entry.state, await live(root, project, asked)]);
   }
-  const alone = await live(root, project, { filters: [west] });
-  expect(alone?.values?.[0]?.value).toBe(110);
-  expect(body.answers.map((a) => a.answer.values?.[0]?.value)).not.toContain(110);
+}
+
+function refusals(body: PageAnswers) {
+  return body.unanswered.map((u) => [u.state.filters, u.diagnostics.map((d) => d.message)]);
+}
+
+const east = { column: "region", op: "eq", value: "East" };
+const west = { column: "region", op: "eq", value: "West" };
+
+it("answers only the default state when two selects with the same default filter one column", async () => {
+  const { root, project } = await fixture([select("area"), select("territory")]);
+  const { body } = await artifact(root);
+  expect(body.answers.map((a) => a.state.filters)).toEqual([[east, east]]);
+  await checkAgainstLive(root, project, body);
+  expect(refusals(body)).toEqual([
+    [
+      [west, east],
+      [
+        'select "area" filters column "region" as select "territory" does, so a query\'s filters can\'t name which one changed',
+      ],
+    ],
+    [
+      [east, west],
+      [
+        'select "territory" filters column "region" as select "area" does, so a query\'s filters can\'t name which one changed',
+      ],
+    ],
+  ]);
+});
+
+it("refuses each changed control when two selects on one column have different defaults", async () => {
+  const { root, project } = await fixture([
+    select("area"),
+    { ...select("territory"), default: "West" },
+    { ...select("zone"), column: "REGION" },
+  ]);
+  const { body } = await artifact(root);
+  expect(body.answers.map((a) => a.state.filters)).toEqual([
+    [east, west, { ...east, column: "REGION" }],
+  ]);
+  await checkAgainstLive(root, project, body);
+  expect(body.answers[0]?.answer.values?.[0]?.value).toBe(0);
+  expect(body.unanswered.map((u) => u.state.filters)).toEqual([
+    [west, west, { ...east, column: "REGION" }],
+    [east, east, { ...east, column: "REGION" }],
+    [east, west, { ...west, column: "REGION" }],
+  ]);
+  const replayed = await live(root, project, { filters: [west, west] });
+  expect(replayed?.values?.[0]?.value).toBe(0);
 });
