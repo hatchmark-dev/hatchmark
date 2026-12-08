@@ -84,7 +84,7 @@ beforeAll(async () => {
           type: "select",
           id: "category",
           column: "category",
-          options: ["Apparel", "Electronics", "Home"],
+          options: ["Apparel", "Electronics", "Home", "Toys"],
           default: "Electronics",
         },
         {
@@ -120,7 +120,7 @@ describe("answers from the built pages", () => {
   it("covers every KPI in every period, select value and added segment", () => {
     expect(built.unanswered).toEqual([]);
     const regions = 3;
-    const variants = 1 + regions + 2 + 1;
+    const variants = 1 + regions + 3 + 1;
     const sales = built.answers.filter((a) => a.dashboard === "sales");
     expect(sales.length).toBe(PERIODS.length * variants * 4);
     expect(built.answers.filter((a) => a.dashboard === "plain").length).toBe(1);
