@@ -469,10 +469,8 @@ Text is compared, grouped and counted by its bytes, as on the copy: PostgreSQL r
 column as `text` in the `"C"` collation, so `citext`, enums and nondeterministic collations group and
 count as the copy does. A query whose time column holds `infinity` or `-infinity` runs on the copy, and
 so does a query whose pushed result cannot be read back, such as a `NaN` in a `numeric` column.
-`hatchmark dev` opens a new transaction for every rebuild and keeps it open, idle, until the next
-one, so a long `dev` session holds back `VACUUM` on the database as any long-running transaction
-does. Stop `dev` when you are done, or set `idle_in_transaction_session_timeout` for its user:
-after the server ends an idle session, the next rebuild connects again.
+`hatchmark dev` opens a new transaction for every rebuild and ends it, with its connection, when
+the rebuild finishes, so an open `dev` session does not hold back `VACUUM` between edits.
 
 Time buckets are computed by Hatchmark: it reads the column's first and last value, lists the
 buckets between them in the project time zone, and sends their start instants, so PostgreSQL's own
