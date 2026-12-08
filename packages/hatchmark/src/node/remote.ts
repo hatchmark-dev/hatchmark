@@ -31,7 +31,7 @@ import {
 import { ownScratch, type Scratch } from "./scratch.js";
 import { copyPath, literalGlob, stateDir } from "./state.js";
 
-const FORMAT = 1;
+const FORMAT = 2;
 
 interface Listing {
   key: string;
@@ -44,14 +44,33 @@ interface Meta {
   key: string;
   stored_at: string;
   listing: Listing[];
-  /** Every object was last modified well before the listing, so the listing would show a rewrite. */
+  /** When this machine first saw this listing. */
+  observed_at: string;
+  /** Every object was last modified well before its download, so a rewrite would change the listing. */
   settled: boolean;
 }
 
 // Stores list modification times to the second, so a rewrite of the same size within that second
-// lists the same: an object modified this close to its listing is downloaded again next time, like
-// git's racily clean index entries.
+// lists the same: an object modified this close to its download is downloaded again next time, like
+// git's racily clean index entries. Modification times come from the store's clock, so they are
+// compared with the store's own Date header, never with this machine's clock.
 const RACY_MS = 5_000;
+
+// DuckDB's azure extension sends its requests outside DuckDB's HTTP log, and the log keeps the
+// response headers only inside the text of each entry.
+async function storeTime(connection: DuckDBConnection): Promise<number | undefined> {
+  const rows = (
+    await connection.runAndReadAll("SELECT message FROM duckdb_logs WHERE type = 'HTTP'")
+  ).getRows();
+  let latest: number | undefined;
+  for (const [message] of rows) {
+    const response = String(message).split("'response':")[1] ?? "";
+    const date = /[{,\s]date='([^']*)'/i.exec(response)?.[1];
+    const time = date === undefined ? Number.NaN : Date.parse(date);
+    if (!Number.isNaN(time)) latest = Math.max(latest ?? time, time);
+  }
+  return latest;
+}
 
 const isolated = {
   allow_persistent_secrets: "false",
@@ -493,6 +512,7 @@ async function openStorage(
       }
     }
     await connection.run(secretOf(name, source, env, guard.proxy, ambient).statement);
+    if (extension === "httpfs") await connection.run("CALL enable_logging('HTTP')");
     await connection.run("SET lock_configuration = true");
     return { connection, session, close };
   } catch (error) {
@@ -678,11 +698,17 @@ export function createRemoteStore(options: {
     const scratch = path.join(downloadDir, "files");
     let downloads: Scratch | undefined;
     try {
-      const listedAt = now().getTime();
       const listing = await list(storage.connection, source.path);
+      const listedAt = now();
       if (listing.length === 0) throw new Error("No files found that match the pattern");
-      const settled = listing.every((object) => Number(object.modified) < listedAt - RACY_MS);
-      if (known?.settled && sameListing(known.listing, listing)) {
+      const seen = known !== undefined && sameListing(known.listing, listing);
+      const observed = seen ? known.observed_at : listedAt.toISOString();
+      const store = await storeTime(storage.connection);
+      const settled =
+        store !== undefined
+          ? listing.every((object) => Number(object.modified) < store - RACY_MS)
+          : listedAt.getTime() - Date.parse(observed) >= RACY_MS;
+      if (known?.settled && seen) {
         const renewed = { ...known, stored_at: now().toISOString() };
         await writeFile(metaFile, JSON.stringify(renewed));
         return toCopy(relative, renewed, "cached");
@@ -729,6 +755,7 @@ export function createRemoteStore(options: {
         key,
         stored_at: now().toISOString(),
         listing,
+        observed_at: observed,
         settled,
       };
       await writeFile(metaFile, JSON.stringify(stored));

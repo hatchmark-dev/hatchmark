@@ -186,7 +186,11 @@ Each command lists the objects the path matches (their keys, sizes and modificat
 downloads them with DuckDB's `httpfs` extension (`azure` for Azure, downloaded once from
 extensions.duckdb.org; `HM2044` when that fails), reads them with the same reader options as a
 local file, and keeps a Parquet copy in `.hatchmark/cache/v1/s/`. The next command lists the objects
-again and downloads them only when the listing changed. With `max_age`, a copy younger than that
+again and downloads them only when the listing changed. Since stores list modification times to
+the second, a copy downloaded within a few seconds of an object's last change is downloaded again
+by the next command; S3 and GCS sources measure those seconds on the store's own clock (its `Date`
+header), and Azure sources from when this machine first saw the listing, so a clock that differs
+from the store's never lets a rewrite go unseen. With `max_age`, a copy younger than that
 is reused without contacting the store at all. The store refusing the credentials, or a path that
 matches no object, stops the build with `HM2048`; objects that change while they download stop it
 with `HM2049`. `check` does not contact the store, so it does not check the columns of a cloud
