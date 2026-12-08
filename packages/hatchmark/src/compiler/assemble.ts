@@ -289,6 +289,12 @@ interface Exact {
   scale: number;
 }
 
+function addDecimals(parts: readonly Exact[]): Exact {
+  const scale = Math.max(0, ...parts.map((p) => p.scale));
+  const unscaled = parts.reduce((sum, p) => sum + p.unscaled * 10n ** BigInt(scale - p.scale), 0n);
+  return { unscaled, scale };
+}
+
 function exactSum(
   values: readonly { value: Value; exact: Exact | undefined; unrounded: number | undefined }[],
 ): {
@@ -541,6 +547,13 @@ class Assembler {
       if (present.length === 0) return null;
       if (reaggregate === "min") return present.reduce((m, v) => Math.min(m, v));
       if (reaggregate === "max") return present.reduce((m, v) => Math.max(m, v));
+      const cells = keys.flatMap((key, i) =>
+        values[i] === null || filled[i] ? [] : [indexed.exact.get(JSON.stringify([key, id]))],
+      );
+      if (cells.every((cell) => cell !== undefined)) {
+        const total = addDecimals(cells);
+        return decimalNumber(total.unscaled, total.scale);
+      }
       const sum = present.reduce((total, v) => total + v, 0);
       return Number.isFinite(sum) ? sum : exactly();
     };
@@ -596,20 +609,16 @@ class Assembler {
     if (keys.length > 1 && reaggregate !== "sum") return undefined;
     const at = indexed.components.get(id);
     const rowsAt = measure.rows === undefined ? undefined : indexed.components.get(measure.rows);
-    let unscaled = 0n;
-    let scale = 0;
+    const cells: Exact[] = [];
     for (const key of keys) {
       const row = indexed.rows.get(key);
       if (row === undefined || (rowsAt !== undefined && row[rowsAt] === 0)) continue;
       if (at === undefined || row[at] === null) continue;
       const cell = indexed.exact.get(JSON.stringify([key, id]));
       if (cell === undefined) return undefined;
-      const common = Math.max(scale, cell.scale);
-      unscaled =
-        unscaled * 10n ** BigInt(common - scale) +
-        cell.unscaled * 10n ** BigInt(common - cell.scale);
-      scale = common;
+      cells.push(cell);
     }
+    const { unscaled, scale } = addDecimals(cells);
     return decimalNumber(unscaled, scale) === value ? { unscaled, scale } : undefined;
   }
 

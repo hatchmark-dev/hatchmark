@@ -13,7 +13,7 @@ const ref = (metric: string): MeasureExpression => ({ op: "ref", queryId: "q", m
 function value(expr: string, values: Record<string, number | null>): number | null {
   const parsed = parseExpr(expr, "formula");
   if (!parsed.ok) throw new Error(parsed.error.message);
-  const node = formulaExpression(parsed.expr, ref);
+  const node = formulaExpression(parsed.expr, ref, expr);
   if (node === undefined) throw new Error("not a formula");
   return evaluateExpression(node, (r) => values[r.metric] ?? null);
 }
@@ -67,6 +67,22 @@ describe("formula evaluation after aggregation", () => {
     expect(value("min(a + 0.001, a) - a", { a: 99999999999999.9 })).toBe(0);
     expect(value("coalesce(b, a + 0.01) - a", { a: 4503599627370495.5, b: null })).toBe(0.01);
     expect(value("a / 3 * 3", { a: 1 })).toBe(1);
+    expect(value("9007199254740993 - 9007199254740992", {})).toBe(1);
+    expect(value("0.10000000000000000001 * 10 - 1", {})).toBe(1e-19);
+  });
+
+  it("keeps a number's written digits only when its value cannot hold them", () => {
+    const node = (text: string) => {
+      const parsed = parseExpr(text, "formula");
+      if (!parsed.ok) throw new Error("parse");
+      return formulaExpression(parsed.expr, ref, text);
+    };
+    expect(node("1.50")).toEqual({ op: "number", value: 1.5 });
+    expect(node("9007199254740993")).toEqual({
+      op: "number",
+      value: 9007199254740992,
+      text: "9007199254740993",
+    });
   });
 
   it("lists every reference in order, through division and functions", () => {

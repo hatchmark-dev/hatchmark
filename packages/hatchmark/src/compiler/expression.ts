@@ -39,14 +39,20 @@ const CALLS: Record<string, FormulaOp> = {
 export function formulaExpression(
   expr: Expr,
   operand: (name: string) => MeasureExpression | undefined,
+  source = "",
 ): MeasureExpression | undefined {
   const all = (exprs: Expr[]): MeasureExpression[] | undefined => {
-    const out = exprs.map((e) => formulaExpression(e, operand));
+    const out = exprs.map((e) => formulaExpression(e, operand, source));
     return out.every((e) => e !== undefined) ? (out as MeasureExpression[]) : undefined;
   };
   switch (expr.kind) {
-    case "number":
-      return { op: "number", value: expr.value };
+    case "number": {
+      const text = source.slice(expr.start, expr.end);
+      const written = decimalText(text);
+      const held = decimal(expr.value);
+      const same = written === undefined || (held !== undefined && compare(written, held) === 0);
+      return { op: "number", value: expr.value, ...(same ? {} : { text }) };
+    }
     case "ref":
       return operand(expr.name);
     case "unary": {
@@ -82,6 +88,13 @@ function decimal(value: number): Decimal | undefined {
   const scale = Math.max(0, (parts[1]?.length ?? 0) - Number(parts[2] ?? 0));
   const unscaled = numberUnscaled(value, scale);
   return unscaled === undefined ? undefined : { unscaled, scale };
+}
+
+function decimalText(text: string): Decimal | undefined {
+  const parts = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (parts === null) return undefined;
+  const fraction = parts[2] ?? "";
+  return { unscaled: BigInt(`${parts[1]}${fraction}`), scale: fraction.length };
 }
 
 const exactOf = (value: number | null | Decimal): Exact =>
@@ -145,7 +158,10 @@ function combine(op: MeasureExpression["op"], values: (Decimal | number)[]): Exa
 
 function exact(expression: MeasureExpression, leaf: (ref: Ref) => Value | Decimal): Exact {
   if (expression.op === "ref") return exactOf(leaf(expression));
-  if (expression.op === "number") return exactOf(expression.value);
+  if (expression.op === "number") {
+    const written = expression.text === undefined ? undefined : decimalText(expression.text);
+    return written ?? exactOf(expression.value);
+  }
   const values = operands(expression).map((e) => exact(e, leaf));
   if (expression.op === "coalesce") return values.find((v) => v !== null) ?? null;
   if (values.some((v) => v === null)) return null;

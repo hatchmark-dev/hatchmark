@@ -512,7 +512,7 @@ function planReading(
     if (metric?.type === "formula") {
       const parsed = parseExpr(metric.expr, "formula");
       const formula = parsed.ok
-        ? formulaExpression(parsed.expr, (dep) => expression(dep, horizons, next))
+        ? formulaExpression(parsed.expr, (dep) => expression(dep, horizons, next), metric.expr)
         : undefined;
       if (formula !== undefined) return formula;
     }

@@ -103,7 +103,7 @@ async function answerUnfiltered(
       : {
           voting: page.horizons.filter((h) => h.votes),
           geographies,
-          readsData: !readsNoData(page),
+          readsData: !readsNoData(page) || datedByQuery(query),
         },
   );
   return answerFrom(project, query, asked, run.data, asked.local(run.diagnostics));
