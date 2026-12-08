@@ -1746,14 +1746,18 @@ interface RemoteSchema {
 }
 
 /**
- * The columns describe read from each database, shared by the stores of one long-running process
- * so a database is described once. A store forgets a source's entry when a copy finds its columns
- * changed.
+ * The columns describe last read from each database source, by source name, shared by the stores
+ * of one long-running process so a database is described once. An entry holds one definition and
+ * connection of its source; describing another replaces it. A store forgets the entry when a copy
+ * finds the source's columns changed, and counts that in changed.
  */
-export type SchemaMemo = Map<string, Promise<RemoteSchema>>;
+export interface SchemaMemo {
+  readonly entries: Map<string, { key: string; reading: Promise<RemoteSchema> }>;
+  changed: number;
+}
 
 export function createSchemaMemo(): SchemaMemo {
-  return new Map();
+  return { entries: new Map(), changed: 0 };
 }
 
 /**
@@ -1892,8 +1896,8 @@ export function createDatabaseStore(options: {
       .digest("hex");
   const baseOf = (source: DatabaseSource) =>
     hmac({ format: FORMAT, source, connection: env[source.env] ?? null });
-  const memoKey = (name: string, source: DatabaseSource) =>
-    `${name}\n${sha256(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }))}`;
+  const memoKey = (source: DatabaseSource) =>
+    sha256(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }));
   const keyOf = async (source: DatabaseSource, columns: Projection | undefined) => {
     const base = await baseOf(source);
     const kept =
@@ -1927,7 +1931,11 @@ export function createDatabaseStore(options: {
         const copied = projected(kept, remote.columns);
         const seen = described.get(name);
         if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
-          options.schemas?.delete(memoKey(name, source));
+          const memo = options.schemas;
+          if (memo?.entries.get(name)?.key === memoKey(source)) {
+            memo.entries.delete(name);
+            memo.changed++;
+          }
           throw new DatabaseError(
             "HM2015",
             `the columns of database source "${name}" changed while the command ran`,
@@ -2088,14 +2096,16 @@ export function createDatabaseStore(options: {
           false,
         );
       const memo = options.schemas;
-      const key = memoKey(name, source);
-      let reading = memo?.get(key);
+      const key = memoKey(source);
+      const kept = memo?.entries.get(name);
+      let reading = kept?.key === key ? kept.reading : undefined;
       if (reading === undefined) {
-        reading = read();
+        const started = read();
+        reading = started;
         if (memo !== undefined) {
-          memo.set(key, reading);
-          reading.catch(() => {
-            if (memo.get(key) === reading) memo.delete(key);
+          memo.entries.set(name, { key, reading: started });
+          started.catch(() => {
+            if (memo.entries.get(name)?.reading === started) memo.entries.delete(name);
           });
         }
       }

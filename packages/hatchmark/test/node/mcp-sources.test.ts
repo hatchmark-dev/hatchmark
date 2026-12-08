@@ -1,4 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -70,6 +80,42 @@ async function write(root: string, files: Record<string, unknown>): Promise<void
   }
 }
 
+async function execute(...statements: string[]): Promise<void> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  try {
+    await connection.run("INSTALL postgres");
+    await connection.run("LOAD postgres");
+    await connection.run(`ATTACH '${URL_}' AS remote (TYPE postgres)`);
+    for (const sql of statements) {
+      await connection.run(`CALL postgres_execute('remote', '${sql.replaceAll("'", "''")}')`);
+    }
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
+
+async function serve(root: string, env: Record<string, string | undefined>) {
+  const [side, server] = InMemoryTransport.createLinkedPair();
+  const host = nodeMcpHost(root, env);
+  const handle = serveStdio(() => createHatchmarkServer(host), { transport: server });
+  const client = new Client(
+    { name: "test", version: "1" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+  );
+  await client.connect(side);
+  closers.push(async () => {
+    await client.close();
+    await handle.close();
+    await host.close?.();
+  });
+  return async (name: string, args: Record<string, unknown> = {}) =>
+    (await client.callTool({ name, arguments: args })) as Result;
+}
+
 const ORDERS: DatabaseSource = { type: "postgres", env: "ORDERS_URL", table: "hm_mcp_orders" };
 const VISITS: DatabaseSource = { type: "postgres", env: "VISITS_URL", table: "hm_mcp_visits" };
 
@@ -77,27 +123,18 @@ describe.skipIf(URL_ === undefined)("MCP server on database sources", () => {
   let orders: Proxy;
   let visits: Proxy;
   let root: string;
-  let client: Client;
+  let call: Awaited<ReturnType<typeof serve>>;
   const env = () => ({ ORDERS_URL: orders.url, VISITS_URL: visits.url });
 
   beforeAll(async () => {
-    const instance = await DuckDBInstance.create(":memory:");
-    const connection = await instance.connect();
-    await connection.run("INSTALL postgres");
-    await connection.run("LOAD postgres");
-    await connection.run(`ATTACH '${URL_}' AS remote (TYPE postgres)`);
-    for (const sql of [
+    await execute(
       "DROP TABLE IF EXISTS hm_mcp_orders",
       "DROP TABLE IF EXISTS hm_mcp_visits",
       "CREATE TABLE hm_mcp_orders (id integer, region text, amount numeric(12,2), at timestamptz)",
       "CREATE TABLE hm_mcp_visits (id integer, region text, at timestamptz)",
       "INSERT INTO hm_mcp_orders VALUES (1, 'West', 10.50, '2025-03-01 00:00:00+00'), (2, 'East', 4.25, '2025-03-02 00:00:00+00'), (3, 'West', 1.00, '2025-03-03 00:00:00+00')",
       "INSERT INTO hm_mcp_visits VALUES (1, 'West', '2025-03-01 00:00:00+00'), (2, 'West', '2025-03-02 00:00:00+00')",
-    ]) {
-      await connection.run(`CALL postgres_execute('remote', ${`'${sql.replaceAll("'", "''")}'`})`);
-    }
-    connection.closeSync();
-    instance.closeSync();
+    );
 
     orders = await countingProxy(URL_ as string);
     visits = await countingProxy(URL_ as string);
@@ -146,23 +183,9 @@ describe.skipIf(URL_ === undefined)("MCP server on database sources", () => {
         ],
       },
     });
-    const [side, server] = InMemoryTransport.createLinkedPair();
-    const host = nodeMcpHost(root, env());
-    const handle = serveStdio(() => createHatchmarkServer(host), { transport: server });
-    closers.push(async () => {
-      await handle.close();
-      await host.close?.();
-    });
-    client = new Client(
-      { name: "test", version: "1" },
-      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
-    );
-    await client.connect(side);
+    call = await serve(root, env());
   });
 
-  type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
-  const call = async (name: string, args: Record<string, unknown> = {}) =>
-    (await client.callTool({ name, arguments: args })) as Result;
   const counts = () => [orders.connections(), visits.connections()];
 
   it("lists metrics and dashboards without connecting to a database", async () => {
@@ -246,5 +269,188 @@ describe.skipIf(URL_ === undefined)("MCP server on database sources", () => {
     await unshared.describe("orders", ORDERS);
     await unshared.close();
     expect(proxy.connections()).toBeGreaterThan(opened);
+  });
+});
+
+const REVENUE = {
+  label: "Revenue",
+  type: "aggregate",
+  table: "orders",
+  aggregate: "sum",
+  column: "amount",
+  time: "at",
+  format: { type: "number" },
+  better: "up",
+};
+
+async function shop(sources: Record<string, unknown>, env: Record<string, string | undefined>) {
+  const root = await mkdtemp(path.join(tmpdir(), "hatchmark-mcp-shop-"));
+  roots.push(root);
+  await write(root, {
+    "hatchmark.yaml": {
+      version: 1,
+      name: "Shop",
+      dataDir: "data",
+      metricsDir: "metrics",
+      dashboardsDir: "dashboards",
+      outDir: "dist",
+      locale: "en-US",
+      currency: "USD",
+      timezone: "UTC",
+      telemetry: false,
+      sources,
+      query: { columns: { orders: "all" } },
+    },
+    "metrics/revenue.yaml": REVENUE,
+  });
+  return { root, call: await serve(root, env) };
+}
+
+const columnsOf = (r: Result) =>
+  (r.structuredContent?.columns ?? []) as { name: string; values?: string[] }[];
+
+describe.skipIf(URL_ === undefined)("MCP server after the database changes", () => {
+  const TABLE: DatabaseSource = { type: "postgres", env: "DB", table: "hm_mcp_changing" };
+  const reset = (...more: string[]) =>
+    execute(
+      "DROP TABLE IF EXISTS hm_mcp_changing",
+      "CREATE TABLE hm_mcp_changing (amount integer, at date)",
+      "INSERT INTO hm_mcp_changing VALUES (15, DATE '2026-01-01')",
+      ...more,
+    );
+  const ADD_REGION = "ALTER TABLE hm_mcp_changing ADD COLUMN region text DEFAULT 'West'";
+
+  it("groups by a column the database has on the first call", async () => {
+    await reset(ADD_REGION);
+    const { call } = await shop({ orders: TABLE }, { DB: URL_ });
+    const grouped = await call("query_metric", { metrics: ["revenue"], by: ["region"] });
+    expect(grouped.isError).not.toBe(true);
+    expect(JSON.stringify(grouped.structuredContent)).toContain("West");
+    const described = await call("describe_metric", { metric: "revenue" });
+    expect(columnsOf(described)).toContainEqual(
+      expect.objectContaining({ name: "region", values: ["West"] }),
+    );
+  });
+
+  it("shows a column added after the first call on the next call", async () => {
+    await reset();
+    const { call } = await shop({ orders: TABLE }, { DB: URL_ });
+    expect((await call("query_metric", { metrics: ["revenue"] })).isError).not.toBe(true);
+    await execute(ADD_REGION);
+    const described = await call("describe_metric", { metric: "revenue" });
+    expect(described.isError).not.toBe(true);
+    expect(columnsOf(described)).toContainEqual(
+      expect.objectContaining({ name: "region", values: ["West"] }),
+    );
+    const grouped = await call("query_metric", { metrics: ["revenue"], by: ["region"] });
+    expect(grouped.isError).not.toBe(true);
+  });
+
+  it("answers an unchanged query on the first call after a column is added", async () => {
+    await reset();
+    const { call } = await shop({ orders: TABLE }, { DB: URL_ });
+    expect((await call("query_metric", { metrics: ["revenue"] })).isError).not.toBe(true);
+    await execute(ADD_REGION);
+    const first = await call("query_metric", { metrics: ["revenue"] });
+    expect(first.isError).not.toBe(true);
+    expect(JSON.stringify(first.structuredContent)).not.toContain("HM2015");
+  });
+
+  it("keeps one description per source however often its definition changes", async () => {
+    await reset();
+    const schemas = createSchemaMemo();
+    const root = await mkdtemp(path.join(tmpdir(), "hatchmark-mcp-memo-"));
+    roots.push(root);
+    for (let edit = 0; edit < 20; edit++) {
+      const store = createDatabaseStore({ root, env: { DB: URL_ }, readOnly: true, schemas });
+      try {
+        await store.describe("orders", {
+          type: "postgres",
+          env: "DB",
+          query: `SELECT * FROM hm_mcp_changing WHERE amount > ${edit}`,
+        });
+      } finally {
+        await store.close();
+      }
+    }
+    expect(schemas.entries.size).toBe(1);
+  });
+});
+
+describe("MCP server on edited data files", () => {
+  it("reports an environment variable set after the first call", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "hatchmark-mcp-env-"));
+    roots.push(root);
+    await write(root, {
+      "hatchmark.yaml": {
+        version: 1,
+        name: "Shop",
+        dataDir: "data",
+        metricsDir: "metrics",
+        dashboardsDir: "dashboards",
+        outDir: "dist",
+        locale: "en-US",
+        currency: "USD",
+        timezone: "UTC",
+        telemetry: false,
+        sources: {
+          orders: {
+            type: "csv",
+            path: "s3://example-bucket/orders.csv",
+            storage: { credentials: "ambient" },
+          },
+        },
+      },
+    });
+    const env: Record<string, string | undefined> = {};
+    const host = nodeMcpHost(root, env);
+    closers.push(async () => host.close?.());
+    const codes = () => host.session(async (s) => s.diagnostics.map((d) => d.code));
+    expect(await codes()).not.toContain("HM2054");
+    env.HATCHMARK_NO_AMBIENT_CREDENTIALS = "1";
+    expect(await codes()).toContain("HM2054");
+  });
+
+  it("sees replaced, hard-linked and symlinked files even when sizes and mtimes match", async () => {
+    const { root, call } = await shop({ orders: { type: "csv", path: "data/orders.csv" } }, {});
+    const data = path.join(root, "data", "orders.csv");
+    await write(root, { "data/orders.csv": "amount,at\n41,2026-01-01\n" });
+    const value = async (n: number) =>
+      expect(
+        (await call("query_metric", { metrics: ["revenue"] })).structuredContent,
+      ).toMatchObject({ values: [{ value: n }] });
+    await value(41);
+    const before = await stat(data);
+    await write(root, { "data/swap.csv": "amount,at\n42,2026-01-01\n" });
+    const swap = path.join(root, "data", "swap.csv");
+    await utimes(swap, before.atime, before.mtime);
+    await rename(swap, data);
+    await value(42);
+    const hard = path.join(root, "data", "hard.csv");
+    await link(data, hard);
+    await writeFile(hard, "amount,at\n43,2026-01-01\n");
+    await utimes(hard, before.atime, before.mtime);
+    await value(43);
+    await rename(path.join(root, "metrics"), path.join(root, "actual-metrics"));
+    await symlink("actual-metrics", path.join(root, "metrics"));
+    const { aggregate: _aggregate, column: _column, ...sql } = REVENUE;
+    await write(root, {
+      "actual-metrics/revenue.yaml": {
+        ...sql,
+        type: "sql",
+        sql: "sum(amount) + 1",
+        additive: false,
+      },
+    });
+    await value(44);
+    await write(root, {
+      "actual-metrics/revenue.yaml": {
+        ...sql,
+        type: "sql",
+        sql: "sum(amount) + 2",
+        additive: false,
+      },
+    });
+    await value(45);
   });
 });

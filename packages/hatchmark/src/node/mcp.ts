@@ -8,12 +8,16 @@ import { answerQuery, type MetricQuery, queryDashboard } from "../query/index.js
 import {
   type DatabaseSchema,
   type DatabaseSource,
+  dashboardDependencies,
+  filterTables,
   isDatabaseSource,
   loadProject,
+  metricSources,
   type Project,
   type ProjectHost,
   type Source,
   sourcePathErrors,
+  sourceTables,
 } from "../spec/index.js";
 import { createCachedExecutor } from "./cache.js";
 import { columnValues, openDataSession } from "./data.js";
@@ -41,10 +45,6 @@ const stampOf = (file: string): Promise<string> =>
     () => "missing",
   );
 
-/**
- * The host with every read recorded as an input that can be checked later: what was read, for text,
- * listings and checks, and the file's stat stamp, for files read in part or through DuckDB.
- */
 function recording(root: string, host: ProjectHost): { host: ProjectHost; inputs: Input[] } {
   const inputs: Input[] = [];
   const value =
@@ -79,6 +79,14 @@ function recording(root: string, host: ProjectHost): { host: ProjectHost; inputs
   if (host.columns) out.columns = stamped(host.columns.bind(host));
   if (host.columnTypes) out.columnTypes = stamped(host.columnTypes.bind(host));
   if (host.regionValues) out.regionValues = stamped(host.regionValues.bind(host));
+  const variableSet = host.variableSet?.bind(host);
+  if (variableSet) {
+    out.variableSet = (name) => {
+      const set = variableSet(name);
+      inputs.push({ seen: String(set), now: async () => String(variableSet(name)) });
+      return set;
+    };
+  }
   return { host: out, inputs };
 }
 
@@ -87,15 +95,30 @@ async function unchanged(inputs: readonly Input[]): Promise<boolean> {
   return now.every((value, i) => value === inputs[i]?.seen);
 }
 
-/** The sources whose rows answering the query reads: its own plan's and the page's as-of. */
 function querySources(project: Project, query: MetricQuery): string[] {
+  const out = new Set<string>(filterTables(query.filters ?? []));
+  for (const name of query.metrics ?? []) {
+    for (const source of metricSources(project, name)) out.add(source);
+  }
+  if (query.dashboard !== undefined && project.dashboards.has(query.dashboard)) {
+    for (const source of dashboardDependencies(project, query.dashboard).sources) out.add(source);
+    const page = planDashboard(project, query.dashboard).plan;
+    for (const h of page?.horizons ?? []) out.add(h.source);
+  }
+  for (const { spec } of project.metrics.values()) {
+    if (spec?.type === "aggregate" || spec?.type === "sql") {
+      for (const table of filterTables(spec.filters ?? [])) out.add(table);
+    }
+  }
+  for (const { spec } of project.segments.values()) {
+    for (const table of filterTables(spec?.filters ?? [])) out.add(table);
+  }
   const built = queryDashboard(project, query).project;
-  const page =
-    query.dashboard === undefined ? undefined : planDashboard(project, query.dashboard).plan;
-  return [
-    ...(built === undefined ? [] : Object.keys(projectColumns(built))),
-    ...(page?.horizons.filter((h) => h.votes).map((h) => h.source) ?? []),
-  ];
+  for (const source of built === undefined ? [] : Object.keys(projectColumns(built))) {
+    out.add(source);
+  }
+  const sources = project.config.spec?.sources ?? {};
+  return [...out].flatMap((name) => sourceTables(sources, name));
 }
 
 /**
@@ -113,6 +136,11 @@ export function nodeMcpHost(
   const schemas = createSchemaMemo();
   const loads = new Map<string, Loaded>();
   const run = async <T>(use: (session: McpSession) => Promise<T>): Promise<T> => {
+    const changed = schemas.changed;
+    const result = await once(use);
+    return schemas.changed === changed ? result : once(use);
+  };
+  const once = async <T>(use: (session: McpSession) => Promise<T>): Promise<T> => {
     const databases = createDatabaseStore({ root, env, readOnly: true, schemas });
     try {
       const described = new Map<string, Promise<DatabaseSchema>>();
@@ -163,6 +191,9 @@ export function nodeMcpHost(
       const base = await load([], {});
       const project = base.project;
       const config = project?.config.spec;
+      for (const name of schemas.entries.keys()) {
+        if (!isDatabaseSource(config?.sources[name])) schemas.entries.delete(name);
+      }
       const reading = (names: Iterable<string>): Promise<Loaded> => {
         const sources = config?.sources ?? {};
         const wanted = [...new Set(names)].filter((n) => isDatabaseSource(sources[n])).sort();
@@ -250,7 +281,7 @@ export function nodeMcpHost(
       await (await staged)?.close();
       staged = undefined;
       loads.clear();
-      schemas.clear();
+      schemas.entries.clear();
     },
   };
 }
