@@ -29,6 +29,7 @@ import {
 import { nodeProjectHost } from "../../node/host.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../node/index.js";
 import {
+  blockId,
   CONFIG_FILE,
   checkReferences,
   dashboardDependencies,
@@ -199,8 +200,13 @@ export async function check(
     });
     try {
       const shared = checkedOnce(project);
-      for (const [name] of mapped.sort(([a], [b]) => (a < b ? -1 : 1))) {
-        const run = await runDashboard(shared, name, executor, new Date());
+      for (const [name, file] of mapped.sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const blocks = new Set(
+          leafBlocks(file.spec?.blocks ?? []).flatMap(({ block, index }) =>
+            block.type === "map" ? [blockId(block, index)] : [],
+          ),
+        );
+        const run = await runDashboard(shared, name, executor, new Date(), {}, { blocks });
         const seen = new Set(diagnostics.map((d) => JSON.stringify(d)));
         if (run.data === undefined) {
           diagnostics.push(...run.diagnostics.filter((d) => !seen.has(JSON.stringify(d))));
