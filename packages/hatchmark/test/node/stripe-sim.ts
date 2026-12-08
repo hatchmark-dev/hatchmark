@@ -1184,6 +1184,10 @@ export async function serveAccount(
         },
       };
     }
+    if (kind === "price") {
+      const archived = url.searchParams.get("active") === "false";
+      objects = objects.filter((o) => (o.active === false) === archived);
+    }
     if (kind === "subscription" && url.searchParams.get("status") !== "all") {
       objects = objects.filter((o) => o.status !== "canceled");
     }
@@ -1200,7 +1204,11 @@ export async function serveAccount(
     fake.requests.push(request);
     const fault = fake.fault?.(request, fake.requests.length);
     const reply = fault ?? answer(request.method, url);
-    res.writeHead(reply.status, { "content-type": "application/json", ...(fault?.headers ?? {}) });
+    res.writeHead(reply.status, {
+      "content-type": "application/json",
+      date: new Date(fake.at * 1000).toUTCString(),
+      ...(fault?.headers ?? {}),
+    });
     res.end(JSON.stringify(reply.body ?? {}));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

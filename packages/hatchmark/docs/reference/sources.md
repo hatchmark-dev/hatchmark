@@ -802,7 +802,7 @@ sources:
 | `env`     | Required. The variable that holds a Stripe restricted key with Read access to Customers, Products, Prices, Subscriptions, Invoices, Charges, Balance transaction sources and Events. |
 | `table`   | One of the tables below.                                                                                                                                                             |
 | `query`   | Instead of `table`: one DuckDB `SELECT` over the tables below, such as a join. It reads only the synced tables.                                                                      |
-| `host`    | The API origin, `https://api.stripe.com` by default. Set it only for a server that answers as Stripe does, such as stripe-mock.                                                      |
+| `host`    | The API origin, `https://api.stripe.com` by default. Set it only for a server that answers as Stripe does, such as stripe-mock, with a test-mode key: live keys go only to `https://api.stripe.com`, and plain `http` only to `localhost` or `127.0.0.1`. |
 | `max_age` | Reuse the last sync while it is younger than this.                                                                                                                                   |
 
 Amounts are in major units of their `currency` (dollars, euros, yen), as exact decimals; times are

@@ -202,7 +202,7 @@ SELECT t.day, t.customer, t.currency, t.product, CAST(t.mrr AS DECIMAL(24,6)) AS
   (SELECT currency FROM hm_settlement) AS converted_currency,
   CAST(round(t.mrr * hm_rate(t.currency, f.rate), 6) AS DECIMAL(24,6)) AS mrr_converted
 FROM totals AS t ASOF LEFT JOIN hm_fx AS f
-  ON f.currency = t.currency AND f.at <= CAST(t.day + 1 AS TIMESTAMPTZ)`,
+  ON f.currency = t.currency AND f.at < CAST(t.day + 1 AS TIMESTAMPTZ)`,
     mrr_movements: MRR_MOVEMENTS,
   };
   return [
@@ -242,12 +242,15 @@ const MRR_SEGMENTS = `WITH billed AS (
     l.proration, l.period_start, l.period_end, l.quantity, l.currency,
     l.amount - l.discount - l.inclusive_tax AS net, l.credited_lines
   FROM invoice_lines AS l
-  WHERE l.invoice_status IN ('draft', 'open', 'paid') AND l.subscription IS NOT NULL
+  WHERE l.subscription IS NOT NULL
+    AND (l.invoice_status = 'paid' OR (l.invoice_status IN ('draft', 'open')
+      AND l.subscription NOT IN (SELECT id FROM subscriptions WHERE status = 'unpaid')))
   UNION ALL
   SELECT ii.id, ii.customer, ii.subscription, ii.subscription_item, ii.price, ii.product,
     ii.proration, ii.period_start, ii.period_end, ii.quantity, ii.currency, ii.amount, NULL
   FROM invoice_items AS ii
   WHERE ii.invoice IS NULL AND ii.subscription IS NOT NULL
+    AND ii.subscription NOT IN (SELECT id FROM subscriptions WHERE status = 'unpaid')
     AND ii.id NOT IN (SELECT invoice_item FROM invoice_lines WHERE invoice_item IS NOT NULL)
 ),
 recurring AS (
@@ -260,8 +263,9 @@ regular AS (
   SELECT *, net / months AS rate FROM recurring WHERE NOT proration
 ),
 cycles AS (
-  SELECT subscription, period_end, min(period_start) AS period_start
-  FROM regular GROUP BY subscription, period_end
+  SELECT subscription, period_end, billing_interval, billing_interval_count,
+    min(period_start) AS period_start
+  FROM regular GROUP BY ALL
 ),
 prorated AS (
   SELECT r.*,
@@ -273,6 +277,7 @@ prorated AS (
     END) AS cycle_start
   FROM recurring AS r LEFT JOIN cycles AS c
     ON c.subscription = r.subscription AND c.period_end = r.period_end
+    AND c.billing_interval = r.billing_interval AND c.billing_interval_count = r.billing_interval_count
   WHERE r.proration
 ),
 estimated AS (
@@ -301,18 +306,26 @@ first_pass AS (
   FROM estimated AS e LEFT JOIN peers AS p ON p.line = e.line
 ),
 credits AS (
-  SELECT e.line, -sum(f.rate) AS credited, count(f.line) AS found, len(e.credited_lines) AS wanted
-  FROM estimated AS e JOIN first_pass AS f ON list_contains(e.credited_lines, f.line)
+  SELECT e.line, -sum(coalesce(f.rate, 0)) AS credited, count(l.id) AS found,
+    len(e.credited_lines) AS wanted
+  FROM estimated AS e
+  JOIN invoice_lines AS l ON list_contains(e.credited_lines, l.id)
+  LEFT JOIN first_pass AS f ON f.line = l.id
   WHERE e.net < 0 AND len(e.credited_lines) > 0
   GROUP BY e.line, len(e.credited_lines)
 ),
 implied AS (
-  SELECT e.line, -arg_max(f.rate, x.period_start) AS credited
+  SELECT e.line, -arg_max(coalesce(f.rate, 0), x.period_start) AS credited
   FROM estimated AS e
-  JOIN recurring AS x
+  JOIN (
+    SELECT id, subscription_item, price, quantity, period_start, period_end, amount FROM invoice_lines
+    UNION ALL
+    SELECT id, subscription_item, price, quantity, period_start, period_end, amount
+    FROM invoice_items WHERE invoice IS NULL
+  ) AS x
     ON x.subscription_item = e.subscription_item AND x.price = e.price AND x.quantity = e.quantity
-    AND x.period_end = e.period_end AND x.period_start < e.period_start AND x.net > 0
-  JOIN first_pass AS f ON f.line = x.line
+    AND x.period_end = e.period_end AND x.period_start < e.period_start AND x.amount > 0
+  LEFT JOIN first_pass AS f ON f.line = x.id
   WHERE e.net < 0 AND coalesce(len(e.credited_lines), 0) = 0
   GROUP BY e.line
 ),
@@ -353,13 +366,14 @@ spans AS (
 SELECT sp.subscription, sp.subscription_item, sp.customer, sp.price, sp.product, sp.currency,
   sp.period_start AS starts_at,
   CASE
-    WHEN s.ended_at IS NULL THEN sp.ends_at
-    WHEN sp.ends_at IS NULL THEN s.ended_at
-    ELSE least(sp.ends_at, s.ended_at)
+    WHEN s.ended_at IS NOT NULL THEN least(coalesce(sp.ends_at, s.ended_at), s.ended_at)
+    WHEN s.cancel_at IS NOT NULL THEN least(coalesce(sp.ends_at, s.cancel_at), s.cancel_at)
+    ELSE sp.ends_at
   END AS ends_at,
   CAST(round(sp.rate, 6) AS DECIMAL(24,6)) AS mrr, sp.proration, sp.line
 FROM spans AS sp LEFT JOIN subscriptions AS s ON s.id = sp.subscription
-WHERE s.ended_at IS NULL OR sp.period_start < s.ended_at`;
+WHERE (s.ended_at IS NULL OR sp.period_start < s.ended_at)
+  AND (s.ended_at IS NOT NULL OR s.cancel_at IS NULL OR sp.period_start < s.cancel_at)`;
 
 const MRR_MOVEMENTS = `WITH steps AS (
   SELECT customer, currency, starts_at AS moved_at, mrr AS delta FROM mrr_segments

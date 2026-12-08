@@ -21,7 +21,7 @@ export const STRIPE_TABLE = "hm_stripe";
 
 export const STRIPE_DIR = "stripe";
 
-const FORMAT = "1";
+const FORMAT = "2";
 
 const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -40,16 +40,26 @@ const FAILURE_ATTEMPTS = 4;
 
 const MAX_WAIT_S = 30;
 
-const LISTS: Record<StripeKind, { path: string; params?: Record<string, string> }> = {
-  customer: { path: "/v1/customers" },
-  product: { path: "/v1/products" },
-  price: { path: "/v1/prices" },
-  subscription: { path: "/v1/subscriptions", params: { status: "all" } },
-  invoice: { path: "/v1/invoices" },
-  invoiceitem: { path: "/v1/invoiceitems" },
-  charge: { path: "/v1/charges" },
-  refund: { path: "/v1/refunds" },
-  balance_transaction: { path: "/v1/balance_transactions" },
+const MAX_RETRY_AFTER_S = 300;
+
+const PATHS: Record<StripeKind, string> = {
+  customer: "/v1/customers",
+  product: "/v1/products",
+  price: "/v1/prices",
+  subscription: "/v1/subscriptions",
+  invoice: "/v1/invoices",
+  invoiceitem: "/v1/invoiceitems",
+  charge: "/v1/charges",
+  refund: "/v1/refunds",
+  balance_transaction: "/v1/balance_transactions",
+};
+
+/** Stripe lists only active prices unless asked for archived ones, so prices list in two parts. */
+const LISTS: Record<string, { kind: StripeKind; params?: Record<string, string> }> = {
+  ...Object.fromEntries(STRIPE_KINDS.map((kind) => [kind, { kind }])),
+  subscription: { kind: "subscription", params: { status: "all" } },
+  price: { kind: "price", params: { active: "true" } },
+  price_archived: { kind: "price", params: { active: "false" } },
 };
 
 const PERMISSIONS: Record<StripeKind, string> = {
@@ -85,7 +95,9 @@ type Env = Readonly<Record<string, string | undefined>>;
 export const stripeOrigin = (source: StripeSource) =>
   new URL(source.host ?? STRIPE_HOST).href.replace(/\/+$/, "");
 
-const STRIPE_KEY = /\b(sk|rk|pk)_(live|test)_[A-Za-z0-9]+/g;
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+const STRIPE_KEY = /(sk|rk|pk)_(live|test)_[A-Za-z0-9]+/gi;
 
 /** text with the key, and anything shaped like a Stripe key, replaced by "***". */
 export function redactStripe(text: string, key: string | undefined): string {
@@ -126,6 +138,21 @@ export function checkKey(name: string, source: StripeSource, key: string): void 
       `set ${source.env} to the key alone, as the Stripe dashboard shows it`,
     );
   }
+  const origin = new URL(stripeOrigin(source));
+  if (origin.protocol === "http:" && !LOOPBACK.has(origin.hostname)) {
+    throw new DatabaseError(
+      "HM2041",
+      `host ${origin.origin} for database source "${name}" uses plain http, which would send the key unencrypted`,
+      "use https, or http only for a mock server on this machine (localhost or 127.0.0.1)",
+    );
+  }
+  if (/^(sk|rk)_live_/.test(key) && origin.origin !== STRIPE_HOST) {
+    throw new DatabaseError(
+      "HM2041",
+      `the key in ${source.env} for database source "${name}" is a live key, which is sent only to ${STRIPE_HOST}, not to host ${origin.origin}`,
+      "remove host to read the live account, or use a test-mode key with another host",
+    );
+  }
   if (key.startsWith("pk_")) {
     throw new DatabaseError(
       "HM2041",
@@ -139,6 +166,8 @@ interface Client {
   get(path: string, params: Record<string, string | string[]>, permission: string): Promise<Json>;
   /** One object, or undefined when Stripe has no such object any more. */
   retrieve(path: string, permission: string): Promise<Json | undefined>;
+  /** Unix seconds by Stripe's clock, from the Date header of the latest reply. */
+  serverTime(): number | undefined;
   close(): Promise<void>;
 }
 
@@ -165,6 +194,7 @@ async function createClient(options: StripeSyncOptions): Promise<Client> {
   const interval = 1000 / (options.rate ?? (key.includes("_live_") ? 20 : 10));
   let next = 0;
   let pausedUntil = 0;
+  let serverTime: number | undefined;
   const slot = async () => {
     const now = Date.now();
     const at = Math.max(next, pausedUntil, now);
@@ -176,7 +206,7 @@ async function createClient(options: StripeSyncOptions): Promise<Client> {
       const error = (JSON.parse(reply.body) as { error?: { message?: unknown } }).error;
       if (typeof error?.message === "string") return redactStripe(error.message, key);
     } catch {}
-    return redactStripe(reply.body.slice(0, 200), key);
+    return redactStripe(reply.body, key).slice(0, 200);
   };
   const request = async (url: URL, permission: string): Promise<Reply> => {
     let limited = 0;
@@ -233,10 +263,14 @@ async function createClient(options: StripeSyncOptions): Promise<Client> {
           );
         }
         const asked = Number([reply.headers["retry-after"]].flat()[0]);
-        const wait =
-          Number.isFinite(asked) && asked > 0
-            ? Math.min(asked, MAX_WAIT_S) * 1000
-            : backoff(limited);
+        if (Number.isFinite(asked) && asked > MAX_RETRY_AFTER_S) {
+          throw new DatabaseError(
+            "HM2059",
+            `Stripe at ${origin} asked source "${name}" to wait ${asked} s: ${detailOf(reply)}`,
+            "run the command again after that time; the sync goes on from where it stopped. Set max_age so builds reuse the synced data",
+          );
+        }
+        const wait = Number.isFinite(asked) && asked > 0 ? asked * 1000 : backoff(limited);
         pausedUntil = Math.max(pausedUntil, Date.now() + wait);
         continue;
       }
@@ -254,6 +288,8 @@ async function createClient(options: StripeSyncOptions): Promise<Client> {
           `give the restricted key Read access to ${permission}; the Stripe guide lists every permission a stripe source needs`,
         );
       }
+      const date = Date.parse(String(reply.headers.date ?? ""));
+      if (Number.isFinite(date)) serverTime = Math.floor(date / 1000);
       return reply;
     }
   };
@@ -279,6 +315,7 @@ async function createClient(options: StripeSyncOptions): Promise<Client> {
     return url;
   };
   return {
+    serverTime: () => serverTime,
     async get(pathname, params, permission) {
       const url = urlOf(pathname, params);
       const reply = await request(url, permission);
@@ -462,16 +499,18 @@ async function pool<T>(items: readonly T[], width: number, work: (item: T) => Pr
 async function backfill(
   connection: DuckDBConnection,
   client: Client,
-  kind: StripeKind,
+  name: string,
   generation: number,
   lte: number | undefined,
   exclusive: <T>(work: () => Promise<T>) => Promise<T>,
 ) {
-  const list = LISTS[kind];
+  const list = LISTS[name];
+  if (list === undefined) return;
+  const kind = list.kind;
   let after: string | undefined;
   for (;;) {
     const page = await client.get(
-      list.path,
+      PATHS[kind],
       {
         ...(list.params ?? {}),
         limit: String(PAGE),
@@ -497,13 +536,10 @@ async function backfill(
         await upsert(connection, kind, full, generation);
         if (more) {
           await connection.run(
-            `UPDATE hm_progress SET created_lte = ${oldest ?? "created_lte"} WHERE kind = ${sqlText(kind)}`,
+            `UPDATE hm_progress SET created_lte = ${oldest ?? "created_lte"} WHERE kind = ${sqlText(name)}`,
           );
         } else {
-          await connection.run(
-            `DELETE FROM hm_objects WHERE kind = ${sqlText(kind)} AND seen < ${generation}`,
-          );
-          await connection.run(`UPDATE hm_progress SET done = true WHERE kind = ${sqlText(kind)}`);
+          await connection.run(`UPDATE hm_progress SET done = true WHERE kind = ${sqlText(name)}`);
         }
       }),
     );
@@ -549,29 +585,34 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
       !Number.isFinite(eventsFrom) ||
       started - eventsFrom > EVENT_DAYS * 86_400;
     let generation = Number(known.get("generation") ?? 0);
+    client = await createClient(options);
+    const stripeNow = async (connected: Client) => {
+      await connected.get("/v1/events", { limit: "1" }, "Events");
+      return Math.min(now(), connected.serverTime() ?? now());
+    };
     if (stale) {
+      const begun = await stripeNow(client);
       generation++;
       await transaction(connection, async () => {
         await connection.run("DELETE FROM hm_progress");
-        for (const kind of STRIPE_KINDS) {
-          await connection.run(`INSERT INTO hm_progress VALUES (${sqlText(kind)}, false, NULL)`);
+        for (const list of Object.keys(LISTS)) {
+          await connection.run(`INSERT INTO hm_progress VALUES (${sqlText(list)}, false, NULL)`);
         }
         await setMeta(connection, {
           format: FORMAT,
           api_version: STRIPE_API_VERSION,
           generation,
-          events_from: started - OVERLAP_S,
-          balance_from: started - OVERLAP_S,
+          events_from: begun - OVERLAP_S,
+          balance_from: begun - OVERLAP_S,
         });
       });
     }
-    client = await createClient(options);
     const pending = (
       await connection.runAndReadAll("SELECT kind, created_lte FROM hm_progress WHERE NOT done")
     )
       .getRows()
       .map((r) => ({
-        kind: String(r[0]) as StripeKind,
+        list: String(r[0]),
         lte: r[1] === null ? undefined : Number(r[1]),
       }));
     const shared = client;
@@ -581,12 +622,15 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
       chain = run.catch(() => undefined);
       return run;
     };
-    await pool(pending, 3, ({ kind, lte }) =>
-      backfill(connection, shared, kind, generation, lte, exclusive),
+    await pool(pending, 3, ({ list, lte }) =>
+      backfill(connection, shared, list, generation, lte, exclusive),
     );
+    if (pending.length > 0) {
+      await connection.run(`DELETE FROM hm_objects WHERE seen < ${generation}`);
+    }
     const cursor = Number((await meta(connection)).get("events_from"));
     const balanceFrom = Number((await meta(connection)).get("balance_from"));
-    const listed = now();
+    const listed = await stripeNow(shared);
     const touched = new Map<string, { kind: StripeKind; id: string }>();
     for (const group of EVENT_GROUPS) {
       const events = await listAll(shared, "/v1/events", "Events", {
@@ -600,6 +644,8 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
         const kind = RETRIEVABLE[type];
         if (kind !== undefined && typeof object.id === "string") {
           touched.set(`${kind}:${object.id}`, { kind, id: object.id });
+        } else if (type === "dispute" && typeof object.charge === "string") {
+          touched.set(`charge:${object.charge}`, { kind: "charge", id: object.charge });
         } else if (type === "discount" && typeof object.subscription === "string") {
           touched.set(`subscription:${object.subscription}`, {
             kind: "subscription",
@@ -611,7 +657,7 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
     const fetched: { kind: StripeKind; id: string; object: Json | undefined }[] = [];
     await pool([...touched.values()], 4, async ({ kind, id }) => {
       const found = await shared.retrieve(
-        `${LISTS[kind].path}/${encodeURIComponent(id)}`,
+        `${PATHS[kind]}/${encodeURIComponent(id)}`,
         PERMISSIONS[kind],
       );
       fetched.push({
@@ -622,7 +668,7 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
     });
     const balances = await listAll(
       shared,
-      LISTS.balance_transaction.path,
+      PATHS.balance_transaction,
       PERMISSIONS.balance_transaction,
       {
         "created[gte]": String(balanceFrom),
@@ -650,6 +696,18 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
         synced_at: listed,
       });
     });
+    const missing = (await connection.runAndReadAll(MISSING_PRICES))
+      .getRows()
+      .map((r) => String(r[0]));
+    const hydrated: Json[] = [];
+    await pool(missing, 4, async (id) => {
+      const found = await shared.retrieve(
+        `${PATHS.price}/${encodeURIComponent(id)}`,
+        PERMISSIONS.price,
+      );
+      if (found !== undefined) hydrated.push(found);
+    });
+    await upsert(connection, "price", hydrated, generation);
     await connection.run("CHECKPOINT");
     return file;
   } finally {
@@ -658,6 +716,18 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
     instance.closeSync();
   }
 }
+
+const MISSING_PRICES = `SELECT DISTINCT price FROM (
+  SELECT json_extract_string(l.value, '$.pricing.price_details.price') AS price
+  FROM hm_objects AS o, json_each(o.body, '$.lines.data') AS l WHERE o.kind = 'invoice'
+  UNION ALL
+  SELECT json_extract_string(i.value, '$.price.id')
+  FROM hm_objects AS o, json_each(o.body, '$.items.data') AS i WHERE o.kind = 'subscription'
+  UNION ALL
+  SELECT json_extract_string(body, '$.pricing.price_details.price') FROM hm_objects WHERE kind = 'invoiceitem'
+)
+WHERE price IS NOT NULL AND price NOT IN (SELECT id FROM hm_objects WHERE kind = 'price')
+ORDER BY price`;
 
 const syncing = new Map<string, { at: number; done: Promise<string> }>();
 

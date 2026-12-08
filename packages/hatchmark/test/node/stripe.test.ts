@@ -157,10 +157,11 @@ describe("stripe MRR against the simulation", () => {
     expect(checked).toBeGreaterThan(500);
     const converted = await read(
       options,
-      "SELECT epoch(CAST(day AS TIMESTAMPTZ))::BIGINT AS day, any_value(converted_currency) AS currency, sum(mrr_converted) AS mrr FROM mrr_daily GROUP BY day",
+      "SELECT epoch(CAST(day AS TIMESTAMPTZ))::BIGINT AS day, any_value(converted_currency) AS currency, sum(mrr_converted) AS mrr FROM mrr_daily GROUP BY day ORDER BY day",
     );
     expect(new Set(converted.map((r) => r.currency))).toEqual(new Set(["usd"]));
-    for (const row of converted.filter((_, i) => i % 17 === 0)) {
+    const completed = converted.filter((r) => num(r.day) + DAY <= acct.end);
+    for (const row of completed.filter((_, i) => i % 17 === 0)) {
       let want = 0;
       for (const [key, rate] of truthAt(acct, num(row.day) + DAY - 1)) {
         want += rate * (CURRENCIES[key.split("|")[1] ?? "usd"]?.usd ?? Number.NaN);

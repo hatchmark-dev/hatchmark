@@ -15,9 +15,10 @@ and Events, and no write access. Hatchmark only reads.
 export STRIPE_API_KEY="rk_live_..."
 ```
 
-The key goes in an environment variable, never in `hatchmark.yaml`. Hatchmark sends it only to
+The key goes in an environment variable, never in `hatchmark.yaml`. Hatchmark sends a live key only to
 `api.stripe.com`, and never writes it to a file, a message or telemetry. A test-mode key
-(`rk_test_...`) reads your test data, which is a good first run.
+(`rk_test_...`) reads your test data, which is a good first run; it may also go to another
+`https` host you set, or to a mock server on this machine over `http`.
 
 ## 2. Add the sources
 
@@ -146,9 +147,12 @@ month. Hatchmark reads it from invoice lines, so it follows what Stripe actually
 - **Usage-based (metered) prices are not MRR.** They are billed after the fact, so they count in net
   revenue but never in MRR. One-time prices and invoice items count only in net revenue.
 - **Void and uncollectible invoices count 0** for the period they bill. Draft, open and paid ones
-  count, so a subscription that is past due still has MRR until it ends.
+  count, so a subscription that is past due still has MRR. Once Stripe marks a subscription
+  `unpaid`, its invoices that are still open count 0, so its MRR stops where its last paid period
+  ends.
 - **MRR ends when the subscription ends.** A subscription that is canceled at once stops at that
-  instant; one set to cancel at the period end stops then. A running subscription keeps its last
+  instant; one set to cancel later stops at its `cancel_at`, whether that is the period end or a
+  date of your choosing. A running subscription keeps its last
   rate after its last invoice, until something changes it.
 - **Each currency stays separate.** Amounts are in major units (dollars, euros, yen) and every row
   carries its `currency`; Hatchmark never adds two currencies in `mrr`. For one total,
@@ -192,9 +196,14 @@ to start over.
 - **Resumable.** The copy is saved after every page. A sync that stops, for a network failure or a
   rate limit, goes on from where it stopped on the next run.
 - **Rate limits.** Requests are paced under Stripe's limits. When Stripe answers 429, Hatchmark waits
-  as long as it asks and tries again, and stops with `HM2059` only when the limit persists.
-- **`max_age`** reuses the last copy without contacting Stripe while it is younger than that, so
-  `dev` and repeated builds start at once.
+  as long as it asks, up to 5 minutes, and tries again. It stops with `HM2059` when the limit
+  persists or Stripe asks for a longer wait.
+- **`max_age`** reuses a source's rows, read from the copy, without contacting Stripe while they
+  are younger than that, so `dev` and repeated builds start at once. The reuse is per source: one
+  whose `table` or `query` changed does not reuse the earlier rows.
+- **Archived and inline prices.** Prices are listed whether active or archived, and a price an
+  invoice or subscription names that no listing returns, such as an inline price, is fetched by its
+  ID.
 - **`check`** never contacts Stripe: it reads the columns, which are always the same, from the
   local copy or from an empty one.
 - The sync reads with a fixed Stripe API version, so tables keep their columns when your account's
