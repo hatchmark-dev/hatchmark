@@ -606,7 +606,8 @@ class Assembler {
       if (cell === undefined) return undefined;
       const common = Math.max(scale, cell.scale);
       unscaled =
-        unscaled * 10n ** BigInt(common - scale) + cell.unscaled * 10n ** BigInt(common - cell.scale);
+        unscaled * 10n ** BigInt(common - scale) +
+        cell.unscaled * 10n ** BigInt(common - cell.scale);
       scale = common;
     }
     return decimalNumber(unscaled, scale) === value ? { unscaled, scale } : undefined;
