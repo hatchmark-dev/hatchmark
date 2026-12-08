@@ -23,8 +23,10 @@ import {
   type Metric,
   mapCategory,
   mapValues,
+  metricDeps,
   type PlacedBlock,
   type Project,
+  parseExpr,
   plainAggregate,
   planningSources,
   projectAnchors,
@@ -41,6 +43,7 @@ import {
   titleMetrics,
   titleReferences,
 } from "../spec/index.js";
+import { expressionRefs, formulaExpression } from "./expression.js";
 import { canonicalJson, sha256Hex } from "./hash.js";
 import { planHorizons, type TimeColumn } from "./horizons.js";
 import { paramsForQuery, resolveParams } from "./params.js";
@@ -228,13 +231,14 @@ export function notBuiltYet(
 ): string | undefined {
   const metric = metrics.get(name);
   if (metric === undefined || seen.has(name)) return undefined;
-  if (metric.type === "formula" || metric.type === "per_entity") return `${metric.type} metrics`;
-  if (metric.type === "ratio") {
+  if (metric.type === "per_entity") return "per_entity metrics";
+  if (metric.type === "ratio" || metric.type === "formula") {
     const next = new Set(seen).add(name);
-    return (
-      notBuiltYet(metric.numerator, metrics, sources, next) ??
-      notBuiltYet(metric.denominator, metrics, sources, next)
-    );
+    for (const dep of metricDeps(metric)) {
+      const feature = notBuiltYet(dep, metrics, sources, next);
+      if (feature !== undefined) return feature;
+    }
+    return undefined;
   }
   const source = sources[metric.table];
   if (source?.type === "lookup") return "lookup sources";
@@ -282,12 +286,9 @@ function leaves(name: string, metrics: Map<string, Metric>, seen = new Set<strin
   const metric = metrics.get(name);
   if (metric === undefined || seen.has(name)) return [];
   if (metric.type === "aggregate" || metric.type === "sql") return [name];
-  if (metric.type !== "ratio") return [];
+  if (metric.type !== "ratio" && metric.type !== "formula") return [];
   seen.add(name);
-  return [
-    ...leaves(metric.numerator, metrics, new Set(seen)),
-    ...leaves(metric.denominator, metrics, new Set(seen)),
-  ];
+  return metricDeps(metric).flatMap((dep) => leaves(dep, metrics, new Set(seen)));
 }
 
 /** A content hash of everything in the query but its id, so equal shapes share one id. */
@@ -494,14 +495,26 @@ function planReading(
     }
   }
 
-  const expression = (name: string, horizons: TimeColumn[]): MeasureExpression => {
-    const metric = ctx.metrics.get(name);
+  const expression = (
+    name: string,
+    horizons: TimeColumn[],
+    seen: ReadonlySet<string> = new Set(),
+  ): MeasureExpression => {
+    const metric = seen.has(name) ? undefined : ctx.metrics.get(name);
+    const next = new Set(seen).add(name);
     if (metric?.type === "ratio") {
       return {
         op: "divide",
-        numerator: expression(metric.numerator, horizons),
-        denominator: expression(metric.denominator, horizons),
+        numerator: expression(metric.numerator, horizons, next),
+        denominator: expression(metric.denominator, horizons, next),
       };
+    }
+    if (metric?.type === "formula") {
+      const parsed = parseExpr(metric.expr, "formula");
+      const formula = parsed.ok
+        ? formulaExpression(parsed.expr, (dep) => expression(dep, horizons, next))
+        : undefined;
+      if (formula !== undefined) return formula;
     }
     const key = queryOf.get(canonicalJson([name, horizons])) ?? "";
     return { op: "ref", queryId: ids.get(key) ?? "", metric: name };
@@ -968,7 +981,7 @@ function planBlockAt(
             false,
             matched,
           );
-        return ctx.metrics.get(block.metric)?.type === "ratio"
+        return combined(ctx.metrics.get(block.metric))
           ? { measures: reading(false), members: reading(true) }
           : { measures: reading(true) };
       }
@@ -1294,10 +1307,11 @@ function plannedTarget(
 }
 
 function refIds(expression: MeasureExpression | undefined): string[] {
-  if (expression === undefined) return [];
-  return expression.op === "ref"
-    ? [expression.queryId]
-    : [...refIds(expression.numerator), ...refIds(expression.denominator)];
+  return expression === undefined ? [] : expressionRefs(expression).map((ref) => ref.queryId);
+}
+
+function combined(metric: Metric | undefined): boolean {
+  return metric?.type === "ratio" || metric?.type === "formula";
 }
 
 /**

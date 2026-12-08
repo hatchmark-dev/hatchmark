@@ -218,7 +218,7 @@ describe("by columns the planner does not check against the raw header", () => {
     }
   });
 
-  it("leaves out a formula bar with a warning and builds the rest of the page", async () => {
+  it("reports a by column one source of a formula lacks, as for a ratio", async () => {
     const { root } = await single(
       {
         "data/a.csv": "customer_id,amount\n1,10\n2,40\n",
@@ -231,11 +231,11 @@ describe("by columns the planner does not check against the raw header", () => {
     );
     for (const result of [await checkProject(root), await buildProject(root)]) {
       const diagnostics = (result.report as { diagnostics: Diagnostic[] }).diagnostics;
-      expect(missing(result.report)).toEqual([]);
-      expect(diagnostics.filter((d) => d.code === "HM4023").map((d) => d.pointer)).toEqual([
-        "/blocks/1",
+      expect(missing(result.report)).toEqual([
+        ["/blocks/1/by", 'source "b" has no column "customer_id", so "b" cannot be grouped by it'],
       ]);
-      expect(result.code).toBe(0);
+      expect(diagnostics.filter((d) => d.code === "HM4023")).toEqual([]);
+      expect(result.code).not.toBe(0);
     }
   });
 });

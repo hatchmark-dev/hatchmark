@@ -1,7 +1,8 @@
 import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import type { Project, RangeSpec } from "../spec/index.js";
+import { metricDeps, type Project, type RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
+import { expressionRefs } from "./expression.js";
 import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
 import { optionKey, type SelectValue } from "./params.js";
 import {
@@ -397,9 +398,7 @@ function keyResult(
 }
 
 function expressionQueries(e: MeasureExpression): string[] {
-  return e.op === "ref"
-    ? [e.queryId]
-    : [...expressionQueries(e.numerator), ...expressionQueries(e.denominator)];
+  return expressionRefs(e).map((ref) => ref.queryId);
 }
 
 function keysOnly(query: PlannedQuery, result: QueryResult): QueryResult {
@@ -770,6 +769,7 @@ export async function runCubeData(
       better: m.better,
       ...(m.type === "sql" ? { additive: m.additive === true } : {}),
       ...(m.type === "ratio" ? { numerator: m.numerator, denominator: m.denominator } : {}),
+      ...(m.type === "formula" ? { operands: metricDeps(m) } : {}),
       ...(points.has(name) ? { nature: "point" as const } : {}),
       ...(edge === undefined ? {} : { edge }),
     };

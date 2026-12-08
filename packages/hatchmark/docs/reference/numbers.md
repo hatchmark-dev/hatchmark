@@ -34,7 +34,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   (HM5041–HM5043); when that data cannot be read, `check` fails with the read's diagnostics rather
   than skip the report.
 - **Windows end at the horizon.** A measure is complete through the earliest horizon of the
-  sources it reads (a ratio through its laggiest operand) and never past the as-of. The page
+  sources it reads (a ratio or formula through its laggiest operand) and never past the as-of. The page
   decides every window once, from the page horizon (the newest source horizon, never past the
   as-of), and every block takes it: KPIs, tables, category charts, time series, their axes and the
   period text. A KPI, table or category chart keeps its range's dates and reads through the
@@ -135,11 +135,16 @@ Metric filters and dashboard select filters compare a column with a value:
   count's total counts each customer once; a ratio's total divides the two totals.
 - **Ratios** divide two metrics, possibly from different sources. Rows match on equal group values,
   null included. Division by zero or by an empty value is empty (null, shown as "—").
+- **Formulas** combine their metrics after aggregation, like ratios: each group, total, subtotal
+  and Other row computes every metric first, then the formula. Division by zero and arithmetic with
+  an empty value are empty; `coalesce` opts in to a fallback. See
+  [metrics.md](metrics.md#formula).
 - **avg** is sum over count of non-null values, so it stays right when groups are combined.
 - **limit** keeps the first rows after sorting, ties broken by the group values. It never counts
   the total row, and the total still covers every row.
 - **Other** (a table's `other: true`) is recomputed from the parts of the rows past the limit:
-  sums and counts add, min and max take the extreme, averages and ratios divide folded sums.
+  sums and counts add, min and max take the extreme, averages and ratios divide folded sums, and
+  formulas combine their folded metrics.
   Distinct counts, medians, non-additive SQL, any metric read with `over_time` min or max, and an
   average, min or max read with `over_time` avg cannot be folded and show "—" (HM4063). An additive
   SQL metric that gives a number other than 0 over no rows, such as `coalesce(sum(amount), 99)`,

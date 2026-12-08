@@ -284,7 +284,7 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
       "cost_share",
       "revenue",
     ]);
-    expect([...before.parts.keys()]).not.toContain("profit");
+    expect(before.parts.get("profit@channel")?.metrics).toEqual(["cost", "profit", "revenue"]);
     expect([...after.parts.keys()]).toEqual([...before.parts.keys()]);
     for (const [key, part] of before.parts) {
       const changed = after.parts.get(key);

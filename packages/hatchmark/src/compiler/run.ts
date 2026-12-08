@@ -16,6 +16,7 @@ import {
 } from "../spec/index.js";
 import { assembleWith, type OtherRequest } from "./assemble.js";
 import { missingAxisColumns } from "./columns.js";
+import { expressionRefs } from "./expression.js";
 import { canonicalJson } from "./hash.js";
 import {
   type PlannedHorizon,
@@ -508,8 +509,7 @@ export async function executionContext(
   for (const [name, metricFile] of project.metrics) {
     if (metricFile.spec) specs.set(name, metricFile.spec);
   }
-  const ids = (e: MeasureExpression): string[] =>
-    e.op === "ref" ? [e.queryId] : [...ids(e.numerator), ...ids(e.denominator)];
+  const ids = (e: MeasureExpression): string[] => expressionRefs(e).map((ref) => ref.queryId);
   const local = (text: string) =>
     text.endsWith("Z") ? toLocal(parseInstant(text), tz) : parseInstant(text);
   for (const block of plan.blocks) {
@@ -915,8 +915,7 @@ function snapshotGaps(
   const queries = new Map(plan.queries.map((q) => [q.id, q]));
   const tz = context.timezone;
   const asOf = parseInstant(context.asOfInstant ?? "");
-  const ids = (e: MeasureExpression): string[] =>
-    e.op === "ref" ? [e.queryId] : [...ids(e.numerator), ...ids(e.denominator)];
+  const ids = (e: MeasureExpression): string[] => expressionRefs(e).map((ref) => ref.queryId);
   const out: Diagnostic[] = [];
   for (const block of data.blocks) {
     if (block.type !== "line" && block.type !== "area" && block.type !== "bar") continue;
@@ -1117,14 +1116,11 @@ function largeResults(
   for (const block of plan.blocks) {
     const found = new Map<string, number>();
     const visit = (expression: MeasureExpression) => {
-      if (expression.op === "divide") {
-        visit(expression.numerator);
-        visit(expression.denominator);
-        return;
-      }
-      for (const { metric, maxAbs } of results.get(expression.queryId)?.large ?? []) {
-        if (metric !== expression.metric) continue;
-        found.set(metric, Math.max(found.get(metric) ?? 0, maxAbs));
+      for (const ref of expressionRefs(expression)) {
+        for (const { metric, maxAbs } of results.get(ref.queryId)?.large ?? []) {
+          if (metric !== ref.metric) continue;
+          found.set(metric, Math.max(found.get(metric) ?? 0, maxAbs));
+        }
       }
     };
     for (const readings of [

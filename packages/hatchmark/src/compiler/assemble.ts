@@ -95,6 +95,7 @@ import {
   resolveGrain,
 } from "../spec/units.js";
 import { cellUnscaled, decimalNumber, floatSum } from "./decimal.js";
+import { evaluateExpression, expressionRefs } from "./expression.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
@@ -437,9 +438,7 @@ function throughOf(
 }
 
 function refs(expression: MeasureExpression): string[] {
-  return expression.op === "ref"
-    ? [expression.queryId]
-    : [...refs(expression.numerator), ...refs(expression.denominator)];
+  return expressionRefs(expression).map((ref) => ref.queryId);
 }
 
 class Assembler {
@@ -557,22 +556,9 @@ class Assembler {
     exact?: { window?: Scope },
   ): Value {
     if (expression === undefined) return null;
-    if (expression.op === "ref") {
-      const keys = rows.map((k) => rowKey(set, k));
-      return this.measureOver(
-        expression.queryId,
-        expression.metric,
-        keys,
-        true,
-        false,
-        rows,
-        set,
-        exact,
-      );
-    }
-    return divide(
-      this.fold(expression.numerator, set, rows, exact),
-      this.fold(expression.denominator, set, rows, exact),
+    const keys = rows.map((k) => rowKey(set, k));
+    return evaluateExpression(expression, (ref) =>
+      this.measureOver(ref.queryId, ref.metric, keys, true, false, rows, set, exact),
     );
   }
 
@@ -583,12 +569,8 @@ class Assembler {
     parts = false,
   ): Value {
     if (expression === undefined) return null;
-    if (expression.op === "ref") {
-      return this.measure(expression.queryId, expression.metric, rowKey(set, keys), parts);
-    }
-    return divide(
-      this.evaluate(expression.numerator, set, keys, parts),
-      this.evaluate(expression.denominator, set, keys, parts),
+    return evaluateExpression(expression, (ref) =>
+      this.measure(ref.queryId, ref.metric, rowKey(set, keys), parts),
     );
   }
 
@@ -1881,12 +1863,7 @@ class Assembler {
           compareKey(x.value, y.value, this.compareText, this.numeric(expressions)[dims]),
       )
       .map(({ value }) => value);
-    const leaves = (e: MeasureExpression | undefined): { queryId: string; metric: string }[] =>
-      e === undefined
-        ? []
-        : e.op === "ref"
-          ? [e]
-          : [...leaves(e.numerator), ...leaves(e.denominator)];
+    const leaves = (e: MeasureExpression | undefined) => (e === undefined ? [] : expressionRefs(e));
     const foldable = expressions.every((e) =>
       leaves(e).every(({ queryId, metric }) =>
         (
