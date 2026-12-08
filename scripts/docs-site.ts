@@ -179,6 +179,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Chart PostHog events: a HogQL query that aggregates them, a personal API key with Query Read, metrics on the result, and the limits of PostHog's query API.",
   },
+  "guides/stripe.md": {
+    sidebarTitle: "Stripe",
+    description:
+      "MRR, churn and net revenue from a Stripe account: a restricted read-only key, the synced tables, an incremental sync, and exactly how MRR handles discounts, prorations, trials and currencies.",
+  },
   "guides/dlt.md": {
     sidebarTitle: "Other tools with dlt",
     description:

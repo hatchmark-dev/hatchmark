@@ -1,0 +1,15 @@
+label: Reactivation MRR
+description: MRR from customers who had churned and came back.
+type: aggregate
+table: mrr_movements
+aggregate: sum
+column: amount_converted
+filters:
+  - column: kind
+    op: eq
+    value: reactivation
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: up

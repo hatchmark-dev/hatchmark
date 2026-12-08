@@ -1,0 +1,12 @@
+label: MRR
+description: Monthly recurring revenue at the end of the day, every currency converted to US dollars at the rates Stripe settled payments at.
+type: aggregate
+table: mrr_daily
+aggregate: sum
+column: mrr_converted
+time: day
+over_time: last
+format:
+  type: currency
+  compact: true
+better: up

@@ -1,0 +1,15 @@
+label: Expansion MRR
+description: MRR added by upgrades and added seats.
+type: aggregate
+table: mrr_movements
+aggregate: sum
+column: amount_converted
+filters:
+  - column: kind
+    op: eq
+    value: expansion
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: up

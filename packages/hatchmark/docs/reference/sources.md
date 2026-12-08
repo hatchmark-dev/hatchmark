@@ -347,8 +347,9 @@ A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query fro
 MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
 (`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). A
 `bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)), a `snowflake` source reads
-Snowflake (see [Snowflake](#snowflake)), and a `posthog` source the result of a HogQL query in
-PostHog (see [PostHog](#posthog)). Metrics use it exactly like a file source.
+Snowflake (see [Snowflake](#snowflake)), a `posthog` source the result of a HogQL query in
+PostHog (see [PostHog](#posthog)), and a `stripe` source a table synced from a Stripe account (see
+[Stripe](#stripe)). Metrics use it exactly like a file source.
 
 ```yaml
 sources:
@@ -781,6 +782,53 @@ rejects with `HM2051` and PostHog's message. The key is replaced with `***` in e
 Hatchmark asks PostHog to run the query in UTC, so date functions and date literals without a zone use
 UTC, not the PostHog project's time zone that PostHog's SQL editor uses. Name the zone, such as
 `toDate(toTimeZone(timestamp, 'America/New_York'))`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
+
+### Stripe
+
+A `stripe` source reads one table of a Stripe account that Hatchmark keeps in sync in
+`.hatchmark/stripe/`. [Use Stripe data](../guides/stripe.md) walks through it and defines MRR.
+
+```yaml
+sources:
+  mrr_daily:
+    type: stripe
+    env: STRIPE_API_KEY
+    table: mrr_daily
+    max_age: { hours: 6 }
+```
+
+| Option    | Meaning                                                                                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `env`     | Required. The variable that holds a Stripe restricted key with Read access to Customers, Products, Prices, Subscriptions, Invoices, Charges, Balance transaction sources and Events. |
+| `table`   | One of the tables below.                                                                                                                                                             |
+| `query`   | Instead of `table`: one DuckDB `SELECT` over the tables below, such as a join. It reads only the synced tables.                                                                      |
+| `host`    | The API origin, `https://api.stripe.com` by default. Set it only for a server that answers as Stripe does, such as stripe-mock.                                                      |
+| `max_age` | Reuse the last sync while it is younger than this.                                                                                                                                   |
+
+Amounts are in major units of their `currency` (dollars, euros, yen), as exact decimals; times are
+instants. Every table has the object's `id` unless noted.
+
+| Table                  | Columns                                                                                                                                                                                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `customers`            | `email`, `name`, `description`, `currency`, `country`, `delinquent`, `created`, `livemode`, `metadata` (JSON text)                                                                                                                                                                              |
+| `products`             | `name`, `description`, `active`, `created`, `metadata`                                                                                                                                                                                                                                          |
+| `prices`               | `product`, `nickname`, `lookup_key`, `active`, `type`, `currency`, `unit_amount`, `billing_scheme`, `tiers_mode`, `billing_interval`, `billing_interval_count`, `usage_type`, `tax_behavior`, `created`, `metadata`                                                                             |
+| `subscriptions`        | `customer`, `status`, `currency`, `collection_method`, `created`, `start_date`, `trial_start`, `trial_end`, `cancel_at`, `cancel_at_period_end`, `canceled_at`, `ended_at`, `cancellation_reason`, `cancellation_feedback`, `metadata`                                                          |
+| `subscription_items`   | `subscription`, `customer`, `price`, `product`, `quantity`, `currency`, `unit_amount`, `billing_interval`, `billing_interval_count`, `usage_type`, `created`, `current_period_start`, `current_period_end`                                                                                      |
+| `invoices`             | `customer`, `subscription`, `number`, `status`, `billing_reason`, `collection_method`, `currency`, `subtotal`, `total_excluding_tax`, `total`, `amount_due`, `amount_paid`, `amount_remaining`, `created`, `period_start`, `period_end`, `finalized_at`, `paid_at`, `voided_at`, `metadata`     |
+| `invoice_lines`        | `invoice`, `customer`, `invoice_status`, `subscription`, `subscription_item`, `invoice_item`, `price`, `product`, `proration`, `description`, `currency`, `period_start`, `period_end`, `quantity`, `amount` (before discounts), `discount`, `inclusive_tax`, `exclusive_tax`, `credited_lines` |
+| `invoice_items`        | `customer`, `invoice` (empty while pending), `subscription`, `subscription_item`, `price`, `product`, `proration`, `description`, `currency`, `period_start`, `period_end`, `quantity`, `amount`, `created`                                                                                     |
+| `charges`              | `customer`, `payment_intent`, `status`, `paid`, `captured`, `refunded`, `disputed`, `currency`, `amount`, `amount_captured`, `amount_refunded`, `payment_method_type`, `country`, `failure_code`, `balance_transaction`, `description`, `created`, `metadata`                                   |
+| `refunds`              | `charge`, `payment_intent`, `status`, `reason`, `currency`, `amount`, `balance_transaction`, `created`, `metadata`                                                                                                                                                                              |
+| `balance_transactions` | `type`, `reporting_category`, `source`, `currency`, `amount`, `fee`, `net` (positive in, negative out), `exchange_rate`, `description`, `created`, `available_on`                                                                                                                               |
+| `mrr_segments`         | No `id`: `subscription`, `subscription_item`, `customer`, `price`, `product`, `currency`, `starts_at`, `ends_at` (empty while it runs), `mrr`, `proration`, `line` (the invoice line or item it comes from)                                                                                     |
+| `mrr_daily`            | No `id`: `day` (UTC), `customer`, `currency`, `product`, `mrr` at the end of the day, `converted_currency`, `mrr_converted`                                                                                                                                                                     |
+| `mrr_movements`        | No `id`: `customer`, `currency`, `moved_at`, `kind` (`new`, `expansion`, `contraction`, `churn`, `reactivation`), `amount`, `mrr_before`, `mrr_after`, `converted_currency`, `amount_converted`                                                                                                 |
+
+The first command that needs rows lists the whole account; later ones fetch only what changed since,
+from Stripe's events, and a sync that stops goes on from where it stopped. `check` never contacts
+Stripe. A refused key or a missing permission is `HM2041`, a rate limit that persists `HM2059`, and
+a query the tables can't answer `HM2051`.
 
 ### Checking without a connection
 

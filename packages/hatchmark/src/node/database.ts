@@ -22,6 +22,13 @@ import {
   snowflakeOrigin,
 } from "./snowflake.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
+import {
+  loadStripe,
+  redactStripe,
+  STRIPE_TABLE,
+  type StripeSource,
+  stripeOrigin,
+} from "./stripe.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -186,6 +193,7 @@ const selectOf = (source: DatabaseSource): Select => ({
   ...("table" in source && source.table !== undefined ? { table: source.table } : {}),
   ...(source.query !== undefined ? { query_sha256: sha256(source.query) } : {}),
   ...(source.type === "posthog" ? { host: posthogOrigin(source), project: source.project } : {}),
+  ...(source.type === "stripe" && source.host !== undefined ? { host: stripeOrigin(source) } : {}),
   ...(source.type === "snowflake"
     ? {
         account: source.account,
@@ -736,6 +744,12 @@ async function relationOf(
   source: DatabaseSource,
 ): Promise<Relation> {
   if (source.type === "posthog") return { sql: POSTHOG_TABLE, statement: source.query };
+  if (source.type === "stripe") {
+    return {
+      sql: STRIPE_TABLE,
+      ...(source.query !== undefined ? { statement: source.query } : {}),
+    };
+  }
   if (source.type === "snowflake") {
     return {
       sql: SNOWFLAKE_TABLE,
@@ -849,6 +863,7 @@ const CONNECTION_EXAMPLES: Record<DatabaseSource["type"], string> = {
   bigquery: "the path of a service account key file, such as /etc/hatchmark/bigquery.json",
   snowflake: "the path of a PEM private key or JSON credential file, or its contents",
   posthog: "a PostHog personal API key with the Query Read scope",
+  stripe: "a Stripe restricted API key with read access, such as rk_live_...",
 };
 
 interface Credential {
@@ -1035,10 +1050,11 @@ async function withDatabase<T>(
   rows = true,
   output?: () => string,
   projection?: Projection,
+  state?: string,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await openDatabase(env, name, source, use, rows, output, projection);
+      return await openDatabase(env, name, source, use, rows, output, projection, state);
     } catch (error) {
       if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
@@ -1054,6 +1070,7 @@ async function openDatabase<T>(
   rows: boolean,
   output: (() => string) | undefined,
   projection: Projection | undefined,
+  state: string | undefined,
 ): Promise<T> {
   const secret = env[source.env];
   if (secret === undefined || secret === "") {
@@ -1065,6 +1082,10 @@ async function openDatabase<T>(
   }
   const writable = output?.();
   if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
+  if (source.type === "stripe") {
+    if (state === undefined) throw new TypeError("a stripe source needs the state directory");
+    return withStripe(env, name, source, secret, use, rows, state, writable);
+  }
   if (source.type === "snowflake") {
     return withSnowflake(env, name, source, secret, use, rows, projection);
   }
@@ -1286,6 +1307,53 @@ async function withPosthog<T>(
   }
 }
 
+/**
+ * Syncs a Stripe source's account into its mirror and reads its table or query into a table of a
+ * new in-memory DuckDB database, for use to read as its relation. Every message is redacted.
+ */
+async function withStripe<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: StripeSource,
+  secret: string,
+  use: (connection: DuckDBConnection) => Promise<T>,
+  rows: boolean,
+  state: string,
+  writable: string | undefined,
+): Promise<T> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  const scrub = (text: string) => redactStripe(redact(text, secret, source.type), secret).trim();
+  try {
+    await connection.run("SET TimeZone = 'UTC'");
+    const statement =
+      source.query === undefined ? undefined : oneStatement(name, source, source.query, false);
+    await loadStripe(connection, {
+      name,
+      source,
+      key: secret,
+      env,
+      state,
+      rows,
+      statement,
+      ...(writable !== undefined ? { writable } : {}),
+    });
+    return await use(connection);
+  } catch (error) {
+    if (error instanceof DatabaseError) {
+      throw new DatabaseError(
+        error.code,
+        scrub(error.message),
+        error.help === undefined ? undefined : scrub(error.help),
+      );
+    }
+    throw new DatabaseError("HM2015", scrub(`database source "${name}": ${message(error)}`));
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
 interface Described {
   columns: { name: string; type: string }[];
   decimals: string[];
@@ -1430,6 +1498,7 @@ async function describeRemote(
         source.type !== "postgres" &&
         source.type !== "posthog" &&
         source.type !== "snowflake" &&
+        source.type !== "stripe" &&
         type === "VARCHAR" &&
         collated
       )
@@ -1525,7 +1594,7 @@ function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[
   );
 }
 
-type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog" | "snowflake">;
+type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog" | "snowflake" | "stripe">;
 
 interface Dialect {
   engine: string;
@@ -1986,6 +2055,7 @@ export function createDatabaseStore(options: {
         return fresh;
       },
       kept,
+      state,
     );
   };
 
@@ -2094,6 +2164,9 @@ export function createDatabaseStore(options: {
             return { columns: remote.columns, decimals: remote.decimals, chars: remote.chars };
           },
           false,
+          undefined,
+          undefined,
+          state,
         );
       const memo = options.schemas;
       const key = memoKey(source);
@@ -2124,7 +2197,12 @@ export function createDatabaseStore(options: {
     async verify(name, source, use) {
       const copy = await store.copy(name, source);
       checkChars(name, source, headers.get(copy.file)?.chars ?? [], use);
-      if (source.type === "postgres" || source.type === "posthog" || source.type === "snowflake") {
+      if (
+        source.type === "postgres" ||
+        source.type === "posthog" ||
+        source.type === "snowflake" ||
+        source.type === "stripe"
+      ) {
         return;
       }
       const dialect = DIALECTS[source.type];
