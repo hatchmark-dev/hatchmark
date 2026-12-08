@@ -211,12 +211,18 @@ export function pageAnswers(project: Project, pages: readonly PageData[]): PageA
           continue;
         }
         const shown = resolved.data.blocks.find((b) => b.id === block.id);
-        if (shown?.type === "kpi" && shown.presetOnly === true) {
+        const withheld = [
+          ...(shown?.type === "kpi" && shown.presetOnly === true ? [shown.singleOnly] : []),
+          ...Object.values(shown?.titleValues ?? {}).flatMap((v) =>
+            v.presetOnly === true ? [v.singleOnly] : [],
+          ),
+        ];
+        if (withheld.length > 0) {
           fail([
             {
               code: "HM0002",
               severity: "error",
-              message: `the page shows no value for block "${block.id}" in this state: ${withheldText(shown.singleOnly)}`,
+              message: `the page shows no value for block "${block.id}" in this state: ${withheldText(withheld[0])}`,
               docs: docsCommand("HM0002"),
             },
           ]);

@@ -626,4 +626,105 @@ describe("answers.json equals live answerQuery", () => {
     expect(pages.size).toBeGreaterThan(0);
     expect(o.mismatches).toEqual([]);
   }, 600_000);
+
+  it("title values the page withholds, ratios on count_distinct, multi-selects with segments and periods", async () => {
+    const lines = ["at,customer,region,channel,device,amount,refunded"];
+    for (let i = 0; i < 600; i++) {
+      const at = new Date(
+        Date.parse("2026-10-31T12:00:00Z") - (i % 120) * 86_400_000 - (i % 7) * 3_600_000,
+      );
+      lines.push(
+        [
+          at.toISOString(),
+          `C${(i * 7) % 61}`,
+          ["East", "West"][i % 2],
+          ["Direct", "Online", "Retail"][i % 3],
+          ["web", "app"][Math.floor(i / 2) % 2],
+          String((i % 90) + 1),
+          i % 6 === 0 ? "true" : "false",
+        ].join(","),
+      );
+    }
+    const blocks = [
+      {
+        type: "kpi",
+        id: "revenue_titled",
+        metric: "revenue",
+        title: "Revenue from {{customers}} customers ({{customers.change_pct}})",
+      },
+      { type: "kpi", id: "per_customer", metric: "per_customer" },
+      { type: "kpi", id: "customers", metric: "customers", sparkline: true },
+      { type: "kpi", id: "orders", metric: "orders", title: "{{orders}} orders, {{aov}} each" },
+    ];
+    const page = (filters: unknown[]) => ({
+      title: "P",
+      period: { asOf: "latest_data", range: { last: 30, unit: "day" }, compare: "previous_period" },
+      filters,
+      blocks,
+    });
+    const multi = {
+      type: "select",
+      id: "channel",
+      column: "channel",
+      multiple: true,
+      default: ["Direct", "Online"],
+    };
+    const region = { type: "select", id: "region", column: "region" };
+    const o = await compare({
+      "hatchmark.yaml": config("America/New_York"),
+      "data/orders.csv": lines.join("\n"),
+      ...ordersMetrics,
+      "metrics/per_customer.yaml": {
+        label: "Per customer",
+        type: "ratio",
+        numerator: "revenue",
+        denominator: "customers",
+        format: { type: "currency" },
+        better: "up",
+      },
+      "segments/big.yaml": { label: "Big", filters: [{ column: "amount", op: "gte", value: 40 }] },
+      "segments/web.yaml": {
+        label: "Web",
+        filters: [{ column: "device", op: "eq", value: "web" }],
+      },
+      "dashboards/region.yaml": page([multi, region]),
+      "dashboards/segment.yaml": page([
+        multi,
+        { type: "segment", id: "segment", segments: ["big", "web"], default: ["big"] },
+      ]),
+      "dashboards/period.yaml": page([
+        {
+          type: "period",
+          id: "period",
+          options: [{ last: 30, unit: "day" }, { to_date: "quarter" }, { last_complete: "month" }],
+          default: { last: 30, unit: "day" },
+        },
+        multi,
+      ]),
+      "dashboards/two_multi.yaml": page([
+        multi,
+        { type: "select", id: "device", column: "device", multiple: true, default: ["web", "app"] },
+        region,
+      ]),
+      "dashboards/no_multi.yaml": page([
+        region,
+        { type: "segment", id: "segment", segments: ["big", "web"] },
+      ]),
+    });
+    expect(o.mismatches).toEqual([]);
+    const titled = o.built.unanswered.filter((g) => g.block === "revenue_titled");
+    expect(titled.length).toBeGreaterThan(0);
+    for (const g of titled)
+      expect(g.diagnostics.map((d) => d.message).join("; ")).toMatch(/^the page shows no value/);
+    for (const entry of o.built.answers) {
+      const values = Object.values(
+        (
+          entry.answer as {
+            block?: { data?: { titleValues?: Record<string, { presetOnly?: true }> } };
+          }
+        ).block?.data?.titleValues ?? {},
+      );
+      expect(values.some((v) => v.presetOnly === true)).toBe(false);
+    }
+  }, 120_000);
 });
