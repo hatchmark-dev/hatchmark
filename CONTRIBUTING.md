@@ -47,13 +47,13 @@ pnpm test        # Vitest
 
 To try a change, run the CLI from the clone with `node packages/hatchmark/dist/cli/bin.js`. `init` and `skills install` then point the MCP server at that path.
 
-On every pull request CI runs lint, typecheck with build, the docs build, the workerd check, the component preview and a quick test suite on Node 22 and the current LTS: every test file that takes under ten seconds in CI (`pnpm test:quick`). The merge queue runs the full suite on both Node versions, the browser, database, object-storage and Docker jobs, so nothing reaches main without them. To get the full results on a pull request before it is queued, run the CI workflow on its branch from the Actions tab or with `gh workflow run ci.yml --ref <branch>`.
+On every pull request CI runs lint, typecheck with build, the docs build, the workerd check, the component preview and a quick test suite on Node 22 and the current LTS: every test file that takes under ten seconds in CI (`pnpm test:quick`). The merge queue runs the full suite on both Node versions, the browser job, the database job (which also runs the SQL Server and object-storage suites) and the Docker jobs, so nothing reaches main without them. To get the full results on a pull request before it is queued, run the CI workflow on its branch from the Actions tab or with `gh workflow run ci.yml --ref <branch>`.
 
 Adversarial test files (`*adversarial*`) keep their long sweeps behind `HM_SWEEP=full`. The Adversarial sweeps workflow runs every one of them in that mode each night at 18:00 UTC; a failing file turns the run red. Run it on a branch with `gh workflow run adversarial.yml --ref <branch>`.
 
 #### Test shards
 
-The full suite splits the Vitest files across five jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>` artifact, so refresh the durations from a recent green merge-queue run when a shard grows much longer than the others:
+The full suite splits the Vitest files across three jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>-<shard>` artifact, so refresh the durations from a recent green merge-queue run when a shard grows much longer than the others:
 
 ```sh
 gh run download <run-id> --pattern 'test-results-*' --dir .durations

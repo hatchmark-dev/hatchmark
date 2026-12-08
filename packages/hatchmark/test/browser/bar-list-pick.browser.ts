@@ -47,7 +47,9 @@ const settled = (page: Page) =>
   page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
 
 const heights = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
+    document.body.getBoundingClientRect();
+    await document.fonts.ready;
     const card = document.querySelector(".hm-bar-list-card");
     const rows = [...(card?.querySelectorAll(".hm-bar-list li") ?? [])];
     return [card, ...rows].map((e) => e?.getBoundingClientRect().height ?? 0);
