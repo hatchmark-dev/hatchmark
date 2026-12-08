@@ -84,30 +84,31 @@ function variants(project: Project, page: PageData): Variant[] {
     op: "eq",
     value,
   });
-  const shownFilters = selects.flatMap((s): Filter[] => {
+  const shownBy = selects.map((s): Filter[] => {
     const values = s.options.filter((o) => s.selected.includes(o.key)).map((o) => o.value);
     if (values.length === 0 || values.length !== s.selected.length) return [];
     return s.multiple
       ? [{ column: s.column, op: "in", values }]
       : [filterOf(s.column, values[0] as string | number | boolean)];
   });
+  const shownFilters = shownBy.flat();
   const segmentFilter = data.segmentFilter;
   const on = segmentFilter?.selected ?? [];
   const choices: { params: [string, string][]; filters?: Filter[]; segments?: string[] }[] = [
     { params: [] },
   ];
-  for (const select of selects.filter((s) => !s.multiple)) {
+  selects.forEach((select, i) => {
+    if (select.multiple) return;
     for (const option of select.options) {
       if (select.selected.length === 1 && select.selected[0] === option.key) continue;
       choices.push({
         params: [[select.id, option.key]],
-        filters: [
-          ...shownFilters.filter((f) => f.column !== select.column),
-          filterOf(select.column, option.value),
-        ],
+        filters: shownBy.flatMap((shown, j) =>
+          j === i ? [filterOf(select.column, option.value)] : shown,
+        ),
       });
     }
-  }
+  });
   if (segmentFilter !== undefined) {
     for (const { name } of segmentFilter.options) {
       if (on.includes(name)) continue;
