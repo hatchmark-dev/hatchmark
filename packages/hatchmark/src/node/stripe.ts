@@ -577,7 +577,16 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
       "CREATE TEMP TABLE hm_incoming (kind VARCHAR, id VARCHAR, created BIGINT, body VARCHAR, seen BIGINT)",
     );
     const known = await meta(connection);
-    const started = now();
+    client = await createClient(options);
+    const stripeNow = async (connected: Client) => {
+      await connected.get("/v1/events", { limit: "1" }, "Events");
+      return {
+        stripe: connected.serverTime() ?? now(),
+        safe: Math.min(now(), connected.serverTime() ?? now()),
+      };
+    };
+    const clock = await stripeNow(client);
+    const started = clock.stripe;
     const eventsFrom = Number(known.get("events_from") ?? Number.NaN);
     const stale =
       known.get("format") !== FORMAT ||
@@ -585,13 +594,8 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
       !Number.isFinite(eventsFrom) ||
       started - eventsFrom > EVENT_DAYS * 86_400;
     let generation = Number(known.get("generation") ?? 0);
-    client = await createClient(options);
-    const stripeNow = async (connected: Client) => {
-      await connected.get("/v1/events", { limit: "1" }, "Events");
-      return Math.min(now(), connected.serverTime() ?? now());
-    };
     if (stale) {
-      const begun = await stripeNow(client);
+      const begun = clock.safe;
       generation++;
       await transaction(connection, async () => {
         await connection.run("DELETE FROM hm_progress");
@@ -625,12 +629,10 @@ export async function syncStripe(options: StripeSyncOptions): Promise<string> {
     await pool(pending, 3, ({ list, lte }) =>
       backfill(connection, shared, list, generation, lte, exclusive),
     );
-    if (pending.length > 0) {
-      await connection.run(`DELETE FROM hm_objects WHERE seen < ${generation}`);
-    }
+    await connection.run(`DELETE FROM hm_objects WHERE seen < ${generation}`);
     const cursor = Number((await meta(connection)).get("events_from"));
     const balanceFrom = Number((await meta(connection)).get("balance_from"));
-    const listed = await stripeNow(shared);
+    const listed = (await stripeNow(shared)).safe;
     const touched = new Map<string, { kind: StripeKind; id: string }>();
     for (const group of EVENT_GROUPS) {
       const events = await listAll(shared, "/v1/events", "Events", {

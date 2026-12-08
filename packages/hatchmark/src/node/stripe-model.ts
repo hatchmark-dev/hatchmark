@@ -356,7 +356,8 @@ running AS (
   FROM rated AS r
   JOIN latest AS l ON l.subscription_item = r.subscription_item AND l.period_end = r.period_end
   JOIN subscriptions AS s ON s.id = r.subscription
-  WHERE s.status IN ('active', 'past_due') AND s.ended_at IS NULL AND s.cancel_at IS NULL
+  WHERE s.status IN ('active', 'past_due') AND s.ended_at IS NULL
+    AND (s.cancel_at IS NULL OR s.cancel_at > r.period_end)
     AND r.subscription_item IN (SELECT id FROM subscription_items)
 ),
 spans AS (
