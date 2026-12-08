@@ -128,8 +128,13 @@ function querySources(project: Project, query: MetricQuery): string[] {
       for (const name of depends.metrics) visit(name);
       for (const segment of depends.segments) segments.add(segment);
     }
-    for (const filter of dashboard.spec?.filters ?? []) {
-      if (filter.type === "segment") for (const segment of filter.segments) segments.add(segment);
+    const control = dashboard.spec?.filters?.find((f) => f.type === "segment");
+    const replaced =
+      control?.type === "segment" &&
+      query.segments !== undefined &&
+      query.segments.every((s) => control.segments.includes(s));
+    if (control?.type === "segment" && !replaced) {
+      for (const segment of control.default ?? []) segments.add(segment);
     }
     for (const h of planDashboard(project, query.dashboard).plan?.horizons ?? []) {
       if (h.votes) out.add(h.source);

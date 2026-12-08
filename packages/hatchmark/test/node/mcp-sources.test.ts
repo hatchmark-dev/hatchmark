@@ -405,6 +405,58 @@ describe.skipIf(URL_ === undefined)("MCP server after the database changes", () 
     expect(other.connections()).toBe(0);
   });
 
+  it("reads another block's voting source but not a page segment left off", async () => {
+    await reset(
+      "DROP TABLE IF EXISTS hm_mcp_voting",
+      "DROP TABLE IF EXISTS hm_mcp_gate",
+      "CREATE TABLE hm_mcp_voting (amount integer, at date)",
+      "INSERT INTO hm_mcp_voting VALUES (100, DATE '2026-02-15')",
+      "CREATE TABLE hm_mcp_gate (amount integer)",
+      "INSERT INTO hm_mcp_gate VALUES (999)",
+    );
+    const voting = await countingProxy(URL_ as string);
+    const gate = await countingProxy(URL_ as string);
+    closers.push(voting.close, gate.close);
+    const { root, call } = await shop(
+      {
+        orders: TABLE,
+        voting: { ...TABLE, table: "hm_mcp_voting", env: "VOTING" },
+        gate: { ...TABLE, table: "hm_mcp_gate", env: "GATE" },
+      },
+      { DB: URL_, VOTING: voting.url, GATE: gate.url },
+    );
+    await write(root, {
+      "metrics/side.yaml": { ...REVENUE, label: "Voting", table: "voting" },
+      "segments/vip.yaml": {
+        label: "VIP",
+        filters: [{ column: "amount", op: "in_table", table: "gate", key: "amount" }],
+      },
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period: { asOf: "latest_data", range: "all_time", compare: "none" },
+        filters: [{ type: "segment", id: "segments", segments: ["vip"], default: [] }],
+        blocks: [
+          { type: "kpi", id: "target", metric: "revenue", compare: "none" },
+          { type: "kpi", id: "side", metric: "side", compare: "none" },
+        ],
+      },
+    });
+    const block = await call("query_metric", { dashboard: "sales", block: "target" });
+    expect(block.structuredContent).toMatchObject({
+      provenance: { as_of: "2026-02-15" },
+      values: [{ value: 15 }],
+    });
+    expect(voting.connections()).toBeGreaterThan(0);
+    expect(gate.connections()).toBe(0);
+    const applied = await call("query_metric", {
+      dashboard: "sales",
+      block: "target",
+      segments: ["vip"],
+    });
+    expect(applied.structuredContent).toMatchObject({ values: [{ value: 0 }] });
+    expect(gate.connections()).toBeGreaterThan(0);
+  });
+
   it("answers an unchanged query on the first call after a column is added", async () => {
     await reset();
     const { call } = await shop({ orders: TABLE }, { DB: URL_ });
