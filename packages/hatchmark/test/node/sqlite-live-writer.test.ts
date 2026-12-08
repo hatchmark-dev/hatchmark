@@ -84,6 +84,20 @@ for (let i = 1; Date.now() < end; i++) {
 }
 `;
 
+const PACED_ROLLBACK = `
+import { DatabaseSync } from "node:sqlite";
+const [file, ms] = process.argv.slice(1);
+const sleep = new Int32Array(new SharedArrayBuffer(4));
+const db = new DatabaseSync(file, { timeout: 5000 });
+db.exec("PRAGMA journal_mode = delete");
+const end = Date.now() + Number(ms);
+for (let i = 1; Date.now() < end; i++) {
+  db.exec("UPDATE a SET n = " + i);
+  db.exec("UPDATE b SET n = " + i);
+  Atomics.wait(sleep, 0, 0, 30);
+}
+`;
+
 const WRITER = `
 import { DatabaseSync } from "node:sqlite";
 const [file, ms, every, pause] = process.argv.slice(1);
@@ -240,6 +254,30 @@ describe("SQLite sources read while a writer is live", () => {
     }
   });
 
+  it("reads committed states while a rollback-journal writer commits about thirty times a second", async () => {
+    const { root, file, project, config } = await stateProject(10_000);
+    const setup = new DatabaseSync(file);
+    setup.exec("PRAGMA journal_mode = delete");
+    setup.close();
+    const child = spawn(
+      process.execPath,
+      ["--input-type=module", "-e", PACED_ROLLBACK, file, "600000"],
+      { stdio: "ignore" },
+    );
+    try {
+      const rounds = FULL ? 30 : 6;
+      const staged = await buildRounds(root, project, config, rounds);
+      const cached = await buildRounds(root, project, config, rounds, true);
+      expect([...staged.torn, ...cached.torn]).toEqual([]);
+      expect(staged.read + cached.read).toBeGreaterThanOrEqual(Math.ceil(rounds / 3));
+      const values = [...staged.values, ...cached.values];
+      expect(values).toEqual([...values].sort((x, y) => x - y));
+      expect(new Set(values).size).toBe(values.length);
+    } finally {
+      child.kill();
+    }
+  });
+
   it("reads a WAL database at rest in a read-only folder without writing beside it", async () => {
     const { root, file, project, config } = await stateProject(0);
     const data = path.dirname(file);
@@ -261,8 +299,9 @@ async function buildRounds(
   config: Parameters<typeof createDuckDbExecutor>[0]["config"],
   rounds: number,
   cached = false,
-): Promise<{ read: number; torn: string[] }> {
+): Promise<{ read: number; torn: string[]; values: number[] }> {
   const torn: string[] = [];
+  const values: number[] = [];
   let read = 0;
   for (let round = 0; round < rounds; round++) {
     const executor = cached
@@ -284,12 +323,13 @@ async function buildRounds(
       if (found === undefined) continue;
       const [a, b] = found;
       read++;
+      values.push(a);
       if (b > a || a - b > 1) torn.push(`round ${round}: a=${a} b=${b}`);
     } finally {
       await executor.close();
     }
   }
-  return { read, torn };
+  return { read, torn, values };
 }
 
 describe("SQLite sources in one cached build", () => {
