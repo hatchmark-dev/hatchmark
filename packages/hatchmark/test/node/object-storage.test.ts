@@ -43,6 +43,23 @@ async function s3Put(bucket: string, key: string, body: string): Promise<void> {
   ]);
 }
 
+async function s3SettledOnStoreClock(bucket: string, key: string): Promise<void> {
+  for (;;) {
+    const headers = execFileSync("curl", [
+      "-sfI",
+      "--aws-sigv4",
+      "aws:amz:us-east-1:s3",
+      "--user",
+      `${S3_KEY}:${S3_SECRET}`,
+      `http://${S3}/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`,
+    ]).toString();
+    const header = (name: string) =>
+      Date.parse(new RegExp(`^${name}: (.*)$`, "im").exec(headers)?.[1]?.trim() ?? "");
+    if (header("last-modified") < header("date") - 5000) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 async function gcsPut(bucket: string, key: string, body: string): Promise<void> {
   if (key === "") {
     await fetch(`http://${GCS}/storage/v1/b`, {
@@ -322,7 +339,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
 
   it("reads an object again when it changes, even at the same size, and reuses the copy within max_age", async () => {
     await s3Put(bucket, "one/a.csv", csv([[10, "2025-01-05"]]));
-    await new Promise((resolve) => setTimeout(resolve, 6000));
+    await s3SettledOnStoreClock(bucket, "one/a.csv");
     const root = await project({ path: `s3://${bucket}/one/a.csv`, storage: s3Storage });
     const aged = await project({
       path: `s3://${bucket}/one/a.csv`,
