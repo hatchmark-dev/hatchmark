@@ -454,25 +454,25 @@ describe("windowAt with the horizon in a repeated midnight hour", () => {
       BigInt(Date.parse(iso)) * 1_000_000n,
     );
 
-  it("leaves month to date and its comparison empty before the day's later midnight", () => {
+  it("starts month to date at the first of two midnights, so the first hour is in the window", () => {
     const first = "2026-11-01T04:53:33.000Z";
     expect(at(first, "none")).toEqual({
       kind: "bounded",
-      start: "2026-11-01T05:00:00.000000Z",
-      end: "2026-11-01T05:00:00.000000Z",
+      start: "2026-11-01",
+      end: "2026-11-01T04:53:33.000000Z",
     });
     expect(at(first, "previous_year")).toEqual({
       kind: "bounded",
       start: "2025-11-01",
-      end: "2025-11-01",
+      end: "2025-11-01T04:53:33.000000Z",
     });
   });
 
-  it("compares the elapsed time after the later midnight with the same time a year before", () => {
+  it("keeps both midnight hours in month to date once the clock reads the repeated hour again", () => {
     const second = "2026-11-01T05:53:33.000Z";
     expect(at(second, "none")).toEqual({
       kind: "bounded",
-      start: "2026-11-01T05:00:00.000000Z",
+      start: "2026-11-01",
       end: "2026-11-01T05:53:33.000000Z",
     });
     expect(at(second, "previous_year")).toEqual({

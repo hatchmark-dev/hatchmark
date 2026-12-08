@@ -27,6 +27,7 @@ import {
 import {
   DAY_NS,
   describeInstant,
+  firstAtWall,
   formatInstant,
   formatWall,
   fromLocal,
@@ -213,7 +214,7 @@ export function blockingErrors(project: Project, dashboard: string): Diagnostic[
   return projectErrors(project).filter((d) => !(d.file !== undefined && others.has(d.file)));
 }
 
-const startOf = (date: string, timezone: string) => fromLocal(parseInstant(date), timezone);
+const startOf = (date: string, timezone: string) => firstAtWall(parseInstant(date), timezone);
 
 /**
  * The ExecutionContext of a plan with nothing bound, and the data diagnostics of its horizons
@@ -303,7 +304,7 @@ export async function executionContext(
       const lag = typeof h.rule === "object" ? h.rule.lag : undefined;
       const days = lag !== undefined && "days" in lag ? BigInt(lag.days) * DAY_NS : 0n;
       let through = result.date
-        ? fromLocal(parseInstant(nextDay(result.latest)) - days, tz)
+        ? firstAtWall(parseInstant(nextDay(result.latest)) - days, tz)
         : parseInstant(result.latest) + (/\.\d{7,}$/.test(result.latest) ? 1n : 1000n);
       if (!result.date && days > 0n) through = fromLocal(toLocal(through, tz) - days, tz);
       if (lag !== undefined && "hours" in lag) through -= BigInt(lag.hours) * 3_600_000_000_000n;
@@ -477,7 +478,7 @@ export async function executionContext(
     const first = current[0] && queryBounds(current[0], context);
     const start =
       first?.kind === "bounded" && !first.start.endsWith("Z")
-        ? fromLocal(parseInstant(first.start), tz)
+        ? boundInstant(first.start, tz)
         : undefined;
     const horizon = current
       .map((query) => query && measureHorizon(query, context))
@@ -962,7 +963,7 @@ function snapshotGaps(
       buckets.forEach((bucket, i) => {
         if (i === 0 && clipped) return;
         const end = bucketEnd(bucket, grain);
-        if (end <= first || fromLocal(parseInstant(end), tz) > limit) return;
+        if (end <= first || boundInstant(end, tz) > limit) return;
         const inside = days.filter((d) => d >= bucket && d < end);
         const last = inside[inside.length - 1];
         if (last === undefined) missing.push(bucket);

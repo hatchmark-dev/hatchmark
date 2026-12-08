@@ -3,7 +3,7 @@ import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { metricDeps, type Project, type RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import { expressionRefs } from "./expression.js";
-import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
+import { parseInstant, startsLocalDay } from "./instants.js";
 import { optionKey, type SelectValue } from "./params.js";
 import {
   type CustomRangeData,
@@ -331,13 +331,9 @@ function keyedSets(query: PlannedQuery, at: readonly number[]) {
   return { sets, of };
 }
 
-// Zones that fall back at midnight (America/Havana) repeat it, and a date bound there stands for
-// the later midnight while a day cube's day starts at the first.
 function startsDay(bound: string, timezone: string): boolean {
-  const ns = parseInstant(bound);
-  if (!bound.endsWith("Z")) return ns % DAY_NS === 0n && !isRepeated(ns, timezone);
-  const wall = toLocal(ns, timezone);
-  return wall % DAY_NS === 0n && firstAtWall(wall, timezone) === ns;
+  if (!bound.endsWith("Z")) return true;
+  return startsLocalDay(parseInstant(bound), timezone);
 }
 
 function groupedByKeys(query: PlannedQuery, keyed: readonly string[]): PlannedQuery {

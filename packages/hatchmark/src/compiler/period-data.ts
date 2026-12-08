@@ -7,7 +7,7 @@ import type {
 import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
 import { cellUnscaled, decimalNumber, floatSum, numberUnscaled } from "./decimal.js";
-import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
+import { firstAtWall, formatWall, parseInstant, startsLocalDay, toLocal } from "./instants.js";
 import type { SelectValue } from "./params.js";
 import { rangeKey } from "./periods.js";
 import type {
@@ -160,9 +160,10 @@ export function cubeResult(
   const origin = dayNumber(spanStart);
   const dayOf = (bound: string, up: boolean): number => {
     if (!bound.endsWith("Z")) return dayNumber(bound) - origin;
-    const wall = formatWall(toLocal(parseInstant(bound), context.timezone));
-    const cut = up && !wall.endsWith("T00:00:00.000000") ? 1 : 0;
-    return dayNumber(wall.slice(0, 10)) - origin + cut;
+    const ns = parseInstant(bound);
+    const day = formatWall(toLocal(ns, context.timezone)).slice(0, 10);
+    const cut = up && !startsLocalDay(ns, context.timezone) ? 1 : 0;
+    return dayNumber(day) - origin + cut;
   };
   const lo = bounds.kind === "bounded" ? dayOf(bounds.start, false) : -Infinity;
   const hi = bounds.end === undefined ? Infinity : dayOf(bounds.end, true);
@@ -482,7 +483,7 @@ function snapshotCubeResult(
   const columnAt = dims.map((d) => (d.kind !== "time" ? columns++ : -1));
   const at = (instant: string) =>
     instant.length === 10
-      ? fromLocal(parseInstant(instant), window.timezone)
+      ? firstAtWall(parseInstant(instant), window.timezone)
       : parseInstant(instant);
   const inside = (day: number | undefined, instant: string) =>
     day !== undefined &&

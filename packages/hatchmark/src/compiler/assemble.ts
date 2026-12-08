@@ -98,7 +98,14 @@ import { cellUnscaled, decimalNumber, floatSum } from "./decimal.js";
 import { evaluateExpression, expressionRefs } from "./expression.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
-import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
+import {
+  formatInstant,
+  formatWall,
+  lastWallBefore,
+  parseInstant,
+  startsLocalDay,
+  toLocal,
+} from "./instants.js";
 import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
@@ -400,10 +407,13 @@ function compareValues(a: Value, b: Value, order: "asc" | "desc"): number {
 const wallAt = (bound: string, timezone: string) =>
   formatWall(toLocal(parseInstant(bound), timezone));
 
-const atMidnight = (wall: string) => wall.endsWith("T00:00:00.000000");
+const atMidnight = (bound: string, timezone: string) =>
+  startsLocalDay(parseInstant(bound), timezone);
 
-const dayEnding = (wall: string) =>
-  atMidnight(wall) ? wall.slice(0, 10) : nextDay(wall.slice(0, 10));
+const dayEnding = (bound: string, timezone: string) => {
+  const day = wallAt(bound, timezone).slice(0, 10);
+  return atMidnight(bound, timezone) ? day : nextDay(day);
+};
 
 function asOfTime(
   context: ExecutionContext,
@@ -421,11 +431,11 @@ function span(bounds: WindowBounds | undefined, timezone: string): DateSpan | un
   const { start, end } = bounds;
   const startWall = start.endsWith("Z") ? wallAt(start, timezone) : undefined;
   const endWall = end.endsWith("Z") ? wallAt(end, timezone) : undefined;
-  const startAt = startWall !== undefined && !atMidnight(startWall) ? startWall : undefined;
-  const endAt = endWall !== undefined && !atMidnight(endWall) ? endWall : undefined;
+  const startAt = startWall !== undefined && !atMidnight(start, timezone) ? startWall : undefined;
+  const endAt = endWall !== undefined && !atMidnight(end, timezone) ? endWall : undefined;
   return {
     start: startWall === undefined ? start : startWall.slice(0, 10),
-    end: endWall === undefined ? end : dayEnding(endWall),
+    end: endWall === undefined ? end : dayEnding(end, timezone),
     ...(startAt !== undefined ? { startAt } : {}),
     ...(endAt !== undefined ? { endAt } : {}),
   };
@@ -846,7 +856,10 @@ class Assembler {
       .filter((k): k is string => typeof k === "string");
     const last = [this.context.asOf, ...observed].sort().at(-1) ?? this.context.asOf;
     const endWall = bounds?.end?.endsWith("Z") ? wallAt(bounds.end, timezone) : undefined;
-    const end = endWall === undefined ? (bounds?.end ?? nextDay(last)) : dayEnding(endWall);
+    const end =
+      endWall === undefined || bounds?.end === undefined
+        ? (bounds?.end ?? nextDay(last))
+        : dayEnding(bounds.end, timezone);
     const start = observed[0] ?? end;
     const buckets = timeBuckets(start, end, grain);
     return {
@@ -856,7 +869,9 @@ class Assembler {
       window: {
         start: buckets[0] ?? start,
         end,
-        ...(endWall !== undefined && !atMidnight(endWall) ? { endAt: endWall } : {}),
+        ...(endWall !== undefined && bounds?.end !== undefined && !atMidnight(bounds.end, timezone)
+          ? { endAt: endWall }
+          : {}),
       },
     };
   }

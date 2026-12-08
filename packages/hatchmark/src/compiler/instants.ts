@@ -126,15 +126,18 @@ export function firstAtWall(wall: bigint, timezone: string): bigint {
   return high;
 }
 
+/** Whether an instant is the first instant of its local date. */
+export function startsLocalDay(ns: bigint, timezone: string): boolean {
+  const wall = toLocal(ns, timezone);
+  return firstAtWall(wall - (((wall % DAY_NS) + DAY_NS) % DAY_NS), timezone) === ns;
+}
+
 export function isRepeated(wall: bigint, timezone: string): boolean {
   return readings(wall, timezone).shown.length > 1;
 }
 
-// Some zones repeat midnight when clocks go back (America/Havana), so an instant whose wall time is
-// midnight still ends the day before.
 export function lastWallBefore(ns: bigint, timezone: string): bigint {
-  const wall = toLocal(ns, timezone);
-  return wall % DAY_NS === 0n ? wall - 1n : toLocal(ns - 1n, timezone);
+  return toLocal(ns - 1n, timezone);
 }
 
 export const describeInstant = (ns: bigint, timezone: string) =>

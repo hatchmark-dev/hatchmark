@@ -9,10 +9,10 @@ import type {
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "../spec/units.js";
 import {
   DAY_NS,
+  firstAtWall,
   formatInstant,
   formatWall,
   fromLocal,
-  isRepeated,
   parseInstant,
   toLocal,
 } from "./instants.js";
@@ -309,9 +309,13 @@ export function measureHorizon(query: PlannedQuery, context: BoundsContext): big
   return horizon;
 }
 
-/** A bound as UTC nanoseconds: a local date is its local midnight, a "...Z" bound its instant. */
+/**
+ * A bound as UTC nanoseconds: a "...Z" bound is its instant, and a local date is the first instant
+ * whose local date is that date (the first of two midnights that a fall-back repeats), so an
+ * instant belongs to the window of its local date (RFC 0001 section 6.2).
+ */
 export function boundInstant(value: string, timezone: string): bigint {
-  return value.endsWith("Z") ? parseInstant(value) : fromLocal(parseInstant(value), timezone);
+  return value.endsWith("Z") ? parseInstant(value) : firstAtWall(parseInstant(value), timezone);
 }
 
 function daysBetween(from: string, to: string): number {
@@ -360,16 +364,6 @@ export function windowAt(
   return settled(snapped, context.timezone, own);
 }
 
-/**
- * A window bound as the instant it stands for: a date at a midnight that a fall-back repeats is
- * its later occurrence (RFC 0001 section 6.2); any other bound is returned unchanged, so an
- * instant is never moved.
- */
-export function exactBound(bound: string, timezone: string): string {
-  if (bound.endsWith("Z") || !isRepeated(parseInstant(bound), timezone)) return bound;
-  return formatInstant(fromLocal(parseInstant(bound), timezone));
-}
-
 function settled(
   bounds: WindowBounds | undefined,
   timezone: string | undefined,
@@ -378,13 +372,11 @@ function settled(
   if (bounds === undefined || timezone === undefined) return bounds;
   const instant = (bound: string) => boundInstant(bound, timezone);
   const end = (bound: string) =>
-    horizon !== undefined && instant(bound) > horizon
-      ? formatInstant(horizon)
-      : exactBound(bound, timezone);
+    horizon !== undefined && instant(bound) > horizon ? formatInstant(horizon) : bound;
   if (bounds.kind === "unbounded") {
     return bounds.end === undefined ? bounds : { ...bounds, end: end(bounds.end) };
   }
-  const start = exactBound(bounds.start, timezone);
+  const start = bounds.start;
   const stop = end(bounds.end);
   return { kind: "bounded", start, end: instant(start) >= instant(stop) ? start : stop };
 }
@@ -440,7 +432,7 @@ function startedDay(horizon: bigint, timezone: string): string {
 /**
  * The as-of date a range resolves at so that a last complete unit is whole: the day before the
  * local day the horizon falls in, when that is before asOf, else asOf. A midnight that a fall-back
- * repeats starts its day at its later occurrence. Any other range resolves at asOf.
+ * repeats starts its day at its first occurrence. Any other range resolves at asOf.
  */
 export function completeAsOf(
   range: RangeSpec,

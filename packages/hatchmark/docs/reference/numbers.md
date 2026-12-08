@@ -17,7 +17,11 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   `previous_year` or `{ shift: { unit: week, by: -1 } }`), with days clamped to the target
   month; under a `month` or `quarter` shift a first or last day on a month's end moves to the
   target month's end. `resolveRange()` in `src/compiler/windows.ts` is the definition of every range and
-  comparison. A row is in the window when its local time is.
+  comparison. A row is in the window when its local date is: a date bound starts at the first
+  instant of that local date, so where clocks fall back at midnight (America/Havana,
+  Atlantic/Azores) a row in either midnight hour belongs to that day in every window, custom
+  range and day chart alike, and where they spring forward past midnight the day starts at its
+  first local time.
 - **Horizons.** A source is complete through its horizon: by default the latest value of the time
   column a metric uses, over all rows, ignoring filters. A timestamp gives that instant; a date is
   complete through the end of that day. The source's `freshness` can measure another column, take

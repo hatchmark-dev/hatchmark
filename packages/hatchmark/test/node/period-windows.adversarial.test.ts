@@ -161,17 +161,37 @@ describe("a lagging source and a repeated midnight", () => {
     );
   });
 
-  it("a month to date read inside a repeated midnight hour has no complete time yet, and the period text names the requested day", async () => {
+  it("a month to date read inside the first of two midnight hours counts that hour, as the day chart does", async () => {
+    const orders = rows("2026-08-01T00:00:00Z", "2026-11-01T04:30:00Z");
     const { data, block } = await build(
       "America/Havana",
-      { orders: rows("2026-08-01T00:00:00Z", "2026-11-01T04:30:00Z") },
+      { orders },
       { asOf: "latest_data", range: "month_to_date", compare: "previous_period" },
-      [{ type: "kpi", id: "k", metric: "orders" }],
+      [
+        { type: "kpi", id: "k", metric: "orders" },
+        { type: "line", id: "l", metrics: ["orders"], grain: "day" },
+      ],
+    );
+    const [sql] = await oracle.rows(
+      `SELECT sum(v) AS v FROM (VALUES ${orders
+        .trim()
+        .split("\n")
+        .slice(1)
+        .map((line) => line.split(","))
+        .map(([at, v]) => `(TIMESTAMPTZ '${at}', ${v})`)
+        .join(
+          ", ",
+        )}) t(ts, v) WHERE CAST(timezone('America/Havana', ts) AS DATE) = DATE '2026-11-01'`,
     );
     const k = block<KpiData>("k");
-    expect(k.value).toBeNull();
-    expect(k.current).toEqual({ start: "2026-11-01", end: "2026-11-01" });
-    expect(data?.period.current).toEqual({ start: "2026-11-01", end: "2026-11-02" });
+    expect(k.value).toBe(Number(sql?.v));
+    expect(k.current).toEqual({
+      start: "2026-11-01",
+      end: "2026-11-02",
+      endAt: "2026-11-01T00:30:00.000001",
+    });
+    expect(block<Line>("l").series[0]?.values.at(-1)).toBe(k.value);
+    expect(data?.period.current).toMatchObject({ start: "2026-11-01", end: "2026-11-02" });
   });
 
   it("a lagging source's KPI says how many days behind it is, not in progress", async () => {
