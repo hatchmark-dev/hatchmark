@@ -1103,3 +1103,65 @@ describe("a forward-shifted comparison clipped at a fixed as-of date reads the d
     }
   });
 });
+
+describe("a DATE source complete through the as-of date leaves another source's windows on that date", () => {
+  it.each([
+    ["America/St_Johns", "2006-10-28"],
+    ["America/Goose_Bay", "2010-11-06"],
+    ["America/New_York", "2024-11-02"],
+  ])("%s as of %s", async (zone, asOf) => {
+    const from = Date.parse(`${addDays(asOf, -30)}T00:00:00Z`);
+    const to = Date.parse(`${addDays(asOf, 30)}T00:00:00Z`);
+    const signups = ["day,s"];
+    for (let d = addDays(asOf, -30); d <= asOf; d = addDays(d, 1)) signups.push(`${d},1`);
+    const blocks = [
+      { type: "kpi", id: "k", metric: "orders" },
+      { type: "kpi", id: "s", metric: "signups" },
+    ];
+    const dash = (range: unknown, compare: unknown) => ({
+      title: "D",
+      period: { asOf, range, compare },
+      blocks,
+    });
+    const p = await makeProject(
+      zone,
+      grid(from, to, 10),
+      {
+        shifted: dash({ last: 7, unit: "day" }, { shift: { unit: "day", by: 1 } }),
+        ends: dash({ start: addDays(asOf, -5), end: addDays(asOf, 1) }, "none"),
+        clipped: dash({ start: addDays(asOf, -5), end: addDays(asOf, 8) }, "none"),
+        today: dash({ to_date: "day" }, { shift: { unit: "day", by: 1 } }),
+      },
+      undefined,
+      {
+        "signups.csv": `${signups.join("\n")}\n`,
+        "metrics/signups.yaml": metric({
+          type: "aggregate",
+          table: "signups",
+          aggregate: "sum",
+          column: "s",
+          time: "day",
+        }),
+      },
+      { signups: { type: "csv", path: "signups.csv" } },
+    );
+    const wrong: unknown[] = [];
+    try {
+      for (const name of ["shifted", "ends", "clipped", "today"]) {
+        const r = await runDashboard(p.project, name, p.executor);
+        const k = r.data?.blocks.find((b) => b.id === "k") as KpiData;
+        for (const [span, got] of [
+          [k.current, k.value],
+          [k.previous, k.previousValue],
+        ] as const) {
+          if (!span) continue;
+          const want = await oracleSum(p.csvPath, zone, span);
+          if (got !== want) wrong.push({ zone, name, span, got, want });
+        }
+      }
+    } finally {
+      await p.executor.close();
+    }
+    expect(wrong).toEqual([]);
+  });
+});

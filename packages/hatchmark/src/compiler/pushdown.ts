@@ -95,6 +95,7 @@ function render(
   };
   const bounds = queryBounds(query, context);
   if (bounds === undefined) refuse("the comparison has no window");
+  if (bounds.until !== undefined) refuse("a horizon falls inside a repeated hour of its last day");
   const zone = context.timezone;
 
   const atOrAfter = (name: string, ns: bigint): { left: string; right: string } => {

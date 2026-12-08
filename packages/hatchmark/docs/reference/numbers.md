@@ -21,7 +21,10 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   can still cut a window inside a day. A date bound starts at the first instant of that local
   date, so where clocks fall back at midnight (America/Havana, Atlantic/Azores) a row in either
   midnight hour belongs to that day in every window, custom range and day chart alike, and where
-  they spring forward past midnight the day starts at its first local time.
+  they spring forward past midnight the day starts at its first local time. A horizon that is a
+  date (a fixed as-of, `through`, a `DATE` column) ends that local date, and one that is an
+  instant (a timestamp's latest value) is never read past, even inside an hour a fall-back
+  brings back.
 - **Horizons.** A source is complete through its horizon: by default the latest value of the time
   column a metric uses, over all rows, ignoring filters. A timestamp gives that instant; a date is
   complete through the end of that day. The source's `freshness` can measure another column, take

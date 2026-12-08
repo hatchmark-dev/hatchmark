@@ -451,7 +451,7 @@ describe("windowAt with the horizon in a repeated midnight hour", () => {
         asOfInstant: iso,
         horizons: [],
       },
-      BigInt(Date.parse(iso)) * 1_000_000n,
+      { at: BigInt(Date.parse(iso)) * 1_000_000n },
     );
 
   it("starts month to date at the first of two midnights, so the first hour is in the window", () => {

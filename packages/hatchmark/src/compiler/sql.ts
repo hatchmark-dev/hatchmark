@@ -663,6 +663,7 @@ function builtQuery(
     return [
       ...(start === undefined ? [] : [compare(start, ">=")]),
       ...(end === undefined ? [] : [compare(end, "<")]),
+      ...(bounds.until === undefined ? [] : [compare(bounds.until, "<")]),
     ];
   };
   const perSet = query.measures.some((m) => m.components.some((c) => c.anyOf !== undefined));

@@ -10,7 +10,7 @@ import type {
   ResolvedGrain,
   TableSource,
 } from "../spec/index.js";
-import type { PlannedHorizon, SourceHorizon, TimeColumn } from "./horizons.js";
+import type { ContextHorizon, PlannedHorizon, TimeColumn } from "./horizons.js";
 
 /**
  * The query plan: the one logical description of what a dashboard needs from its data, shared by
@@ -512,14 +512,18 @@ export interface ExecutionContext {
   materialization?: Materialization;
   /** The as-of instant T as UTC ISO 8601; with horizons, windows end at each measure's horizon. */
   asOfInstant?: string;
+  /** The local date T starts, when T is the end of a calendar date rather than a measured instant. */
+  asOfDate?: string;
   /** The plan's measured horizons, in plan order; absent when the caller measured none. */
-  horizons?: SourceHorizon[];
+  horizons?: ContextHorizon[];
   /**
    * The page horizon as UTC ISO 8601: the earliest of T and the newest horizon that votes. Every
    * window on the page takes its dates from it, and each measure's window then ends at its own
    * horizon.
    */
   pageThrough?: string;
+  /** The local date pageThrough starts, when it is the end of a calendar date rather than a measured instant. */
+  pageDate?: string;
   /** Set when no as-of date applies: the plan reads no data, nor does a page it stands for. */
   undated?: true;
 }

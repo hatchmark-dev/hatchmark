@@ -27,9 +27,10 @@ import type { ExecutionContext, PlannedParam, PlannedQuery } from "./plan.js";
  * horizon cuts a day (RFC 0001 section 6.4). An unbounded window (all_time) may still end at the
  * horizon. The executor compares a row's local date with a date and its instant with an instant.
  */
+/** until, with a date end, is a measured instant inside that date's fall-back return (Cutoff). */
 export type WindowBounds =
-  | { kind: "bounded"; start: string; end: string }
-  | { kind: "unbounded"; end?: string };
+  | { kind: "bounded"; start: string; end: string; until?: string }
+  | { kind: "unbounded"; end?: string; until?: string };
 
 interface Ymd {
   y: number;
@@ -239,7 +240,87 @@ export function resolveRange(
 }
 
 type BoundsContext = Pick<ExecutionContext, "asOf" | "bindings" | "anchors"> &
-  Partial<Pick<ExecutionContext, "timezone" | "asOfInstant" | "horizons" | "pageThrough">>;
+  Partial<
+    Pick<
+      ExecutionContext,
+      "timezone" | "asOfInstant" | "asOfDate" | "horizons" | "pageThrough" | "pageDate"
+    >
+  >;
+
+/**
+ * Where reading stops: before the local date date when it is set, and before the instant at. A
+ * calendar-day end sets date with at its first instant, and keeps the rows of earlier dates that a
+ * fall-back brings back after that instant; a measured instant sets at alone. A date with at past
+ * its first instant cuts that date's returning rows at a measured instant (RFC 0001 section 6.2).
+ */
+export interface Cutoff {
+  at: bigint;
+  date?: string;
+}
+
+const dayStart = (date: string, timezone: string) => firstAtWall(parseInstant(date), timezone);
+
+/** The instant after which no local date before date comes back. */
+const datesEnd = (date: string, timezone: string) =>
+  fromLocal(parseInstant(date) - 1n, timezone) + 1n;
+
+const capOf = (cutoff: Cutoff, timezone: string): bigint | undefined =>
+  cutoff.date === undefined || cutoff.at > dayStart(cutoff.date, timezone) ? cutoff.at : undefined;
+
+function cutoffOf(date: string | undefined, cap: bigint | undefined, timezone: string): Cutoff {
+  if (date === undefined) return { at: cap as bigint };
+  if (cap === undefined || cap >= datesEnd(date, timezone))
+    return { at: dayStart(date, timezone), date };
+  return cap <= dayStart(date, timezone) ? { at: cap } : { at: cap, date };
+}
+
+const sameCutoff = (a: Cutoff, b: Cutoff) => a.at === b.at && a.date === b.date;
+
+/** The rows both cutoffs admit; a or b itself when it admits no more than the other. */
+export function earlier(a: Cutoff, b: Cutoff, timezone: string): Cutoff {
+  const [ca, cb] = [capOf(a, timezone), capOf(b, timezone)];
+  const date =
+    a.date === undefined || (b.date !== undefined && parseInstant(b.date) < parseInstant(a.date))
+      ? b.date
+      : a.date;
+  const cap = ca === undefined || (cb !== undefined && cb < ca) ? cb : ca;
+  const meet = cutoffOf(date, cap, timezone);
+  return sameCutoff(meet, a) ? a : sameCutoff(meet, b) ? b : meet;
+}
+
+/** The cutoff that admits the other's rows, or the calendar-day end when neither does. */
+export function later(a: Cutoff, b: Cutoff, timezone: string): Cutoff {
+  const meet = earlier(a, b, timezone);
+  return meet === a ? b : meet === b ? a : a.date !== undefined ? a : b;
+}
+
+const boundCutoff = (bound: string, until: string | undefined, timezone: string): Cutoff =>
+  bound.endsWith("Z")
+    ? { at: parseInstant(bound) }
+    : cutoffOf(bound, until === undefined ? undefined : parseInstant(until), timezone);
+
+/** A cutoff as a window end: its date or instant, and the instant that cuts its date. */
+function cutoffEnd(cutoff: Cutoff, timezone: string): { end: string; until?: string } {
+  if (cutoff.date === undefined) return { end: formatInstant(cutoff.at) };
+  return capOf(cutoff, timezone) === undefined
+    ? { end: cutoff.date }
+    : { end: cutoff.date, until: formatInstant(cutoff.at) };
+}
+
+/** Whether a cutoff admits every row before a window bound, a date or an instant. */
+function reaches(cutoff: Cutoff, bound: string, timezone: string): boolean {
+  const own = boundCutoff(bound, undefined, timezone);
+  return earlier(own, cutoff, timezone) === own;
+}
+
+/** The local date a cutoff ends before: its date, else the latest date begun by its instant. */
+const cutoffDay = (cutoff: Cutoff, timezone: string): string =>
+  cutoff.date ?? startedDay(cutoff.at, timezone);
+
+const cutoffFrom = (through: string, date: string | undefined): Cutoff => ({
+  at: parseInstant(through),
+  ...(date !== undefined ? { date } : {}),
+});
 
 /**
  * The window one execution of a planned query reads: its window's range, or the range a period
@@ -250,7 +331,7 @@ type BoundsContext = Pick<ExecutionContext, "asOf" | "bindings" | "anchors"> &
  * spans shown next to them always agree.
  */
 export function queryBounds(query: PlannedQuery, context: BoundsContext): WindowBounds | undefined {
-  return windowAt(query, context, measureHorizon(query, context));
+  return windowAt(query, context, measureCutoff(query, context));
 }
 
 /**
@@ -259,14 +340,14 @@ export function queryBounds(query: PlannedQuery, context: BoundsContext): Window
  * horizon is before the end of the query's own window as written.
  */
 export function readHorizon(query: PlannedQuery, context: BoundsContext): bigint | undefined {
-  return wholeDays(query, context, measureHorizon(query, context));
+  return wholeDays(query, context, measureCutoff(query, context))?.at;
 }
 
 function wholeDays(
   query: PlannedQuery,
   context: BoundsContext,
-  horizon: bigint | undefined,
-): bigint | undefined {
+  horizon: Cutoff | undefined,
+): Cutoff | undefined {
   const tz = context.timezone;
   if (horizon === undefined || tz === undefined || query.window.column === undefined)
     return horizon;
@@ -279,8 +360,8 @@ function wholeDays(
   )
     return horizon;
   const own = resolveRange(range, query.window.shift, context.asOf, context.anchors);
-  if (own?.kind !== "bounded" || horizon >= boundInstant(own.end, tz)) return horizon;
-  return boundInstant(startedDay(horizon, tz), tz);
+  if (own?.kind !== "bounded" || reaches(horizon, own.end, tz)) return horizon;
+  return earlier(boundCutoff(cutoffDay(horizon, tz), undefined, tz), horizon, tz);
 }
 
 export function queryRange(query: PlannedQuery, context: BoundsContext): RangeSpec {
@@ -297,18 +378,22 @@ export function queryRange(query: PlannedQuery, context: BoundsContext): RangeSp
  * horizons (a context built without measuring them).
  */
 export function measureHorizon(query: PlannedQuery, context: BoundsContext): bigint | undefined {
+  return measureCutoff(query, context)?.at;
+}
+
+/** A measure's horizon with its kind: the earliest of T and the horizons its window lists. */
+export function measureCutoff(query: PlannedQuery, context: BoundsContext): Cutoff | undefined {
   const { asOfInstant, horizons, timezone } = context;
   if (asOfInstant === undefined || horizons === undefined || timezone === undefined)
     return undefined;
-  let horizon = parseInstant(asOfInstant);
+  let cutoff = cutoffFrom(asOfInstant, context.asOfDate);
   for (const { source, column } of query.window.horizons ?? []) {
     const h =
       horizons.find((x) => x.source === source && x.column === column) ??
       horizons.find((x) => x.source === source);
-    const through = h === undefined ? undefined : parseInstant(h.through);
-    if (through !== undefined && through < horizon) horizon = through;
+    if (h !== undefined) cutoff = earlier(cutoff, cutoffFrom(h.through, h.date), timezone);
   }
-  return horizon;
+  return cutoff;
 }
 
 /**
@@ -349,9 +434,9 @@ function daysBetween(from: string, to: string): number {
 export function windowAt(
   query: PlannedQuery,
   context: BoundsContext,
-  horizon: bigint | undefined,
+  horizon: Cutoff | undefined,
 ): WindowBounds | undefined {
-  const page = horizon === undefined ? undefined : (pageHorizon(context) ?? horizon);
+  const page = horizon === undefined ? undefined : (pageCutoff(context) ?? horizon);
   const own = wholeDays(query, context, horizon);
   const bounds = endedWindow(query, context, page, own);
   const time = query.dimensions.find((d) => d.kind === "time");
@@ -363,46 +448,46 @@ export function windowAt(
     bounds.start.endsWith("Z")
       ? bounds
       : { ...bounds, start: bucketStart(bounds.start, time.grain) };
-  return settled(snapped, context, own);
-}
-
-/** Whether a horizon is the civil end of the as-of date rather than a source's measured horizon. */
-function civilEnd(horizon: bigint, context: BoundsContext & { timezone: string }): boolean {
-  const { asOf, timezone, horizons } = context;
-  return (
-    horizon === boundInstant(nextDay(asOf), timezone) &&
-    !(horizons ?? []).some((h) => parseInstant(h.through) === horizon)
+  const tz = context.timezone;
+  const read = wholeDays(query, context, page);
+  return settled(
+    snapped,
+    context,
+    own !== undefined && read !== undefined && tz !== undefined ? earlier(own, read, tz) : own,
   );
 }
 
 function settled(
   bounds: WindowBounds | undefined,
   context: BoundsContext,
-  horizon: bigint | undefined,
+  horizon: Cutoff | undefined,
 ): WindowBounds | undefined {
   const { timezone } = context;
   if (bounds === undefined || timezone === undefined) return bounds;
   const instant = (bound: string) => boundInstant(bound, timezone);
-  const cut =
-    horizon === undefined
-      ? undefined
-      : civilEnd(horizon, { ...context, timezone })
-        ? nextDay(context.asOf)
-        : formatInstant(horizon);
-  const end = (bound: string) =>
-    horizon !== undefined && cut !== undefined && instant(bound) > horizon ? cut : bound;
+  const end = (bound: string, until: string | undefined) => {
+    const own = boundCutoff(bound, until, timezone);
+    const cut = horizon === undefined ? own : earlier(own, horizon, timezone);
+    return cut === own
+      ? { end: bound, ...(until !== undefined ? { until } : {}) }
+      : cutoffEnd(cut, timezone);
+  };
   if (bounds.kind === "unbounded") {
-    return bounds.end === undefined ? bounds : { ...bounds, end: end(bounds.end) };
+    return bounds.end === undefined
+      ? bounds
+      : { kind: "unbounded", ...end(bounds.end, bounds.until) };
   }
   const start = bounds.start;
-  const stop = end(bounds.end);
-  return { kind: "bounded", start, end: instant(start) >= instant(stop) ? start : stop };
+  const stop = end(bounds.end, bounds.until);
+  return instant(start) >= instant(stop.end)
+    ? { kind: "bounded", start, end: start }
+    : { kind: "bounded", start, ...stop };
 }
 
 function openingWindow(
   query: PlannedQuery,
   context: BoundsContext,
-  horizon: bigint | undefined,
+  horizon: Cutoff | undefined,
 ): WindowBounds | undefined {
   const own = endedWindow(
     { ...query, window: { ...query.window, shift: "none" } },
@@ -430,16 +515,28 @@ function openingWindow(
  * the context names one, else the earliest of the as-of instant T and the newest source horizon.
  */
 export function pageHorizon(context: BoundsContext): bigint | undefined {
-  const { asOfInstant, pageThrough, horizons } = context;
-  if (pageThrough !== undefined) return parseInstant(pageThrough);
-  if (asOfInstant === undefined) return undefined;
-  const through = parseInstant(asOfInstant);
-  let newest: bigint | undefined;
+  return pageCutoff(context)?.at;
+}
+
+/** The page horizon with its kind (pageHorizon). */
+export function pageCutoff(context: BoundsContext): Cutoff | undefined {
+  const { asOfInstant, pageThrough, horizons, timezone } = context;
+  if (pageThrough !== undefined) return cutoffFrom(pageThrough, context.pageDate);
+  if (asOfInstant === undefined || timezone === undefined) return undefined;
+  const through = cutoffFrom(asOfInstant, context.asOfDate);
+  let newest: Cutoff | undefined;
   for (const h of horizons ?? []) {
-    const at = parseInstant(h.through);
-    if (newest === undefined || at > newest) newest = at;
+    const at = cutoffFrom(h.through, h.date);
+    newest = newest === undefined ? at : later(newest, at, timezone);
   }
-  return newest !== undefined && newest < through ? newest : through;
+  return newest === undefined ? through : earlier(newest, through, timezone);
+}
+
+/** The as-of instant T with its kind. */
+export function asOfCutoff(context: BoundsContext): Cutoff | undefined {
+  return context.asOfInstant === undefined
+    ? undefined
+    : cutoffFrom(context.asOfInstant, context.asOfDate);
 }
 
 function startedDay(horizon: bigint, timezone: string): string {
@@ -454,13 +551,13 @@ function startedDay(horizon: bigint, timezone: string): string {
 export function completeAsOf(
   range: RangeSpec,
   asOf: string,
-  horizon: bigint | undefined,
+  horizon: Cutoff | undefined,
   timezone: string | undefined,
 ): string {
   if (range === "all_time" || horizon === undefined || timezone === undefined) return asOf;
   const spec = typeof range === "string" ? NAMED[range] : range;
   if (!("last_complete" in spec)) return asOf;
-  const day = previousDay(startedDay(horizon, timezone));
+  const day = previousDay(cutoffDay(horizon, timezone));
   return day < asOf ? day : asOf;
 }
 
@@ -472,7 +569,7 @@ export function periodWindows(
   range: RangeSpec,
   compare: Comparison,
   context: BoundsContext,
-  horizon: bigint | undefined,
+  horizon: Cutoff | undefined,
 ): { current: WindowBounds | undefined; previous: WindowBounds | undefined } {
   return {
     current: rangeWindow(range, "none", context, horizon),
@@ -483,8 +580,8 @@ export function periodWindows(
 function endedWindow(
   query: PlannedQuery,
   context: BoundsContext,
-  horizon: bigint | undefined,
-  own?: bigint,
+  horizon: Cutoff | undefined,
+  own?: Cutoff,
 ): WindowBounds | undefined {
   const { window } = query;
   if (window.column === undefined) return { kind: "unbounded" };
@@ -512,31 +609,32 @@ function rangeWindow(
   range: RangeSpec,
   shift: Comparison,
   context: BoundsContext,
-  page: bigint | undefined,
+  pageCut: Cutoff | undefined,
   grain?: ResolvedGrain,
-  own?: bigint,
+  own?: Cutoff,
   calendar = false,
 ): WindowBounds | undefined {
   const { anchors } = context;
   const target = resolveRange(range, shift, context.asOf, anchors);
   const tz = context.timezone;
-  if (page === undefined || tz === undefined || target === undefined) return target;
+  if (pageCut === undefined || tz === undefined || target === undefined) return target;
+  const page = pageCut.at;
   const base = resolveRange(range, "none", context.asOf, anchors);
   const spec = range === "all_time" ? undefined : typeof range === "string" ? NAMED[range] : range;
-  const horizon = shift !== "none" && own !== undefined && own < page ? own : page;
+  const ended = shift !== "none" && own !== undefined ? earlier(own, pageCut, tz) : pageCut;
+  const horizon = ended.at;
   const months =
     typeof shift === "object" && (shift.shift.unit === "month" || shift.shift.unit === "quarter");
   const step = calendar || months ? shiftStep(shift, spec) : undefined;
   if (spec !== undefined && "last_complete" in spec && base?.kind === "bounded") {
-    const asOf =
-      page >= boundInstant(base.end, tz)
-        ? context.asOf
-        : completeAsOf(range, context.asOf, page, tz);
+    const asOf = reaches(pageCut, base.end, tz)
+      ? context.asOf
+      : completeAsOf(range, context.asOf, pageCut, tz);
     const unit = resolveRange(range, "none", asOf, anchors);
     const previous = resolveRange(range, shift, asOf, anchors);
     if (shift === "none" || unit?.kind !== "bounded" || previous?.kind !== "bounded")
       return previous;
-    if (horizon >= boundInstant(unit.end, tz)) return previous;
+    if (reaches(ended, unit.end, tz)) return previous;
     const elapsed = toLocal(horizon, tz) - parseInstant(unit.start);
     if (elapsed <= 0n) return { ...previous, end: previous.start };
     const cut = step
@@ -545,15 +643,11 @@ function rangeWindow(
     return cutAt(previous, cut, tz);
   }
   const hw = toLocal(horizon, tz);
-  const day = startedDay(horizon, tz);
-  const exact =
-    boundInstant(day, tz) === horizon &&
-    (datesSplitAt(parseInstant(day), tz) || civilEnd(horizon, { ...context, timezone: tz }))
-      ? day
-      : formatInstant(horizon);
-  if (spec === undefined) return { kind: "unbounded", end: exact };
+  const day = cutoffDay(ended, tz);
+  const exact = cutoffEnd(ended, tz);
+  if (spec === undefined) return { kind: "unbounded", ...exact };
   if (base?.kind !== "bounded" || target.kind !== "bounded") return target;
-  const complete = horizon >= boundInstant(base.end, tz);
+  const complete = reaches(ended, base.end, tz);
   if (complete && (shift === "none" || ("start" in spec && wholeMonths(base)))) return target;
   const empty: WindowBounds = { kind: "bounded", start: base.start, end: base.start };
 
@@ -571,7 +665,7 @@ function rangeWindow(
     const first = grain === undefined ? base.start : bucketStart(base.start, grain);
     return horizon <= boundInstant(base.start, tz)
       ? empty
-      : { kind: "bounded", start: first, end: exact };
+      : { kind: "bounded", start: first, ...exact };
   }
   const start = parseInstant(base.start);
   if (horizon <= boundInstant(base.start, tz)) return { ...target, end: target.start };

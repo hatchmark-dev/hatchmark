@@ -132,6 +132,7 @@ import {
   measureHorizon,
   NAMED,
   nextDay,
+  pageCutoff,
   pageHorizon,
   periodWindows,
   previousDay,
@@ -677,7 +678,7 @@ class Assembler {
       if (query?.window.shift !== "none") continue;
       const range = queryRange(query, this.context);
       if (typeof range !== "object" || !("start" in range)) continue;
-      const end = windowAt(query, this.context, page)?.end;
+      const end = windowAt(query, this.context, pageCutoff(this.context))?.end;
       if (end === undefined || end === windowAt(query, this.context, undefined)?.end) continue;
       const stop = boundInstant(end, this.context.timezone);
       if (at !== undefined && stop < at) at = stop;
@@ -850,7 +851,7 @@ class Assembler {
   timeAxis(expressions: (MeasureExpression | undefined)[], grain: ResolvedGrain): TimeAxis {
     const query = expressions[0] && this.queries.get(refs(expressions[0])[0] ?? "")?.query;
     const { timezone } = this.context;
-    const bounds = query && windowAt(query, this.context, pageHorizon(this.context));
+    const bounds = query && windowAt(query, this.context, pageCutoff(this.context));
     const window = span(bounds, timezone);
     if (window !== undefined) {
       return {
@@ -1260,12 +1261,7 @@ class Assembler {
         : resolveRange(
             range,
             "none",
-            completeAsOf(
-              range,
-              this.context.asOf,
-              pageHorizon(this.context),
-              this.context.timezone,
-            ),
+            completeAsOf(range, this.context.asOf, pageCutoff(this.context), this.context.timezone),
             this.plan.anchors,
           );
     if (range === "all_time" || base?.kind !== "bounded") return none;
@@ -3465,7 +3461,7 @@ function namedWindows(
   compare: Comparison,
   context: ExecutionContext,
 ): ReturnType<typeof periodWindows> {
-  const ended = periodWindows(range, compare, context, pageHorizon(context));
+  const ended = periodWindows(range, compare, context, pageCutoff(context));
   return ended.current?.kind === "bounded" && ended.current.start === ended.current.end
     ? periodWindows(range, compare, context, undefined)
     : ended;
@@ -3791,7 +3787,7 @@ export function assembleWith(
     project: config.name ?? "",
     ...(dated ? { asOf: context.asOf } : {}),
     ...(through === undefined ? {} : { asOfTime: through }),
-    horizons: context.horizons ?? [],
+    horizons: (context.horizons ?? []).map(({ date: _, ...h }) => h),
     period: {
       range: period.range,
       compare: period.compare,
