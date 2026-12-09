@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  checkedOnce,
   type DistinctSet,
   distinctChecks,
   type ExplainedQuery,
@@ -28,6 +29,7 @@ import {
 import { nodeProjectHost } from "../../node/host.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../node/index.js";
 import {
+  blockId,
   CONFIG_FILE,
   checkReferences,
   dashboardDependencies,
@@ -143,15 +145,10 @@ export async function check(
       state: databases.state,
     });
     try {
+      const crossed = checkedOnce({ ...project, crossfilter: true });
       for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (!selected(file.file)) continue;
-        const explained = await explainDashboard(
-          { ...project, crossfilter: true },
-          name,
-          executor,
-          undefined,
-          new Date(),
-        );
+        const explained = await explainDashboard(crossed, name, executor, undefined, new Date());
         const seen = new Set(diagnostics.map((d) => JSON.stringify(d)));
         diagnostics.push(
           ...explained.diagnostics.filter((d) => selected(d.file) && !seen.has(JSON.stringify(d))),
@@ -202,8 +199,14 @@ export async function check(
       state: databases.state,
     });
     try {
-      for (const [name] of mapped.sort(([a], [b]) => (a < b ? -1 : 1))) {
-        const run = await runDashboard(project, name, executor, new Date());
+      const shared = checkedOnce(project);
+      for (const [name, file] of mapped.sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const blocks = new Set(
+          leafBlocks(file.spec?.blocks ?? []).flatMap(({ block, index }) =>
+            block.type === "map" ? [blockId(block, index)] : [],
+          ),
+        );
+        const run = await runDashboard(shared, name, executor, new Date(), {}, { blocks });
         const seen = new Set(diagnostics.map((d) => JSON.stringify(d)));
         if (run.data === undefined) {
           diagnostics.push(...run.diagnostics.filter((d) => !seen.has(JSON.stringify(d))));

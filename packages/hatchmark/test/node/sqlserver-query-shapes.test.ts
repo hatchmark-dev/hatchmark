@@ -261,6 +261,16 @@ describe.skipIf(URL === undefined)("sqlserver adversarial query shapes", () => {
         "WITH r AS (SELECT 1 AS k UNION ALL SELECT k + 1 FROM r WHERE k < 400) SELECT x.region, x.amount, x.at FROM " +
         t +
         " x JOIN r ON r.k = x.id WHERE x.id % 5 <> 0 OPTION (MAXRECURSION 1000)",
+      semicolon_with_option:
+        ";WITH r AS (SELECT 1 AS k UNION ALL SELECT k + 1 FROM r WHERE k < 400) SELECT x.region, x.amount, x.at FROM " +
+        t +
+        " x JOIN r ON r.k = x.id WHERE x.id % 5 <> 0 OPTION (MAXRECURSION 1000, MAXDOP 1);",
+      option_without_with:
+        "SELECT region, amount, at FROM " + t + " WHERE id % 5 <> 0 OPTION (MAXDOP 1)",
+      named_hm_q_and_hm_q1:
+        "WITH hm_q AS (SELECT * FROM " +
+        t +
+        " WHERE id % 5 <> 0), [HM_Q1] AS (SELECT * FROM hm_q) SELECT region, amount, at FROM [HM_Q1]",
       xmlnamespaces:
         "WITH XMLNAMESPACES ('urn:x' AS x) SELECT region, amount, at FROM " +
         t +
@@ -289,6 +299,16 @@ describe.skipIf(URL === undefined)("sqlserver adversarial query shapes", () => {
     console.log("B2 outcomes " + JSON.stringify(out, null, 1));
     expect(Object.entries(out).filter(([, v]) => v.startsWith("WRONG"))).toEqual([]);
     expect(out.comment_before_main, "comment before the final SELECT").toBe("ok");
+    for (const shape of [
+      "semicolon_with",
+      "named_hm_q",
+      "recursive_maxrecursion",
+      "semicolon_with_option",
+      "option_without_with",
+      "named_hm_q_and_hm_q1",
+    ]) {
+      expect(out[shape], shape).toBe("ok");
+    }
   });
 
   it("B3: a db_datareader login reads table and CTE query sources, runs the describe probe and the HM2046 check", async () => {

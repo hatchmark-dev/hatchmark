@@ -447,7 +447,7 @@ describe("snapshot edge cases", () => {
     }
   });
 
-  it("leaves out the earlier occurrence of a repeated midnight in a custom range, like the executor", async () => {
+  it("starts a custom range at the earlier occurrence of a repeated midnight, like the executor", async () => {
     const { project, executor } = await setup({
       rows: [
         "2026-10-31T20:00:00+00:00,a,5",
@@ -467,8 +467,8 @@ describe("snapshot edge cases", () => {
       const bound = await runDashboard(project, "d", executor, undefined, { p: range });
       const custom = periods.data?.custom;
       if (custom === undefined) throw new Error("no custom range data");
-      expect(kpiOf(bound.data)).toBe(20);
-      expect(kpiOf(customRangeDashboard(custom, "p", range))).toBe(20);
+      expect(kpiOf(bound.data)).toBe(10);
+      expect(kpiOf(customRangeDashboard(custom, "p", range))).toBe(10);
     } finally {
       await executor.close();
     }

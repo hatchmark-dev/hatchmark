@@ -1,5 +1,16 @@
 import { constants, rmSync } from "node:fs";
-import { copyFile, link, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  type FileHandle,
+  link,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -74,6 +85,7 @@ import {
 import { openableSource } from "./inside.js";
 import { installExtension, networkSettings } from "./network.js";
 import { ownScratch, removeAbandonedScratch, type Scratch } from "./scratch.js";
+import { missingFile, SQLITE_RECOVERED, sqliteHeaders, stableSqliteCopy } from "./sqlite-set.js";
 import { type StagedSources, stagedSources } from "./staged.js";
 import { copyPath, literalGlob } from "./state.js";
 
@@ -997,13 +1009,42 @@ const SQLITE_COMPANIONS = ["-wal", "-shm", "-journal"];
 // so it only ever opens a private copy of the file set, writable.
 async function snapshotSqlite(file: string, dir: string): Promise<string> {
   const target = path.join(dir, "source.db");
-  await copyFile(file, target);
-  for (const companion of SQLITE_COMPANIONS) {
-    await copyFile(file + companion, target + companion).catch((error: unknown) => {
-      if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+  const opening = (suffix: string) =>
+    open(file + suffix, "r").catch((error: unknown) => {
+      if (missingFile(error)) return undefined;
+      throw error;
     });
-  }
-  return target;
+  const headers = async () => {
+    const opened: FileHandle[] = [];
+    try {
+      return await sqliteHeaders(async (suffix) => {
+        const handle = await opening(suffix);
+        if (handle !== undefined) opened.push(handle);
+        return handle;
+      });
+    } finally {
+      await Promise.all(opened.map((handle) => handle.close()));
+    }
+  };
+  const remove = async () => {
+    for (const suffix of ["", ...SQLITE_RECOVERED]) await rm(target + suffix, { force: true });
+  };
+  return stableSqliteCopy(
+    file,
+    headers,
+    async () => {
+      await copyFile(file, target, constants.COPYFILE_FICLONE);
+      for (const suffix of SQLITE_RECOVERED) {
+        await copyFile(file + suffix, target + suffix, constants.COPYFILE_FICLONE).catch(
+          (error: unknown) => {
+            if (!missingFile(error)) throw error;
+          },
+        );
+      }
+      return target;
+    },
+    remove,
+  );
 }
 
 // DuckDB loads persistent secrets and autoloads extensions when an instance starts, so a view in

@@ -16,16 +16,18 @@ import {
 } from "../spec/index.js";
 import { assembleWith, type OtherRequest } from "./assemble.js";
 import { missingAxisColumns } from "./columns.js";
+import { expressionRefs } from "./expression.js";
 import { canonicalJson } from "./hash.js";
 import {
+  type ContextHorizon,
   type PlannedHorizon,
   planTimeColumns,
-  type SourceHorizon,
   type TimeColumn,
 } from "./horizons.js";
 import {
   DAY_NS,
   describeInstant,
+  firstAtWall,
   formatInstant,
   formatWall,
   fromLocal,
@@ -50,11 +52,16 @@ import {
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
 import { withReadDays } from "./reads.js";
 import {
+  asOfCutoff,
   boundInstant,
   bucketEnd,
   bucketStart,
+  type Cutoff,
+  earlier,
+  later,
   measureHorizon,
   nextDay,
+  previousDay,
   queryBounds,
   resolveRange,
   SUPPORTED_DATES,
@@ -181,17 +188,38 @@ export function dataFailure(context: string, error: unknown): Diagnostic {
   return failure(`${context}${text}`);
 }
 
+const sharedChecks = new WeakMap<Project, Diagnostic[] | undefined>();
+
+/**
+ * A copy of the project whose errors blockingErrors works out once for every run that reads it,
+ * such as a build's runs of each page. The project must not change while the copy is in use.
+ */
+export function checkedOnce(project: Project): Project {
+  const shared = { ...project };
+  sharedChecks.set(shared, undefined);
+  return shared;
+}
+
+function projectErrors(project: Project): Diagnostic[] {
+  const shared = sharedChecks.has(project);
+  const known = sharedChecks.get(project);
+  if (known !== undefined) return known;
+  const errors = [...parseDiagnostics(project), ...checkReferences(project)].filter(
+    (d) => d.severity === "error",
+  );
+  if (shared) sharedChecks.set(project, errors);
+  return errors;
+}
+
 /** Errors in the project that keep this dashboard from running: all but other dashboards'. */
 export function blockingErrors(project: Project, dashboard: string): Diagnostic[] {
   const others = new Set(
     [...project.dashboards.values()].filter((d) => d.name !== dashboard).map((d) => d.file),
   );
-  return [...parseDiagnostics(project), ...checkReferences(project)].filter(
-    (d) => d.severity === "error" && !(d.file !== undefined && others.has(d.file)),
-  );
+  return projectErrors(project).filter((d) => !(d.file !== undefined && others.has(d.file)));
 }
 
-const startOf = (date: string, timezone: string) => fromLocal(parseInstant(date), timezone);
+const startOf = (date: string, timezone: string) => firstAtWall(parseInstant(date), timezone);
 
 /**
  * The ExecutionContext of a plan with nothing bound, and the data diagnostics of its horizons
@@ -258,6 +286,7 @@ export async function executionContext(
     return result;
   };
   const measured = new Map<PlannedHorizon, bigint | undefined>();
+  const civil = new Map<PlannedHorizon, string>();
   const newest = new Map<PlannedHorizon, bigint>();
   const naive = new Set<string>();
   try {
@@ -268,7 +297,10 @@ export async function executionContext(
     }
     for (const h of plan.horizons) {
       if (typeof h.rule === "object" && "through" in h.rule) {
-        if (h.rule.through !== "as_of") measured.set(h, startOf(nextDay(h.rule.through), tz));
+        if (h.rule.through !== "as_of") {
+          measured.set(h, startOf(nextDay(h.rule.through), tz));
+          civil.set(h, nextDay(h.rule.through));
+        }
         continue;
       }
       if (h.column === undefined) continue;
@@ -281,11 +313,18 @@ export async function executionContext(
       const lag = typeof h.rule === "object" ? h.rule.lag : undefined;
       const days = lag !== undefined && "days" in lag ? BigInt(lag.days) * DAY_NS : 0n;
       let through = result.date
-        ? fromLocal(parseInstant(nextDay(result.latest)) - days, tz)
+        ? firstAtWall(parseInstant(nextDay(result.latest)) - days, tz)
         : parseInstant(result.latest) + (/\.\d{7,}$/.test(result.latest) ? 1n : 1000n);
       if (!result.date && days > 0n) through = fromLocal(toLocal(through, tz) - days, tz);
-      if (lag !== undefined && "hours" in lag) through -= BigInt(lag.hours) * 3_600_000_000_000n;
+      const hours = lag !== undefined && "hours" in lag;
+      if (hours) through -= BigInt(lag.hours) * 3_600_000_000_000n;
       measured.set(h, through);
+      if (result.date && !hours) {
+        civil.set(
+          h,
+          formatWall(parseInstant(nextDay(result.latest)) - days).split("T")[0] as string,
+        );
+      }
     }
   } catch (error) {
     return { diagnostics: [dataFailure("cannot measure source horizons: ", error)] };
@@ -301,16 +340,33 @@ export async function executionContext(
     });
   }
 
+  const readDate = (cut: Cutoff): string =>
+    cut.date !== undefined
+      ? previousDay(cut.date)
+      : (formatWall(lastWallBefore(cut.at, tz)).split("T")[0] as string);
+  const newer = (a: Cutoff, b: Cutoff, common: boolean): Cutoff => {
+    const [da, db] = [parseInstant(readDate(a)), parseInstant(readDate(b))];
+    if (da !== db) return da < db === common ? a : b;
+    if ((a.date === undefined) !== (b.date === undefined))
+      return (a.date === undefined) === common ? a : b;
+    return common ? earlier(a, b, tz) : later(a, b, tz);
+  };
   let instant: bigint;
+  let asOfDate: string | undefined;
   let fixedAsOf: string | undefined;
   const asOfRule = plan.period.asOf;
   if (asOfRule === "latest_data" || asOfRule === "latest_common_data") {
-    const voted = plan.horizons
+    const picked = plan.horizons
       .filter(votes)
-      .map((h) => measured.get(h))
-      .filter((v): v is bigint => v !== undefined)
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
+      .flatMap((h) => {
+        const at = measured.get(h);
+        const date = civil.get(h);
+        return at === undefined ? [] : [{ at, ...(date !== undefined ? { date } : {}) }];
+      })
+      .reduce<Cutoff | undefined>(
+        (a, b) => (a === undefined ? b : newer(a, b, asOfRule === "latest_common_data")),
+        undefined,
+      );
     if (picked === undefined) {
       const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {
@@ -329,7 +385,8 @@ export async function executionContext(
         ],
       };
     }
-    instant = picked;
+    instant = picked.at;
+    asOfDate = picked.date;
   } else {
     if (!(asOfRule >= SUPPORTED_DATES.first && asOfRule <= SUPPORTED_DATES.last)) {
       return {
@@ -341,6 +398,7 @@ export async function executionContext(
       };
     }
     instant = startOf(nextDay(asOfRule), tz);
+    asOfDate = nextDay(asOfRule);
     fixedAsOf = asOfRule;
   }
   const lastDay = lastWallBefore(instant, tz);
@@ -356,36 +414,47 @@ export async function executionContext(
       ],
     };
   }
-  const asOf = fixedAsOf ?? formatWall(lastDay).slice(0, 10);
+  const asOf =
+    fixedAsOf ??
+    (asOfDate !== undefined ? previousDay(asOfDate) : formatWall(lastDay).slice(0, 10));
 
-  const horizonOf = (h: PlannedHorizon) => measured.get(h) ?? (h.votes ? undefined : instant);
-  const horizons = plan.horizons.flatMap((h): SourceHorizon[] => {
-    const through = horizonOf(h);
-    if (through === undefined) return [];
+  const asOfCut: Cutoff = { at: instant, ...(asOfDate !== undefined ? { date: asOfDate } : {}) };
+  const cutoffOf = (h: PlannedHorizon): Cutoff | undefined => {
+    const at = measured.get(h);
+    if (at === undefined) return h.votes ? undefined : asOfCut;
+    const date = civil.get(h);
+    return { at, ...(date !== undefined ? { date } : {}) };
+  };
+  const horizons = plan.horizons.flatMap((h): ContextHorizon[] => {
+    const cut = cutoffOf(h);
+    if (cut === undefined) return [];
     return [
       {
         source: h.source,
         ...(h.column !== undefined ? { column: h.column } : {}),
-        through: formatInstant(through),
+        through: formatInstant(cut.at),
+        ...(cut.date !== undefined ? { date: cut.date } : {}),
       },
     ];
   });
   const newestVote = plan.horizons
-    .filter(votes)
-    .map((h) => measured.get(h))
-    .reduce<bigint | undefined>(
-      (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),
+    .filter((h) => votes(h) && measured.get(h) !== undefined)
+    .map(cutoffOf)
+    .reduce<Cutoff | undefined>(
+      (a, b) => (b === undefined ? a : a === undefined ? b : newer(a, b, false)),
       undefined,
     );
-  const page = newestVote !== undefined && newestVote < instant ? newestVote : instant;
+  const page = newestVote === undefined ? asOfCut : earlier(newestVote, asOfCut, tz);
   const context: ExecutionContext = {
     asOf,
     timezone: tz,
     anchors: plan.anchors,
     bindings: {},
     asOfInstant: formatInstant(instant),
+    ...(asOfDate !== undefined ? { asOfDate } : {}),
     horizons,
-    pageThrough: formatInstant(page),
+    pageThrough: formatInstant(page.at),
+    ...(page.date !== undefined ? { pageDate: page.date } : {}),
   };
   try {
     const day = parseInstant(asOf);
@@ -455,7 +524,7 @@ export async function executionContext(
     const first = current[0] && queryBounds(current[0], context);
     const start =
       first?.kind === "bounded" && !first.start.endsWith("Z")
-        ? fromLocal(parseInstant(first.start), tz)
+        ? boundInstant(first.start, tz)
         : undefined;
     const horizon = current
       .map((query) => query && measureHorizon(query, context))
@@ -487,8 +556,7 @@ export async function executionContext(
   for (const [name, metricFile] of project.metrics) {
     if (metricFile.spec) specs.set(name, metricFile.spec);
   }
-  const ids = (e: MeasureExpression): string[] =>
-    e.op === "ref" ? [e.queryId] : [...ids(e.numerator), ...ids(e.denominator)];
+  const ids = (e: MeasureExpression): string[] => expressionRefs(e).map((ref) => ref.queryId);
   const local = (text: string) =>
     text.endsWith("Z") ? toLocal(parseInstant(text), tz) : parseInstant(text);
   for (const block of plan.blocks) {
@@ -506,8 +574,7 @@ export async function executionContext(
             ids(expression).some((id) => {
               const query = queries.get(id);
               const horizon = query && measureHorizon(query, context);
-              const bounds =
-                query && windowAt(query, context, parseInstant(context.asOfInstant ?? ""));
+              const bounds = query && windowAt(query, context, asOfCutoff(context));
               if (horizon === undefined || bounds === undefined) return false;
               const at = toLocal(horizon, tz);
               const start = bounds.kind === "bounded" ? local(bounds.start) : undefined;
@@ -587,6 +654,17 @@ export interface RunOptions {
    * none. Defaults to false.
    */
   readsData?: boolean;
+  /**
+   * The ids of the only blocks to run and assemble, such as a page's map blocks for their checks.
+   * The as-of date and its checks still cover every block of the page. Defaults to every block.
+   */
+  blocks?: ReadonlySet<string>;
+}
+
+function onlyBlocks(plan: QueryPlan, ids: ReadonlySet<string>): QueryPlan {
+  const blocks = plan.blocks.filter((b) => ids.has(b.blockId));
+  const read = new Set(blocks.flatMap((b) => b.queryIds));
+  return { ...plan, blocks, queries: plan.queries.filter((q) => read.has(q.id)) };
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>
@@ -636,10 +714,11 @@ export async function runDashboardBindings(
   diagnostics.push(...resolved.diagnostics);
   const base = resolved.context;
   if (base === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const ran = options.blocks === undefined ? plan : onlyBlocks(plan, options.blocks);
   const contexts: ExecutionContext[] = bindingsList.map((bindings) => ({ ...base, bindings }));
   const outcomes: (QueryOutcome | undefined)[][] = [];
   const failed = new Set<number>();
-  for (const query of plan.queries) {
+  for (const query of ran.queries) {
     const live = contexts.map((context, at) => (failed.has(at) ? undefined : context));
     const outcome = await runQuery(executor, query, live);
     outcome.forEach((o, at) => {
@@ -648,16 +727,16 @@ export async function runDashboardBindings(
     outcomes.push(outcome);
   }
   const empties: (Record<string, number | null> | undefined)[] = [];
-  for (const query of plan.queries) empties.push(await emptyValues(executor, query, base));
-  const snapshots = await snapshotDays(plan, executor, base);
-  const markers = await snapshotMarkers(plan, executor, base);
+  for (const query of ran.queries) empties.push(await emptyValues(executor, query, base));
+  const snapshots = await snapshotDays(ran, executor, base);
+  const markers = await snapshotMarkers(ran, executor, base);
   const edges = readEdges(project);
   const out: { data?: DashboardData; diagnostics: Diagnostic[] }[] = [];
   for (const [at, context] of contexts.entries()) {
     const results = new Map<string, QueryResult>();
     const imprecise = new Map<string, Diagnostic>();
     let failed: { diagnostics: Diagnostic[] } | undefined;
-    for (const [q, query] of plan.queries.entries()) {
+    for (const [q, query] of ran.queries.entries()) {
       const outcome = outcomes[q]?.[at];
       if (outcome === undefined) continue;
       if ("error" in outcome) {
@@ -687,16 +766,16 @@ export async function runDashboardBindings(
       continue;
     }
     const textFit = options.textFit ?? true;
-    let assembled = assemble(project, plan, results, context, textFit);
+    let assembled = assemble(project, ran, results, context, textFit);
     for (let pass = 0; pass < 3 && assembled.others !== undefined; pass++) {
-      await foldExactly(executor, plan, results, assembled.others, context);
-      assembled = assemble(project, plan, results, context, textFit);
+      await foldExactly(executor, ran, results, assembled.others, context);
+      assembled = assemble(project, ran, results, context, textFit);
     }
     const data =
       assembled.data &&
       withReadDays(
         assembled.data,
-        plan,
+        ran,
         context,
         edges,
         (query) => queryBounds(query, context),
@@ -710,9 +789,9 @@ export async function runDashboardBindings(
       diagnostics: [
         ...diagnostics,
         ...(data && at === 0 ? matchDiagnostics(project, data) : []),
-        ...(data && at === 0 ? snapshotGaps(project, plan, data, context, snapshots) : []),
+        ...(data && at === 0 ? snapshotGaps(project, ran, data, context, snapshots) : []),
         ...imprecise.values(),
-        ...largeResults(project, dashboard, plan, results),
+        ...largeResults(project, dashboard, ran, results),
         ...assembled.diagnostics,
       ],
     });
@@ -894,8 +973,7 @@ function snapshotGaps(
   const queries = new Map(plan.queries.map((q) => [q.id, q]));
   const tz = context.timezone;
   const asOf = parseInstant(context.asOfInstant ?? "");
-  const ids = (e: MeasureExpression): string[] =>
-    e.op === "ref" ? [e.queryId] : [...ids(e.numerator), ...ids(e.denominator)];
+  const ids = (e: MeasureExpression): string[] => expressionRefs(e).map((ref) => ref.queryId);
   const out: Diagnostic[] = [];
   for (const block of data.blocks) {
     if (block.type !== "line" && block.type !== "area" && block.type !== "bar") continue;
@@ -930,7 +1008,7 @@ function snapshotGaps(
       buckets.forEach((bucket, i) => {
         if (i === 0 && clipped) return;
         const end = bucketEnd(bucket, grain);
-        if (end <= first || fromLocal(parseInstant(end), tz) > limit) return;
+        if (end <= first || boundInstant(end, tz) > limit) return;
         const inside = days.filter((d) => d >= bucket && d < end);
         const last = inside[inside.length - 1];
         if (last === undefined) missing.push(bucket);
@@ -1096,14 +1174,11 @@ function largeResults(
   for (const block of plan.blocks) {
     const found = new Map<string, number>();
     const visit = (expression: MeasureExpression) => {
-      if (expression.op === "divide") {
-        visit(expression.numerator);
-        visit(expression.denominator);
-        return;
-      }
-      for (const { metric, maxAbs } of results.get(expression.queryId)?.large ?? []) {
-        if (metric !== expression.metric) continue;
-        found.set(metric, Math.max(found.get(metric) ?? 0, maxAbs));
+      for (const ref of expressionRefs(expression)) {
+        for (const { metric, maxAbs } of results.get(ref.queryId)?.large ?? []) {
+          if (metric !== ref.metric) continue;
+          found.set(metric, Math.max(found.get(metric) ?? 0, maxAbs));
+        }
       }
     };
     for (const readings of [

@@ -32,6 +32,7 @@ import {
   appliedFilters,
   blockReach,
   type CombineData,
+  checkedOnce,
   type DashboardData,
   type DashboardExecutor,
   type DistinctSet,
@@ -69,6 +70,7 @@ import {
   type StagedSources,
   stateDir,
 } from "../../node/index.js";
+import { pageAnswers } from "../../query/page-answers.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
   checkReferences,
@@ -120,6 +122,8 @@ const MANIFEST = `${ASSET_DIR}/manifest.json`;
 const STATUS = `${ASSET_DIR}/status.json`;
 const BLOCKS_DIR = "_blocks";
 const SPLIT_MANIFEST = "split.json";
+/** answers.json beside split.json after a build with --split: pageAnswers of every page. */
+const PAGE_ANSWERS = "answers.json";
 
 export interface BuildDeps {
   createExecutor(options: {
@@ -458,6 +462,7 @@ async function buildOnce(
     const state = stateDir(ctx.root, ctx.io.env);
     await mkdir(state, { recursive: true });
     await writeFile(path.join(state, SPLIT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeFile(path.join(state, PAGE_ANSWERS), JSON.stringify(pageAnswers(project, pages)));
   }
 
   const report = createReport(diagnostics);
@@ -1132,7 +1137,7 @@ export async function runAll(
       databases,
       ...(databases.state === undefined ? {} : { state: databases.state }),
     }));
-  const crossed: Project = { ...project, crossfilter: true };
+  const crossed = checkedOnce({ ...project, crossfilter: true });
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();

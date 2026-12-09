@@ -86,13 +86,17 @@ jobs:
       NODE_VERSION: "lts/*"
     steps: *quick-steps
 
-  test-22-shard-1:
-    name: test (node 22, shard 1/5)
+  test-22-shards:
+    name: test (node 22, shard ${{ matrix.shard }}/3)
     if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       NODE_VERSION: "22"
-      SHARD: 1
+      SHARD: ${{ matrix.shard }}
     steps: &test-shard-steps
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -101,140 +105,56 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test --shard="$SHARD/5"
+      - run: pnpm test --shard="$SHARD/3"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: test-results-${{ github.job }}
+          name: test-results-${{ github.job }}-${{ env.SHARD }}
           path: node_modules/.vite/vitest/*/results.json
           if-no-files-found: ignore
           retention-days: 14
 
-  test-22-shard-2:
-    name: test (node 22, shard 2/5)
+  test-lts-shards:
+    name: test (node lts/*, shard ${{ matrix.shard }}/3)
     if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "22"
-      SHARD: 2
-    steps: *test-shard-steps
-
-  test-22-shard-3:
-    name: test (node 22, shard 3/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "22"
-      SHARD: 3
-    steps: *test-shard-steps
-
-  test-22-shard-4:
-    name: test (node 22, shard 4/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "22"
-      SHARD: 4
-    steps: *test-shard-steps
-
-  test-22-shard-5:
-    name: test (node 22, shard 5/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "22"
-      SHARD: 5
-    steps: *test-shard-steps
-
-  test-lts-shard-1:
-    name: test (node lts/*, shard 1/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       NODE_VERSION: "lts/*"
-      SHARD: 1
-    steps: *test-shard-steps
-
-  test-lts-shard-2:
-    name: test (node lts/*, shard 2/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "lts/*"
-      SHARD: 2
-    steps: *test-shard-steps
-
-  test-lts-shard-3:
-    name: test (node lts/*, shard 3/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "lts/*"
-      SHARD: 3
-    steps: *test-shard-steps
-
-  test-lts-shard-4:
-    name: test (node lts/*, shard 4/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "lts/*"
-      SHARD: 4
-    steps: *test-shard-steps
-
-  test-lts-shard-5:
-    name: test (node lts/*, shard 5/5)
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_VERSION: "lts/*"
-      SHARD: 5
+      SHARD: ${{ matrix.shard }}
     steps: *test-shard-steps
 
   test-22:
     name: test (node 22)
-    needs:
-      [
-        quick-22,
-        test-22-shard-1,
-        test-22-shard-2,
-        test-22-shard-3,
-        test-22-shard-4,
-        test-22-shard-5,
-      ]
+    needs: [quick-22, test-22-shards]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     env:
       FULL: ${{ github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' }}
       QUICK: ${{ needs.quick-22.result }}
-      SHARDS: ${{ needs.test-22-shard-1.result }} ${{ needs.test-22-shard-2.result }} ${{ needs.test-22-shard-3.result }} ${{ needs.test-22-shard-4.result }} ${{ needs.test-22-shard-5.result }}
+      SHARDS: ${{ needs.test-22-shards.result }}
     steps: &test-gate-steps
       - name: Require the full suite in the merge queue, the quick suite on pull requests
         run: |
           echo "full: $FULL, quick: $QUICK, shards: $SHARDS"
           if [ "$FULL" = true ]; then
-            test "$SHARDS" = "success success success success success"
+            test "$SHARDS" = success
           else
             test "$QUICK" = success
           fi
 
   test-lts:
     name: test (node lts/*)
-    needs:
-      [
-        quick-lts,
-        test-lts-shard-1,
-        test-lts-shard-2,
-        test-lts-shard-3,
-        test-lts-shard-4,
-        test-lts-shard-5,
-      ]
+    needs: [quick-lts, test-lts-shards]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     env:
       FULL: ${{ github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' }}
       QUICK: ${{ needs.quick-lts.result }}
-      SHARDS: ${{ needs.test-lts-shard-1.result }} ${{ needs.test-lts-shard-2.result }} ${{ needs.test-lts-shard-3.result }} ${{ needs.test-lts-shard-4.result }} ${{ needs.test-lts-shard-5.result }}
+      SHARDS: ${{ needs.test-lts-shards.result }}
     steps: *test-gate-steps
 
   databases:
@@ -279,54 +199,15 @@ jobs:
       HM_TEST_MYSQL_URL: host=127.0.0.1 port=3306 user=root password=hatchmark database=shop
       TZ: UTC
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-config.test.ts packages/hatchmark/test/node/pushdown.test.ts packages/hatchmark/test/node/database-lock.test.ts packages/hatchmark/test/node/sql-metric-sources.test.ts packages/hatchmark/test/node/glob-root.test.ts packages/hatchmark/test/node/state-dir.test.ts
-      - name: MySQL suites on MariaDB
-        run: env -u HM_TEST_POSTGRES_URL HM_TEST_MYSQL_URL="host=127.0.0.1 port=3307 user=root password=hatchmark database=shop" pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-lock.test.ts
-
-  sqlserver:
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      HM_TEST_SQLSERVER_URL: Server=127.0.0.1,1433;Database=shop;User Id=sa;Password=Hatchmark-ci-2026!;TrustServerCertificate=yes
-      TZ: UTC
-    steps:
       - name: Start SQL Server 2022
         run: |
-          docker run -d --name mssql -p 1433:1433 -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Hatchmark-ci-2026!" mcr.microsoft.com/mssql/server@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f
+          docker run -d --name mssql -p 1433:1433 -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Hatchmark-ci-2026!" mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd
           for i in $(seq 1 60); do
             docker exec mssql /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "Hatchmark-ci-2026!" -Q "CREATE DATABASE shop" && exit 0
             sleep 2
           done
           docker logs mssql
           exit 1
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run --no-file-parallelism packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/sqlserver.test.ts packages/hatchmark/test/node/sqlserver-adversarial.test.ts packages/hatchmark/test/node/sqlserver-query-shapes.test.ts packages/hatchmark/test/node/database-lock.test.ts
-
-  object-storage:
-    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      HM_TEST_S3_ENDPOINT: 127.0.0.1:7070
-      HM_TEST_S3_KEY_ID: hatchmark
-      HM_TEST_S3_SECRET: hatchmark-secret
-      HM_TEST_GCS_ENDPOINT: 127.0.0.1:4443
-      # Azurite's documented development account and key.
-      HM_TEST_AZURE_CONNECTION: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;
-      TZ: UTC
-    steps:
       - name: Start the S3, GCS and Azure emulators
         run: |
           docker run -d -p 7070:7070 -e ROOT_ACCESS_KEY=hatchmark -e ROOT_SECRET_KEY=hatchmark-secret --entrypoint sh versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5 -c 'mkdir -p /data && exec versitygw posix /data'
@@ -342,7 +223,24 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run packages/hatchmark/test/node/object-storage
+      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-config.test.ts packages/hatchmark/test/node/pushdown.test.ts packages/hatchmark/test/node/database-lock.test.ts packages/hatchmark/test/node/sql-metric-sources.test.ts packages/hatchmark/test/node/glob-root.test.ts packages/hatchmark/test/node/state-dir.test.ts packages/hatchmark/test/node/mcp-sources.test.ts packages/hatchmark/test/node/mcp-sources.adversarial.test.ts
+      - name: MySQL suites on MariaDB
+        run: env -u HM_TEST_POSTGRES_URL HM_TEST_MYSQL_URL="host=127.0.0.1 port=3307 user=root password=hatchmark database=shop" pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts packages/hatchmark/test/node/database-lock.test.ts
+      - name: SQL Server suites
+        if: ${{ !cancelled() }}
+        env:
+          HM_TEST_SQLSERVER_URL: Server=127.0.0.1,1433;Database=shop;User Id=sa;Password=Hatchmark-ci-2026!;TrustServerCertificate=yes
+        run: env -u HM_TEST_POSTGRES_URL -u HM_TEST_MYSQL_URL pnpm vitest run --no-file-parallelism packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/sqlserver.test.ts packages/hatchmark/test/node/sqlserver-adversarial.test.ts packages/hatchmark/test/node/sqlserver-query-shapes.test.ts packages/hatchmark/test/node/database-lock.test.ts
+      - name: Object storage suites
+        if: ${{ !cancelled() }}
+        env:
+          HM_TEST_S3_ENDPOINT: 127.0.0.1:7070
+          HM_TEST_S3_KEY_ID: hatchmark
+          HM_TEST_S3_SECRET: hatchmark-secret
+          HM_TEST_GCS_ENDPOINT: 127.0.0.1:4443
+          # Azurite's documented development account and key.
+          HM_TEST_AZURE_CONNECTION: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;
+        run: env -u HM_TEST_POSTGRES_URL -u HM_TEST_MYSQL_URL pnpm vitest run packages/hatchmark/test/node/object-storage
 
   docker:
     name: docker (${{ matrix.arch }})

@@ -95,9 +95,19 @@ import {
   resolveGrain,
 } from "../spec/units.js";
 import { cellUnscaled, decimalNumber, floatSum } from "./decimal.js";
+import { evaluateExpression, expressionRefs } from "./expression.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
-import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
+import {
+  dayAtOrAfter,
+  firstAtWall,
+  formatInstant,
+  formatWall,
+  lastWallBefore,
+  parseInstant,
+  startsLocalDay,
+  toLocal,
+} from "./instants.js";
 import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
@@ -122,6 +132,7 @@ import {
   measureHorizon,
   NAMED,
   nextDay,
+  pageCutoff,
   pageHorizon,
   periodWindows,
   previousDay,
@@ -194,20 +205,29 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
   const raw = new Map<string, AmongKey[][]>();
   const nonFinite = new Set<string>();
   const merged = new Set<string>();
+  const nonFiniteByRow = new Map<number, NonNullable<QueryResult["nonFinite"]>>();
+  for (const cell of result.nonFinite ?? []) {
+    const cells = nonFiniteByRow.get(cell.row);
+    if (cells === undefined) nonFiniteByRow.set(cell.row, [cell]);
+    else cells.push(cell);
+  }
   result.rows.forEach((row, i) => {
     const set = result.groupingSet?.[i] ?? 0;
     const values = row.slice(0, dims).map(toKey);
     const key = rowKey(set, values);
     if (rows.has(key)) merged.add(key);
     rows.set(key, row);
-    keys.set(set, [...(keys.get(set) ?? []), values]);
+    const setKeys = keys.get(set);
+    if (setKeys === undefined) keys.set(set, [values]);
+    else setKeys.push(values);
     const held: AmongKey[] = [...values];
-    for (const cell of result.nonFinite ?? []) {
-      if (cell.row !== i) continue;
+    for (const cell of nonFiniteByRow.get(i) ?? []) {
       if (cell.column < dims) held[cell.column] = { double: cell.value };
       else nonFinite.add(JSON.stringify([key, result.columns[cell.column]?.name]));
     }
-    raw.set(key, [...(raw.get(key) ?? []), held]);
+    const heldKeys = raw.get(key);
+    if (heldKeys === undefined) raw.set(key, [held]);
+    else heldKeys.push(held);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
   const exact = new Map<string, Exact>();
@@ -277,6 +297,12 @@ function exactDecimal(value: number): Exact | undefined {
 interface Exact {
   unscaled: bigint;
   scale: number;
+}
+
+function addDecimals(parts: readonly Exact[]): Exact {
+  const scale = Math.max(0, ...parts.map((p) => p.scale));
+  const unscaled = parts.reduce((sum, p) => sum + p.unscaled * 10n ** BigInt(scale - p.scale), 0n);
+  return { unscaled, scale };
 }
 
 function exactSum(
@@ -384,10 +410,11 @@ function compareValues(a: Value, b: Value, order: "asc" | "desc"): number {
 const wallAt = (bound: string, timezone: string) =>
   formatWall(toLocal(parseInstant(bound), timezone));
 
-const atMidnight = (wall: string) => wall.endsWith("T00:00:00.000000");
+const atMidnight = (bound: string, timezone: string) =>
+  startsLocalDay(parseInstant(bound), timezone);
 
-const dayEnding = (wall: string) =>
-  atMidnight(wall) ? wall.slice(0, 10) : nextDay(wall.slice(0, 10));
+const dayEnding = (bound: string, timezone: string) =>
+  formatWall(dayAtOrAfter(parseInstant(bound), timezone)).slice(0, 10);
 
 function asOfTime(
   context: ExecutionContext,
@@ -405,11 +432,11 @@ function span(bounds: WindowBounds | undefined, timezone: string): DateSpan | un
   const { start, end } = bounds;
   const startWall = start.endsWith("Z") ? wallAt(start, timezone) : undefined;
   const endWall = end.endsWith("Z") ? wallAt(end, timezone) : undefined;
-  const startAt = startWall !== undefined && !atMidnight(startWall) ? startWall : undefined;
-  const endAt = endWall !== undefined && !atMidnight(endWall) ? endWall : undefined;
+  const startAt = startWall !== undefined && !atMidnight(start, timezone) ? startWall : undefined;
+  const endAt = endWall !== undefined && !atMidnight(end, timezone) ? endWall : undefined;
   return {
     start: startWall === undefined ? start : startWall.slice(0, 10),
-    end: endWall === undefined ? end : dayEnding(endWall),
+    end: endWall === undefined ? end : dayEnding(end, timezone),
     ...(startAt !== undefined ? { startAt } : {}),
     ...(endAt !== undefined ? { endAt } : {}),
   };
@@ -428,9 +455,7 @@ function throughOf(
 }
 
 function refs(expression: MeasureExpression): string[] {
-  return expression.op === "ref"
-    ? [expression.queryId]
-    : [...refs(expression.numerator), ...refs(expression.denominator)];
+  return expressionRefs(expression).map((ref) => ref.queryId);
 }
 
 class Assembler {
@@ -533,6 +558,13 @@ class Assembler {
       if (present.length === 0) return null;
       if (reaggregate === "min") return present.reduce((m, v) => Math.min(m, v));
       if (reaggregate === "max") return present.reduce((m, v) => Math.max(m, v));
+      const cells = keys.flatMap((key, i) =>
+        values[i] === null || filled[i] ? [] : [indexed.exact.get(JSON.stringify([key, id]))],
+      );
+      if (cells.every((cell) => cell !== undefined)) {
+        const total = addDecimals(cells);
+        return decimalNumber(total.unscaled, total.scale);
+      }
       const sum = present.reduce((total, v) => total + v, 0);
       return Number.isFinite(sum) ? sum : exactly();
     };
@@ -548,23 +580,11 @@ class Assembler {
     exact?: { window?: Scope },
   ): Value {
     if (expression === undefined) return null;
-    if (expression.op === "ref") {
-      const keys = rows.map((k) => rowKey(set, k));
-      return this.measureOver(
-        expression.queryId,
-        expression.metric,
-        keys,
-        true,
-        false,
-        rows,
-        set,
-        exact,
-      );
-    }
-    return divide(
-      this.fold(expression.numerator, set, rows, exact),
-      this.fold(expression.denominator, set, rows, exact),
-    );
+    const keys = rows.map((k) => rowKey(set, k));
+    return evaluateExpression(expression, (ref) => {
+      const value = this.measureOver(ref.queryId, ref.metric, keys, true, false, rows, set, exact);
+      return this.exactMeasure(ref.queryId, ref.metric, keys, value) ?? value;
+    });
   }
 
   evaluate(
@@ -574,13 +594,43 @@ class Assembler {
     parts = false,
   ): Value {
     if (expression === undefined) return null;
-    if (expression.op === "ref") {
-      return this.measure(expression.queryId, expression.metric, rowKey(set, keys), parts);
+    const key = rowKey(set, keys);
+    return evaluateExpression(expression, (ref) => {
+      const value = this.measure(ref.queryId, ref.metric, key, parts);
+      return this.exactMeasure(ref.queryId, ref.metric, [key], value) ?? value;
+    });
+  }
+
+  /**
+   * The exact decimal of a summed integer or DECIMAL measure over rows, from the cells the query
+   * returned, when it rounds to value; undefined when any counted cell has no exact decimal.
+   */
+  private exactMeasure(
+    queryId: string,
+    metric: string,
+    keys: readonly string[],
+    value: Value,
+  ): Exact | undefined {
+    if (value === null) return undefined;
+    const indexed = this.queries.get(queryId);
+    const measure = indexed?.query.measures.find((m) => m.metric === metric);
+    if (indexed === undefined || measure?.combine.op !== "identity") return undefined;
+    const id = measure.combine.component;
+    const reaggregate = measure.components.find((c) => c.id === id)?.reaggregate;
+    if (keys.length > 1 && reaggregate !== "sum") return undefined;
+    const at = indexed.components.get(id);
+    const rowsAt = measure.rows === undefined ? undefined : indexed.components.get(measure.rows);
+    const cells: Exact[] = [];
+    for (const key of keys) {
+      const row = indexed.rows.get(key);
+      if (row === undefined || (rowsAt !== undefined && row[rowsAt] === 0)) continue;
+      if (at === undefined || row[at] === null) continue;
+      const cell = indexed.exact.get(JSON.stringify([key, id]));
+      if (cell === undefined) return undefined;
+      cells.push(cell);
     }
-    return divide(
-      this.evaluate(expression.numerator, set, keys, parts),
-      this.evaluate(expression.denominator, set, keys, parts),
-    );
+    const { unscaled, scale } = addDecimals(cells);
+    return decimalNumber(unscaled, scale) === value ? { unscaled, scale } : undefined;
   }
 
   bounds(expression: MeasureExpression | undefined): WindowBounds | undefined {
@@ -628,7 +678,7 @@ class Assembler {
       if (query?.window.shift !== "none") continue;
       const range = queryRange(query, this.context);
       if (typeof range !== "object" || !("start" in range)) continue;
-      const end = windowAt(query, this.context, page)?.end;
+      const end = windowAt(query, this.context, pageCutoff(this.context))?.end;
       if (end === undefined || end === windowAt(query, this.context, undefined)?.end) continue;
       const stop = boundInstant(end, this.context.timezone);
       if (at !== undefined && stop < at) at = stop;
@@ -678,6 +728,14 @@ class Assembler {
     return { ...series, values, ...(partial.length > 0 ? { partial } : {}) };
   }
 
+  /** Whether nothing at or after a wall time is read before a horizon wall time, a skipped hour included. */
+  private atOrPast(wall: bigint, horizon: bigint): boolean {
+    if (wall >= horizon) return true;
+    if (horizon - wall >= DAY_NS) return false;
+    const { timezone } = this.context;
+    return toLocal(firstAtWall(wall, timezone), timezone) >= horizon;
+  }
+
   /**
    * What a time series reads of each bucket [start, end), in local wall-clock nanoseconds: from a
    * clipped window start or the bucket start, to the measure's horizon or the bucket end; null for
@@ -700,7 +758,7 @@ class Assembler {
       const from = index === 0 && clip !== undefined && clip > start ? clip : start;
       if (
         horizon !== undefined &&
-        from >= horizon &&
+        this.atOrPast(from, horizon) &&
         !(lastRead !== undefined && lastRead >= from)
       ) {
         return null;
@@ -739,7 +797,8 @@ class Assembler {
       const bucket = axis.buckets[i] ?? "";
       const from = i === 0 && axis.window.start > bucket ? axis.window.start : bucket;
       return horizons.every(
-        (h) => h !== undefined && parseInstant(from) >= toLocal(h, this.context.timezone),
+        (h) =>
+          h !== undefined && this.atOrPast(parseInstant(from), toLocal(h, this.context.timezone)),
       );
     };
     const empty = (i: number) => hidden.every((s) => s.values[i] === null);
@@ -792,7 +851,7 @@ class Assembler {
   timeAxis(expressions: (MeasureExpression | undefined)[], grain: ResolvedGrain): TimeAxis {
     const query = expressions[0] && this.queries.get(refs(expressions[0])[0] ?? "")?.query;
     const { timezone } = this.context;
-    const bounds = query && windowAt(query, this.context, pageHorizon(this.context));
+    const bounds = query && windowAt(query, this.context, pageCutoff(this.context));
     const window = span(bounds, timezone);
     if (window !== undefined) {
       return {
@@ -807,7 +866,10 @@ class Assembler {
       .filter((k): k is string => typeof k === "string");
     const last = [this.context.asOf, ...observed].sort().at(-1) ?? this.context.asOf;
     const endWall = bounds?.end?.endsWith("Z") ? wallAt(bounds.end, timezone) : undefined;
-    const end = endWall === undefined ? (bounds?.end ?? nextDay(last)) : dayEnding(endWall);
+    const end =
+      endWall === undefined || bounds?.end === undefined
+        ? (bounds?.end ?? nextDay(last))
+        : dayEnding(bounds.end, timezone);
     const start = observed[0] ?? end;
     const buckets = timeBuckets(start, end, grain);
     return {
@@ -817,7 +879,9 @@ class Assembler {
       window: {
         start: buckets[0] ?? start,
         end,
-        ...(endWall !== undefined && !atMidnight(endWall) ? { endAt: endWall } : {}),
+        ...(endWall !== undefined && bounds?.end !== undefined && !atMidnight(bounds.end, timezone)
+          ? { endAt: endWall }
+          : {}),
       },
     };
   }
@@ -1197,12 +1261,7 @@ class Assembler {
         : resolveRange(
             range,
             "none",
-            completeAsOf(
-              range,
-              this.context.asOf,
-              pageHorizon(this.context),
-              this.context.timezone,
-            ),
+            completeAsOf(range, this.context.asOf, pageCutoff(this.context), this.context.timezone),
             this.plan.anchors,
           );
     if (range === "all_time" || base?.kind !== "bounded") return none;
@@ -1872,12 +1931,7 @@ class Assembler {
           compareKey(x.value, y.value, this.compareText, this.numeric(expressions)[dims]),
       )
       .map(({ value }) => value);
-    const leaves = (e: MeasureExpression | undefined): { queryId: string; metric: string }[] =>
-      e === undefined
-        ? []
-        : e.op === "ref"
-          ? [e]
-          : [...leaves(e.numerator), ...leaves(e.denominator)];
+    const leaves = (e: MeasureExpression | undefined) => (e === undefined ? [] : expressionRefs(e));
     const foldable = expressions.every((e) =>
       leaves(e).every(({ queryId, metric }) =>
         (
@@ -2829,14 +2883,25 @@ class Assembler {
       for (const m of block.metrics) values[m] = get(m);
       return { keys, ...extra, values, ...(percent.length > 0 ? { share: shares(values) } : {}) };
     };
-    const leaves = this.keys(
-      filled.map((m) => plan.measures[m]),
-      0,
-    ).map((keys) => row(keys, (m) => value(m, 0, keys)));
-    if (totalSet >= 0) this.checkAdditive(block, common.id, leaves, totals);
-
     const sort = block.sort ?? { by: block.metrics[0] ?? "", order: "desc" as const };
     const column = block.by.indexOf(sort.by);
+    const additive =
+      totalSet >= 0 ? block.metrics.filter((m) => this.additiveSql(m) !== undefined) : [];
+    const ranked = [
+      ...new Set([
+        ...(column < 0 && block.metrics.includes(sort.by) ? [sort.by] : []),
+        ...additive,
+      ]),
+    ];
+    const leaves: TableRow[] = this.keys(
+      filled.map((m) => plan.measures[m]),
+      0,
+    ).map((keys) => ({
+      keys,
+      values: Object.fromEntries(ranked.map((m) => [m, value(m, 0, keys)])),
+    }));
+    if (totalSet >= 0) this.checkAdditive(block, common.id, leaves, totals);
+
     const numeric = this.numeric(filled.map((m) => plan.measures[m]));
     const order = (a: TableRow, b: TableRow): number =>
       (column >= 0
@@ -2900,7 +2965,9 @@ class Assembler {
         .flatMap((g) => [g.subtotal, ...nest(g.members, g.keys)]);
     };
     const subtotals = block.subtotals === true && width > 1;
-    const rows = subtotals ? nest(leaves, []) : cut(leaves, []);
+    const rows = (subtotals ? nest(leaves, []) : cut(leaves, [])).map((r) =>
+      r.kind === undefined ? row(r.keys, (m) => value(m, 0, r.keys)) : r,
+    );
     const scopes = block.metrics.map((m) => {
       const bounds = this.bounds(plan.measures[m]);
       const end =
@@ -2971,6 +3038,8 @@ class Assembler {
       sort,
       ...(block.bars !== undefined && block.bars.length > 0 ? { bars: block.bars } : {}),
       ...(block.overflow !== undefined ? { overflow: block.overflow } : {}),
+      ...(block.rowsPerPage !== undefined ? { rowsPerPage: block.rowsPerPage } : {}),
+      ...(block.search === true ? { search: true } : {}),
       rows,
       ...(texts.length > 0 ? { textOrder: texts } : {}),
       rowCount: leaves.length,
@@ -3315,6 +3384,11 @@ class Assembler {
     };
   }
 
+  private additiveSql(name: string) {
+    const file = this.project.metrics.get(name);
+    return file?.spec?.type === "sql" && file.spec.additive ? file : undefined;
+  }
+
   private checkAdditive(
     block: Block & { type: "table" },
     id: string,
@@ -3322,8 +3396,8 @@ class Assembler {
     totals: Record<string, Value>,
   ): void {
     for (const name of block.metrics) {
-      const file = this.project.metrics.get(name);
-      if (file?.spec?.type !== "sql" || !file.spec.additive) continue;
+      const file = this.additiveSql(name);
+      if (file === undefined) continue;
       const total = totals[name] ?? null;
       const sum = rows.reduce((acc, row) => acc + (row.values[name] ?? 0), 0);
       if (total === null || Math.abs(sum - total) <= 1e-9 * Math.max(1, Math.abs(total))) continue;
@@ -3387,7 +3461,7 @@ function namedWindows(
   compare: Comparison,
   context: ExecutionContext,
 ): ReturnType<typeof periodWindows> {
-  const ended = periodWindows(range, compare, context, pageHorizon(context));
+  const ended = periodWindows(range, compare, context, pageCutoff(context));
   return ended.current?.kind === "bounded" && ended.current.start === ended.current.end
     ? periodWindows(range, compare, context, undefined)
     : ended;
@@ -3618,6 +3692,7 @@ export function assembleWith(
     const common: Common = {
       id: blockPlan.blockId,
       ...(block.title === undefined ? {} : { title: block.title }),
+      ...("subtitle" in block && block.subtitle !== undefined ? { subtitle: block.subtitle } : {}),
       ...(blockPlan.title ? { titleValues: assembler.referenceValues(blockPlan.title) } : {}),
       span: block.span ?? (block.type === "kpi" ? 3 : 12),
       ...("height" in block && block.height !== undefined ? { height: block.height } : {}),
@@ -3712,7 +3787,7 @@ export function assembleWith(
     project: config.name ?? "",
     ...(dated ? { asOf: context.asOf } : {}),
     ...(through === undefined ? {} : { asOfTime: through }),
-    horizons: context.horizons ?? [],
+    horizons: (context.horizons ?? []).map(({ date: _, ...h }) => h),
     period: {
       range: period.range,
       compare: period.compare,

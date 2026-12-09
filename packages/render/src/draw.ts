@@ -1,5 +1,11 @@
 import { barHeight, renderBar } from "./bar.js";
-import { type ChartSize, isNumber, metricOf, type RenderContext } from "./chart.js";
+import {
+  type ChartSize,
+  isNumber,
+  metricOf,
+  type RenderContext,
+  resolveSubtitle,
+} from "./chart.js";
 import type {
   BarData,
   BlockData,
@@ -1201,7 +1207,10 @@ function tableDrawList(block: TableData, ctx: RenderContext): TableDrawList {
       rows.push({ kind, ...(level ? { level: Number(level) } : {}), cells: padded });
     }
   }
-  const notes = findAll(root, (n) => classes(n).includes("hm-table-note")).map((n) => textOf(n));
+  const notes = findAll(
+    root,
+    (n) => classes(n).includes("hm-table-note") && n.attrs.hidden === undefined,
+  ).map((n) => textOf(n));
   return { type: "table", columns, rows, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
 }
 
@@ -1343,7 +1352,10 @@ export function cardHeading(
     block.type === "table"
   )
     return blockHeading(block, ctx);
-  return { title: block.title ?? (block.type === "text" ? "" : block.id), subtitle: "" };
+  return {
+    title: block.title ?? (block.type === "text" ? "" : block.id),
+    subtitle: block.type === "text" ? "" : resolveSubtitle(block.subtitle, ""),
+  };
 }
 
 /**

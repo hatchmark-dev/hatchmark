@@ -107,6 +107,12 @@ function filterColumnsMissingFromMetricSources(
   return out;
 }
 
+function withoutNav(config: Project["config"]): Project["config"] {
+  if (config.spec?.nav === undefined) return config;
+  const { nav: _, ...spec } = config.spec;
+  return { ...config, spec };
+}
+
 /**
  * The query as a dashboard: one KPI block per metric for single values, a line block for a series,
  * a table block for groups. The dashboard reads the query's period and, with "dashboard", that
@@ -362,6 +368,7 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
   return {
     project: {
       ...project,
+      config: withoutNav(project.config),
       dashboards: new Map([[QUERY_DASHBOARD, parsed]]),
       segments,
     },

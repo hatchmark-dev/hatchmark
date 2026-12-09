@@ -11,6 +11,9 @@ Full reference: `hatchmark docs dashboards`. Schema: `hatchmark schema dashboard
   `bar`, `table`, `scatter` and `map`; each has its own page, such as `hatchmark docs kpi` or
   `hatchmark docs table`.
 - Blocks name metrics by file name; `by` and `split` name source columns.
+- A table with many rows: `limit` with `other: true` keeps the top rows and folds the rest into
+  one row; `rowsPerPage: 25` splits the rows into pages and `search: true` adds a search box over
+  the group values. The total row always covers every row. See `hatchmark docs table#long-tables`.
 - A block `title` states the finding; Hatchmark adds a subtitle that says what is measured.
 - Match the headline to the question. A KPI computes its metric over the page's whole range, so
   under `last_12_months` a sum is a 12-month total and an average is the 12-month average. A chart's

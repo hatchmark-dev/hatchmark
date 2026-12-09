@@ -1,6 +1,12 @@
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
-import { type Geographies, isNumber, metricOf, type RenderContext } from "./chart.js";
+import {
+  type Geographies,
+  isNumber,
+  metricOf,
+  type RenderContext,
+  resolveSubtitle,
+} from "./chart.js";
 import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import type {
   BarData,
@@ -300,7 +306,10 @@ export function blockHeading(
     const subtitle = [block.title ? what : undefined, span].filter(Boolean).join(", ");
     return {
       title: block.title ?? what,
-      subtitle: subtitle.charAt(0).toUpperCase() + subtitle.slice(1),
+      subtitle: resolveSubtitle(
+        block.subtitle,
+        subtitle.charAt(0).toUpperCase() + subtitle.slice(1),
+      ),
     };
   }
   if (isPie(block)) {
@@ -313,7 +322,10 @@ export function blockHeading(
     const subtitle = [what, span, extra].filter((p) => p !== undefined).join(", ");
     return {
       title: block.title ?? what,
-      subtitle: block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+      subtitle: resolveSubtitle(
+        block.subtitle,
+        block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+      ),
     };
   }
   const measured = metricLabels(
@@ -346,7 +358,10 @@ export function blockHeading(
   const subtitle = [what, span, extra].filter((p) => p !== undefined).join(", ");
   return {
     title: block.title ?? what,
-    subtitle: block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      block.title ? subtitle : [span, extra].filter(Boolean).join(", "),
+    ),
   };
 }
 
@@ -406,9 +421,10 @@ function scatterHeading(
   const extra = [span, limited, missing].filter((p) => p !== undefined);
   return {
     title: block.title ?? what,
-    subtitle: (block.title ? [what, ...extra] : extra)
-      .join(", ")
-      .replace(/^./, (c) => c.toUpperCase()),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      (block.title ? [what, ...extra] : extra).join(", ").replace(/^./, (c) => c.toUpperCase()),
+    ),
   };
 }
 
@@ -703,7 +719,10 @@ function card(
         ? facetBody(block, ctx, title, rowHeight, slot.outerWidths)
         : chartBody(block, ctx, title, rowHeight, slot);
   if (block.type === "table") {
-    const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download CSV of ${esc(title)}" hidden>Download CSV</button>`;
+    const csv = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download CSV of ${esc(title)}" hidden>Download CSV</button>`;
+    const download = block.search
+      ? `<div class="hm-table-tools"><input type="search" class="hm-tsearch" data-hm-search="${esc(block.id)}" placeholder="Search" aria-label="Search the rows of ${esc(title)}" autocomplete="off" spellcheck="false" hidden>${csv}</div>`
+      : csv;
     return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</div>${download}</header>${body}</section>`;
   }
   return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}${unfilteredNote(block)}</header>${body}</section>`;
@@ -1197,6 +1216,8 @@ export interface PageFeatures {
   pages?: boolean;
   /** Some time chart can be zoomed. */
   zoom?: boolean;
+  /** Some table has a search box or pages. */
+  tableTools?: boolean;
   /** The page sits beside the navigation sidebar, so it uses NAV_LAYOUTS. */
   nav?: boolean;
   facets?: boolean;
@@ -1239,6 +1260,7 @@ export function pageStyles(
     freshness = false,
     pages = false,
     zoom = false,
+    tableTools = false,
     nav = false,
     facets = false,
     notes = false,
@@ -1340,7 +1362,14 @@ export function pageStyles(
     `.hm-more-cue{display:none}@media screen{section.hm-table{position:relative}.hm-more-cue:not([hidden]){position:absolute;z-index:4;display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin:0;padding:0;translate:-100% -50%;color:var(--hm-text-muted);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:50%;box-shadow:var(--hm-shadow);cursor:pointer}.hm-more-cue:hover{color:var(--hm-text)}section.hm-table:has(.hm-table-wrap:focus-visible,.hm-table-wrap :focus-visible) .hm-more-cue{display:none}.hm-table-wrap.hm-more:not(:focus-visible,:has(:focus-visible,.hm-winw:hover,.hm-open)){mask-image:linear-gradient(to left,transparent,#000 48px)}.hm-sx .hm-table tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-sx.hm-tall .hm-table thead tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-sx.hm-tall .hm-table tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}}`,
     `.hm-table-wrap{scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}.hm-tall.hm-grow{max-height:none;margin-right:0;padding-right:0}.hm-table .hm-key span.hm-m,.hm-table .hm-key span.hm-ohead{display:none}.hm-table tr[data-hm-solo]{display:none}.hm-table .hm-subtotal>*,.hm-table tr[data-hm-lead]>*{border-top:1px solid var(--hm-border)}.hm-table .hm-subtotal>*{font-weight:500}.hm-table .hm-other{color:var(--hm-text-muted)}.hm-track{position:relative}.hm-zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--hm-baseline)}`,
     `.hm-csv{flex:none;font:inherit;${typeCss(theme.type.label)};padding:3px 10px;border:1px solid var(--hm-border);border-radius:${theme.radius.control}px;background:var(--hm-card-alt);color:var(--hm-text-muted);cursor:pointer}.hm-csv:hover{color:var(--hm-text)}.hm-csv:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}.hm-csv[hidden]{display:none}`,
-    `@media print{.hm-tall{max-height:none;overflow:visible}.hm-grow th,.hm-grow td{transform:none!important}.hm-csv{display:none}}`,
+    ...(tableTools
+      ? [
+          `.hm-table-tools{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}.hm-tsearch{box-sizing:border-box;width:180px;min-width:0;height:24px;font:inherit;${sizeCss(theme.type.label)};padding:3px 8px;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.control}px}.hm-tsearch::placeholder{color:var(--hm-text-subtle);opacity:1}.hm-tsearch:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0}.hm-tsearch::-webkit-search-cancel-button{filter:grayscale(1)}.hm-tsearch[hidden],.hm-pager[hidden],.hm-table tr[data-hm-miss]{display:none}`,
+          `.hm-pager{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:8px}.hm-pager-at{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);margin-right:8px}.hm-step{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:28px;height:28px;padding:0}.hm-step:disabled{cursor:default;opacity:.5}@media screen{.hm-table tr[data-hm-off]{display:none}}`,
+          `@container hm ${edges.below(600)}{.hm-table-tools{flex:1 1 100%}.hm-tsearch{flex:1;height:32px;font-size:16px;line-height:22px}.hm-table-tools .hm-csv,.hm-step{height:32px}.hm-step{width:32px}}`,
+        ]
+      : []),
+    `@media print{.hm-tall{max-height:none;overflow:visible}.hm-grow th,.hm-grow td{transform:none!important}.hm-csv${tableTools ? ",.hm-tsearch,.hm-pager" : ""}{display:none}}`,
     `.hm-footer{display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;padding-top:4px}`,
     ...(freshness
       ? [
@@ -1511,7 +1540,7 @@ function printStyles(theme: Theme, light: string, root: ThemeRoot): string {
     `.hm-header,.hm-card,.hm-strip,.hm-group-card,.hm-kpi,.hm-table tr{break-inside:avoid}.hm-root h2{break-after:avoid}`,
     `.hm-tip,.hm-hover{display:none!important}.hm-table-wrap{overflow:visible}.hm-table thead .hm-sort{display:contents}`,
     `.hm-table tr>:first-child,.hm-table thead th,.hm-tall tfoot th,.hm-tall tfoot td{position:static}.hm-table tfoot{display:table-row-group}.hm-tall thead th{border-bottom:1px solid var(--hm-border-strong);box-shadow:none}.hm-tall tfoot th,.hm-tall tfoot td{border-top:1px solid var(--hm-border-strong);box-shadow:none}`,
-    `.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:8px}.hm-header-side{display:block;text-align:left;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-header-side>*{display:inline}.hm-header-side button{display:contents}.hm-header-side *{white-space:normal}.hm-header-side>:not(:last-child)::after{content:"\\00A0\\00B7\\00A0\\200B";color:var(--hm-text-subtle)}`,
+    `.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:8px}.hm-header-side{display:block;text-align:left;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-header-side>:not(.hm-sr,[hidden]){display:inline}.hm-header-side button{display:contents}.hm-header-side *{white-space:normal}.hm-header-side>:not(.hm-sr,[hidden]):has(~:not(.hm-sr,[hidden]))::after{content:"\\00A0\\00B7\\00A0\\200B";color:var(--hm-text-subtle)}`,
     `.hm-period-panel,.hm-period-icon,.hm-chip-box,.hm-caret,.hm-seg button:not([aria-checked=true]),.hm-chip:not([aria-pressed=true]){display:none!important}`,
     `.hm-period-button,.hm-seg,.hm-seg button[aria-checked=true],.hm-chips,.hm-chip[aria-pressed=true]{${plain};${sizeCss(theme.type.caption)};gap:0}.hm-period-button{gap:4px}.hm-period-button .hm-period-dates::before{content:" ("}.hm-period-button .hm-period-dates::after{content:")"}`,
     `.hm-chip[aria-pressed=true]:has(~.hm-chip[aria-pressed=true])::after{content:", "}.hm-chips:not(:has([aria-pressed=true]))::before{content:"All " attr(aria-label)}`,
@@ -1802,6 +1831,9 @@ export function blockFeatures(data: DashboardData): PageFeatures {
     funnels: data.blocks.some((b) => b.type === "funnel"),
     heatmaps: data.blocks.some((b) => b.type === "heatmap"),
     zoom: data.blocks.some(zoomable),
+    tableTools: data.blocks.some(
+      (b) => b.type === "table" && (b.search === true || b.rowsPerPage !== undefined),
+    ),
     facets: data.blocks.some(
       (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
     ),

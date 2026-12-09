@@ -1,4 +1,4 @@
-import { isNumber, lowerFirst, metricOf, type RenderContext } from "./chart.js";
+import { isNumber, lowerFirst, metricOf, type RenderContext, resolveSubtitle } from "./chart.js";
 import type { BarListData } from "./compiler/dashboard-data.js";
 import { formatSpan, formatValue } from "./format.js";
 import { esc, langAttr } from "./svg.js";
@@ -55,7 +55,10 @@ export function barListHeading(
       : undefined;
   return {
     title: block.title ?? what,
-    subtitle: [block.title ? what : undefined, span, extra].filter(Boolean).join(", "),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      [block.title ? what : undefined, span, extra].filter(Boolean).join(", "),
+    ),
   };
 }
 

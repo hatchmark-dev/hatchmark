@@ -125,10 +125,18 @@ sources:
 ```
 
 Every command copies the database with its `-wal`, `-shm` and `-journal` files into a private
-directory and reads the copy, so the project's files are never written. SQLite recovers the copy as
-it would the original: a `-wal` left by a writer in WAL mode is read with the database, and a hot
-`-journal` left by a writer that stopped mid-transaction is rolled back. The cache keys the source by
-the contents of all four files.
+directory and reads the copy, so the database and its `-wal` are never written. For a database in
+WAL mode, Hatchmark holds a read transaction while it copies the files, as any SQLite reader does: a
+writer keeps committing to the `-wal` but cannot reset it until the copy is done. Like any reader,
+this updates the `-shm` and, for a WAL database with no `-wal` or `-shm` beside it, creates them.
+For a database in rollback-journal mode, where a reader would hold off the database's own writers,
+and for a WAL database SQLite cannot open there, such as one in a read-only folder, Hatchmark copies
+the files without a read transaction. It copies them again whenever a writer commits, starts a
+transaction or restarts its `-wal` during the copy, so the copy always holds one committed state; a
+database that keeps changing through every copy for 10 seconds stops the command with `HM2015`. SQLite recovers the
+copy as it would the original: a `-wal` left by a writer in WAL mode is read with the database, and a
+hot `-journal` left by a writer that stopped mid-transaction is rolled back. The cache keys the
+source by the contents of all four files.
 
 SQLite itself evaluates the table or view, so a view's casts, integer division and `LIKE` give
 SQLite's results. SQLite stores a type per value; Hatchmark reads each column by the affinity SQLite
@@ -186,7 +194,11 @@ Each command lists the objects the path matches (their keys, sizes and modificat
 downloads them with DuckDB's `httpfs` extension (`azure` for Azure, downloaded once from
 extensions.duckdb.org; `HM2044` when that fails), reads them with the same reader options as a
 local file, and keeps a Parquet copy in `.hatchmark/cache/v1/s/`. The next command lists the objects
-again and downloads them only when the listing changed. With `max_age`, a copy younger than that
+again and downloads them only when the listing changed. Since stores list modification times to
+the second, a copy downloaded within a few seconds of an object's last change is downloaded again
+by the next command; S3 and GCS sources measure those seconds on the store's own clock (its `Date`
+header), and Azure sources from when this machine first saw the listing, so a clock that differs
+from the store's never lets a rewrite go unseen. With `max_age`, a copy younger than that
 is reused without contacting the store at all. The store refusing the credentials, or a path that
 matches no object, stops the build with `HM2048`; objects that change while they download stop it
 with `HM2049`. `check` does not contact the store, so it does not check the columns of a cloud
@@ -343,8 +355,9 @@ A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query fro
 MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
 (`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). A
 `bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)), a `snowflake` source reads
-Snowflake (see [Snowflake](#snowflake)), and a `posthog` source the result of a HogQL query in
-PostHog (see [PostHog](#posthog)). Metrics use it exactly like a file source.
+Snowflake (see [Snowflake](#snowflake)), a `posthog` source the result of a HogQL query in
+PostHog (see [PostHog](#posthog)), and a `stripe` source a table synced from a Stripe account (see
+[Stripe](#stripe)). Metrics use it exactly like a file source.
 
 ```yaml
 sources:
@@ -468,11 +481,12 @@ or `-- runs on the local copy:` and the reason.
 Text is compared, grouped and counted by its bytes, as on the copy: PostgreSQL reads each text
 column as `text` in the `"C"` collation, so `citext`, enums and nondeterministic collations group and
 count as the copy does. A query whose time column holds `infinity` or `-infinity` runs on the copy, and
-so does a query whose pushed result cannot be read back, such as a `NaN` in a `numeric` column.
-`hatchmark dev` opens a new transaction for every rebuild and keeps it open, idle, until the next
-one, so a long `dev` session holds back `VACUUM` on the database as any long-running transaction
-does. Stop `dev` when you are done, or set `idle_in_transaction_session_timeout` for its user:
-after the server ends an idle session, the next rebuild connects again.
+so does a query whose pushed result cannot be read back, such as a `NaN` in a `numeric` column,
+and a window bound or time bucket starting at a date whose local times return after the next date starts (a clock change
+across midnight that goes back past it), since no single span of instants holds exactly that
+date's rows.
+`hatchmark dev` opens a new transaction for every rebuild and ends it, with its connection, when
+the rebuild finishes, so an open `dev` session does not hold back `VACUUM` between edits.
 
 Time buckets are computed by Hatchmark: it reads the column's first and last value, lists the
 buckets between them in the project time zone, and sends their start instants, so PostgreSQL's own
@@ -537,11 +551,12 @@ community `mssql` extension. It is a preview: `read` takes `window` (default) or
 Microsoft Entra ID sign-in is not.
 
 A `query` source reaches SQL Server only inside an outer `SELECT`, as
-`SELECT * FROM (<query>) AS hm_q`, with a `WITH` clause and its common table expressions kept in
-front. So the query must be one `SELECT` that names every column, and it cannot end in `ORDER BY`
-without `TOP` or `OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
-that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs. Three shapes are not supported: a query that starts with `;WITH` (drop the semicolon), one that ends in
-`OPTION (MAXRECURSION n)`, and a common table expression named `hm_q` (rename it).
+`SELECT * FROM (<query>)`, with a `WITH` clause and its common table expressions kept in front
+(a leading `;WITH` is fine) and a final `OPTION (...)` clause, such as `OPTION (MAXRECURSION n)`,
+moved to the end. The derived table gets an alias that no name in the query uses. So the query
+must be one `SELECT` that names every column, and it cannot end in `ORDER BY` without `TOP` or
+`OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
+that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs.
 
 **Use a login that may only read: it is the security boundary.** Hatchmark attaches the database
 read-only, wraps the query in an outer `SELECT` and rolls back the transaction of every read, but
@@ -779,6 +794,53 @@ rejects with `HM2051` and PostHog's message. The key is replaced with `***` in e
 Hatchmark asks PostHog to run the query in UTC, so date functions and date literals without a zone use
 UTC, not the PostHog project's time zone that PostHog's SQL editor uses. Name the zone, such as
 `toDate(toTimeZone(timestamp, 'America/New_York'))`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
+
+### Stripe
+
+A `stripe` source reads one table of a Stripe account that Hatchmark keeps in sync in
+`.hatchmark/stripe/`. [Use Stripe data](../guides/stripe.md) walks through it and defines MRR.
+
+```yaml
+sources:
+  mrr_daily:
+    type: stripe
+    env: STRIPE_API_KEY
+    table: mrr_daily
+    max_age: { hours: 6 }
+```
+
+| Option    | Meaning                                                                                                                                                                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env`     | Required. The variable that holds a Stripe restricted key with Read access to Customers, Products, Prices, Subscriptions, Invoices, Charges, Balance transaction sources and Events.                                                                      |
+| `table`   | One of the tables below.                                                                                                                                                                                                                                  |
+| `query`   | Instead of `table`: one DuckDB `SELECT` over the tables below, such as a join. It reads only the synced tables.                                                                                                                                           |
+| `host`    | The API origin, `https://api.stripe.com` by default. Set it only for a server that answers as Stripe does, such as stripe-mock, with a test-mode key: live keys go only to `https://api.stripe.com`, and plain `http` only to `localhost` or `127.0.0.1`. |
+| `max_age` | Reuse the last sync while it is younger than this.                                                                                                                                                                                                        |
+
+Amounts are in major units of their `currency` (dollars, euros, yen), as exact decimals; times are
+instants. Every table has the object's `id` unless noted.
+
+| Table                  | Columns                                                                                                                                                                                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `customers`            | `email`, `name`, `description`, `currency`, `country`, `delinquent`, `created`, `livemode`, `metadata` (JSON text)                                                                                                                                                                              |
+| `products`             | `name`, `description`, `active`, `created`, `metadata`                                                                                                                                                                                                                                          |
+| `prices`               | `product`, `nickname`, `lookup_key`, `active`, `type`, `currency`, `unit_amount`, `billing_scheme`, `tiers_mode`, `billing_interval`, `billing_interval_count`, `usage_type`, `tax_behavior`, `created`, `metadata`                                                                             |
+| `subscriptions`        | `customer`, `status`, `currency`, `collection_method`, `created`, `start_date`, `trial_start`, `trial_end`, `cancel_at`, `cancel_at_period_end`, `canceled_at`, `ended_at`, `cancellation_reason`, `cancellation_feedback`, `metadata`                                                          |
+| `subscription_items`   | `subscription`, `customer`, `price`, `product`, `quantity`, `currency`, `unit_amount`, `billing_interval`, `billing_interval_count`, `usage_type`, `created`, `current_period_start`, `current_period_end`                                                                                      |
+| `invoices`             | `customer`, `subscription`, `number`, `status`, `billing_reason`, `collection_method`, `currency`, `subtotal`, `total_excluding_tax`, `total`, `amount_due`, `amount_paid`, `amount_remaining`, `created`, `period_start`, `period_end`, `finalized_at`, `paid_at`, `voided_at`, `metadata`     |
+| `invoice_lines`        | `invoice`, `customer`, `invoice_status`, `subscription`, `subscription_item`, `invoice_item`, `price`, `product`, `proration`, `description`, `currency`, `period_start`, `period_end`, `quantity`, `amount` (before discounts), `discount`, `inclusive_tax`, `exclusive_tax`, `credited_lines` |
+| `invoice_items`        | `customer`, `invoice` (empty while pending), `subscription`, `subscription_item`, `price`, `product`, `proration`, `description`, `currency`, `period_start`, `period_end`, `quantity`, `amount`, `created`                                                                                     |
+| `charges`              | `customer`, `payment_intent`, `status`, `paid`, `captured`, `refunded`, `disputed`, `currency`, `amount`, `amount_captured`, `amount_refunded`, `payment_method_type`, `country`, `failure_code`, `balance_transaction`, `description`, `created`, `metadata`                                   |
+| `refunds`              | `charge`, `payment_intent`, `status`, `reason`, `currency`, `amount`, `balance_transaction`, `created`, `metadata`                                                                                                                                                                              |
+| `balance_transactions` | `type`, `reporting_category`, `source`, `currency`, `amount`, `fee`, `net` (positive in, negative out), `exchange_rate`, `description`, `created`, `available_on`                                                                                                                               |
+| `mrr_segments`         | No `id`: `subscription`, `subscription_item`, `customer`, `price`, `product`, `currency`, `starts_at`, `ends_at` (empty while it runs), `mrr`, `proration`, `line` (the invoice line or item it comes from)                                                                                     |
+| `mrr_daily`            | No `id`: `day` (UTC), `customer`, `currency`, `product`, `mrr` at the end of the day, `converted_currency`, `mrr_converted`                                                                                                                                                                     |
+| `mrr_movements`        | No `id`: `customer`, `currency`, `moved_at`, `kind` (`new`, `expansion`, `contraction`, `churn`, `reactivation`), `amount`, `mrr_before`, `mrr_after`, `converted_currency`, `amount_converted`                                                                                                 |
+
+The first command that needs rows lists the whole account; later ones fetch only what changed since,
+from Stripe's events, and a sync that stops goes on from where it stopped. `check` never contacts
+Stripe. A refused key or a missing permission is `HM2041`, a rate limit that persists `HM2059`, and
+a query the tables can't answer `HM2051`.
 
 ### Checking without a connection
 

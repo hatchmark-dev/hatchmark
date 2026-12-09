@@ -10,7 +10,7 @@ import type {
   ResolvedGrain,
   TableSource,
 } from "../spec/index.js";
-import type { PlannedHorizon, SourceHorizon, TimeColumn } from "./horizons.js";
+import type { ContextHorizon, PlannedHorizon, TimeColumn } from "./horizons.js";
 
 /**
  * The query plan: the one logical description of what a dashboard needs from its data, shared by
@@ -67,13 +67,28 @@ export interface PlannedMeasure {
 }
 
 /**
- * How a block gets a metric's value from query results. Ratio metrics may divide measures from
- * queries on different sources; rows are matched on equal dimension values, and a total row
- * divides the two totals, never sums the per-row ratios.
+ * How a block gets a metric's value from query results. Ratio and formula metrics combine measures
+ * from queries on different sources after each is aggregated; rows are matched on equal dimension
+ * values, and a total row combines the operands' totals, never the per-row results. Division by
+ * zero and any null operand give null, except that coalesce takes its first non-null argument. A
+ * number keeps its written digits in text when value cannot hold them all.
  */
 export type MeasureExpression =
   | { op: "ref"; queryId: string; metric: string }
-  | { op: "divide"; numerator: MeasureExpression; denominator: MeasureExpression };
+  | { op: "divide"; numerator: MeasureExpression; denominator: MeasureExpression }
+  | { op: "number"; value: number; text?: string }
+  | { op: FormulaOp; args: MeasureExpression[] };
+
+/** The formula operations besides division, which is a divide node like a ratio's. */
+export type FormulaOp =
+  | "add"
+  | "subtract"
+  | "multiply"
+  | "negate"
+  | "abs"
+  | "coalesce"
+  | "min"
+  | "max";
 
 /**
  * A region dimension groups rows by the map region their column names (regionKeySql in geo/), so
@@ -497,14 +512,18 @@ export interface ExecutionContext {
   materialization?: Materialization;
   /** The as-of instant T as UTC ISO 8601; with horizons, windows end at each measure's horizon. */
   asOfInstant?: string;
+  /** The local date T starts, when T is the end of a calendar date rather than a measured instant. */
+  asOfDate?: string;
   /** The plan's measured horizons, in plan order; absent when the caller measured none. */
-  horizons?: SourceHorizon[];
+  horizons?: ContextHorizon[];
   /**
    * The page horizon as UTC ISO 8601: the earliest of T and the newest horizon that votes. Every
    * window on the page takes its dates from it, and each measure's window then ends at its own
    * horizon.
    */
   pageThrough?: string;
+  /** The local date pageThrough starts, when it is the end of a calendar date rather than a measured instant. */
+  pageDate?: string;
   /** Set when no as-of date applies: the plan reads no data, nor does a page it stands for. */
   undated?: true;
 }

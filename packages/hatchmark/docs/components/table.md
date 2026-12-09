@@ -1,7 +1,7 @@
 # Table
 
-Metrics by one to three columns, with a total row. Readers sort by any column and download the
-rows as CSV.
+Metrics by one to three columns, with a total row. Readers sort by any column, search the rows, page
+through them and download them as CSV.
 
 ```yaml
 type: table
@@ -26,10 +26,12 @@ other: true
 | `percentOfTotal`      | metric names                 | none                 | Add a "% of total" column with a share bar. Additive metrics only. |
 | `totals`              | boolean                      | `true`               | The total row, recomputed from all rows.                           |
 | `sort`                | `{ by, order }`              | first metric, `desc` | A metric or a `by` column.                                         |
-| `limit`               | 1–1,000                      | all                  | Rows shown. With `subtotals`, rows in each innermost group.        |
+| `limit`               | 1–1,000                      | all                  | Rows kept. With `subtotals`, rows in each innermost group.         |
 | `other`               | boolean                      | `false`              | With `limit`: fold the rest into one "Other" row.                  |
 | `subtotals`           | boolean                      | `false`              | A subtotal row per group of each outer `by` column.                |
 | `bars`                | metric names                 | none                 | Draw a bar behind each value. Must also be in `metrics`.           |
+| `rowsPerPage`         | 5–100                        | none                 | Rows on each page. See [Pages](#pages).                            |
+| `search`              | boolean                      | `false`              | A search box over the group values. See [Search](#search).         |
 | `overflow`            | `page`, `scroll`             | from the layout      | How a table past 15 rows fits. See [Long tables](#long-tables).    |
 | `height`              | `compact`, `default`, `tall` | none                 | Rows shown before the table scrolls inside its card.               |
 | `span`, `title`, `id` |                              |                      | As for [every block](../reference/dashboards.md#blocks).           |
@@ -76,8 +78,47 @@ A table past 15 rows keeps its header and total in view:
   inside, so the cards in the row stay level.
 
 `height` makes a table scroll inside its card, showing about 7, 15 or 25 rows for `compact`,
-`default` and `tall`. Tables don't paginate; use `limit` with `other`, or subtotals. Printing shows
-every row.
+`default` and `tall`. Printing shows every row.
+
+To keep a long table short, show the top rows with `limit` and `other`, split the rows into pages,
+or let readers search them.
+
+### Pages
+
+```yaml
+type: table
+by: [state]
+metrics: [revenue, orders]
+rowsPerPage: 25
+search: true
+```
+
+`rowsPerPage` shows that many rows at a time, with the range and Previous and Next buttons under
+the table: "26–50 of 412 rows". Pages split the rows the table keeps, after `limit`, so a table
+with `limit: 100` and `rowsPerPage: 25` has four pages.
+
+- Sorting a column sorts every row, not one page, and goes back to the first page.
+- With `subtotals`, subtotal rows don't count toward a page. A group that continues onto the next
+  page repeats its subtotal row at the top, so every row shows under its group.
+- An Other row stays last, on the last page (with `subtotals`, last in its group).
+- The total row covers every row on every page.
+- "Download CSV" saves every row of every page.
+- Printing, and a page opened without JavaScript, show every row.
+
+### Search
+
+`search: true` adds a search box beside "Download CSV". It keeps the rows whose group values, the
+`by` columns, contain the text, ignoring case and accents, so "sao" finds "São Paulo".
+
+- With `subtotals`, a group's name keeps all its rows: "west" shows every state of the West.
+- Other rows only show when their group matches; the rows Other folds are not searchable.
+- The total row still covers every row, and the table says so: "12 of 412 rows match. The total
+  covers all 412."
+- Pages page through the matches.
+- "Download CSV" saves the matching rows only, without subtotal, Other or total rows, which cover
+  rows outside the search.
+- The search is kept in the page's address as `search.<block id>`, so a link opens with it, and it
+  stays when the reader changes a filter.
 
 ## Behavior
 
@@ -101,6 +142,7 @@ every row.
 | HM4063 | Other can't be folded for a metric, so it shows `—`.        |
 | HM2026 | `overflow: page` in a shared row stretches the other cards. |
 | HM2031 | `height` with `overflow: page` has no effect.               |
-| HM3002 | The spec asks for pagination.                               |
+| HM2075 | `rowsPerPage` on a table whose `limit` fits on one page.    |
+| HM3002 | An unknown option, such as `pageSize`: use `rowsPerPage`.   |
 
 `hatchmark explain <code>` explains a check and how to fix it.

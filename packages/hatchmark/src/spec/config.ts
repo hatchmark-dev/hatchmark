@@ -699,6 +699,70 @@ const posthogSource = z
   })
   .meta({ description: "The result of a HogQL query in PostHog." });
 
+const stripeHost = z.string().refine(
+  (text) => {
+    const url = URL.parse(text);
+    return (
+      url !== null &&
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      url.username === "" &&
+      url.password === "" &&
+      (url.pathname === "/" || url.pathname === "") &&
+      !text.includes("?") &&
+      !text.includes("#")
+    );
+  },
+  { error: 'must be the origin of the Stripe API, such as "https://api.stripe.com"' },
+);
+
+/** The tables a stripe source may name in table, and that its query may read. */
+export const STRIPE_TABLES = [
+  "customers",
+  "products",
+  "prices",
+  "subscriptions",
+  "subscription_items",
+  "invoices",
+  "invoice_lines",
+  "invoice_items",
+  "charges",
+  "refunds",
+  "balance_transactions",
+  "mrr_segments",
+  "mrr_daily",
+  "mrr_movements",
+] as const;
+
+export type StripeTable = (typeof STRIPE_TABLES)[number];
+
+const stripeTableName = z.enum(STRIPE_TABLES);
+
+const stripeSource = z
+  .strictObject({
+    type: z.literal("stripe"),
+    env: envName.meta({
+      description:
+        "The environment variable that holds a Stripe restricted API key with read access, such as STRIPE_API_KEY.",
+    }),
+    table: stripeTableName.optional().meta({
+      description:
+        "The synced table to read, such as subscriptions, invoice_lines or mrr_segments. Set table or query.",
+    }),
+    query: z.string().min(1).optional().meta({
+      description:
+        "A DuckDB SELECT over the synced tables, such as a join of charges and customers. Set table or query.",
+    }),
+    host: stripeHost.optional().meta({
+      description:
+        'The Stripe API origin. Default "https://api.stripe.com"; set it only for a server that answers as Stripe does, such as stripe-mock.',
+    }),
+    max_age: maxAge.optional(),
+    ...fileSourceOptions,
+  })
+  .meta({
+    description: "A table synced from a Stripe account, or a query over the synced tables.",
+  });
+
 const lookupSchema = z
   .strictObject({
     table: identifier.meta({ description: "A file source to join onto the base table." }),
@@ -753,6 +817,7 @@ export const sourceSchema = z
     bigquerySource,
     snowflakeSource,
     posthogSource,
+    stripeSource,
     lookupSource,
   ])
   .meta({
@@ -769,7 +834,7 @@ export type FileSource = Extract<
 >;
 export type DatabaseSource = Extract<
   Source,
-  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" | "snowflake" | "posthog" }
+  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" | "snowflake" | "posthog" | "stripe" }
 >;
 /** A CSV, Parquet or JSON source whose path is in cloud storage. */
 export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
@@ -791,7 +856,8 @@ export function isDatabaseSource(source: Source | undefined): source is Database
     source?.type === "sqlserver" ||
     source?.type === "bigquery" ||
     source?.type === "snowflake" ||
-    source?.type === "posthog"
+    source?.type === "posthog" ||
+    source?.type === "stripe"
   );
 }
 

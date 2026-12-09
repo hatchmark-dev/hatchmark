@@ -245,7 +245,7 @@ it("September opening looks back 30 days, not October's 31", () => {
       anchors: DEFAULT_ANCHORS,
       bindings: {},
     },
-    BigInt(Date.parse("2026-10-31T18:54:00Z")) * 1_000_000n + 1_000n,
+    { at: BigInt(Date.parse("2026-10-31T18:54:00Z")) * 1_000_000n + 1_000n },
   );
   expect(bounds).toEqual({ kind: "bounded", start: "2026-08-02", end: "2026-09-01" });
 });

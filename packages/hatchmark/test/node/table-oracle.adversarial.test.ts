@@ -162,6 +162,34 @@ const RATIO: Record<string, [string, string]> = {
   per_visit: ["revenue", "visits"],
   rate_per_visit: ["refund_rate", "visits"],
 };
+const at = (v: Value[], i: number): Value => v[i] ?? null;
+const FORMULA: Record<string, [string, string[], (v: Value[]) => Value]> = {
+  net: ["revenue - web_total", ["revenue", "web_total"], (v) => sub(at(v, 0), at(v, 1))],
+  net_per_visit: [
+    "(revenue - web_total) / visits",
+    ["revenue", "web_total", "visits"],
+    (v) => div(sub(at(v, 0), at(v, 1)), at(v, 2)),
+  ],
+  spread: [
+    "max(biggest, aov) - min(smallest, 0) * 2",
+    ["biggest", "aov", "smallest"],
+    (v) => {
+      const [a, b, c] = [at(v, 0), at(v, 1), at(v, 2)];
+      return sub(
+        a === null || b === null ? null : Math.max(a, b),
+        mul(c === null ? null : Math.min(c, 0), 2),
+      );
+    },
+  ],
+  floor_aov: [
+    "coalesce(aov, 0) + abs(smallest) + 1000",
+    ["aov", "smallest"],
+    (v) => {
+      const b = at(v, 1);
+      return b === null ? null : (at(v, 0) ?? 0) + Math.abs(b) + 1000;
+    },
+  ],
+};
 const UNFOLDABLE = new Set(["customers", "median_amount"]);
 
 const ALL = [
@@ -296,6 +324,20 @@ const TABLES: Record<string, Table> = {
     limit: 8,
     other: true,
   },
+  formula: {
+    by: ["country"],
+    metrics: ["revenue", "net", "spread", "floor_aov"],
+    limit: 3,
+    other: true,
+  },
+  formula_sorted: {
+    by: ["region", "country"],
+    metrics: ["net", "net_per_visit", "visits"],
+    subtotals: true,
+    limit: 4,
+    other: true,
+    sort: { by: "net_per_visit", order: "desc" },
+  },
 };
 const FILTER: Record<string, Key[]> = { region: ["Europe", "Asia"], channel: ["web"] };
 
@@ -318,22 +360,9 @@ beforeAll(async () => {
       numerator,
       denominator,
     });
-  metrics["metrics/net.yaml"] = metric({
-    label: "net",
-    type: "formula",
-    expr: "revenue - web_total",
-  });
-  const blocks = [
-    ...Object.entries(TABLES).map(([id, t]) => ({ id, type: "table", title: id, ...t })),
-    {
-      id: "formula",
-      type: "table",
-      by: ["country"],
-      metrics: ["revenue", "net"],
-      limit: 3,
-      other: true,
-    },
-  ];
+  for (const [name, [expr]] of Object.entries(FORMULA))
+    metrics[`metrics/${name}.yaml`] = metric({ label: name, type: "formula", expr });
+  const blocks = Object.entries(TABLES).map(([id, t]) => ({ id, type: "table", title: id, ...t }));
   const period = { asOf: "2026-11-01", range: "all_time", compare: "previous_period" };
   const fixture = await writeProject({
     "hatchmark.yaml": {
@@ -398,6 +427,8 @@ afterAll(async () => {
 
 const num = (x: unknown): Value => (x === null || x === undefined ? null : Number(x));
 const div = (a: Value, b: Value): Value => (a === null || b === null || b === 0 ? null : a / b);
+const sub = (a: Value, b: Value): Value => (a === null || b === null ? null : a - b);
+const mul = (a: Value, b: Value): Value => (a === null || b === null ? null : a * b);
 const lit = (k: Key) =>
   k === null ? "NULL" : typeof k === "number" ? String(k) : `'${String(k).replaceAll("'", "''")}'`;
 const columnsOf = (src: "o" | "v") => (src === "o" ? ORDERS[0] : VISITS[0]) as string[];
@@ -414,8 +445,8 @@ async function valuesOver(
 ): Promise<Values> {
   const leaves = new Set<string>();
   const visit = (n: string): void => {
-    const ratio = RATIO[n];
-    if (ratio) ratio.forEach(visit);
+    const deps = RATIO[n] ?? FORMULA[n]?.[1];
+    if (deps) deps.forEach(visit);
     else leaves.add(n);
   };
   metrics.forEach(visit);
@@ -442,6 +473,8 @@ async function valuesOver(
   }
   const value = (n: string): Value => {
     const ratio = RATIO[n];
+    const formula = FORMULA[n];
+    if (formula) return formula[2](formula[1].map(value));
     return ratio ? div(value(ratio[0]), value(ratio[1])) : (out[n] ?? null);
   };
   return Object.fromEntries(metrics.map((n) => [n, value(n)]));
@@ -479,8 +512,8 @@ async function expected(t: Table, filter: Record<string, Key[]> | undefined) {
     cmpKeys(a.keys, b.keys);
   const sources = new Set<"o" | "v">();
   const visit = (n: string): void => {
-    const ratio = RATIO[n];
-    if (ratio) ratio.forEach(visit);
+    const deps = RATIO[n] ?? FORMULA[n]?.[1];
+    if (deps) deps.forEach(visit);
     else if (LEAF[n]) sources.add(LEAF[n][2]);
   };
   t.metrics.forEach(visit);
@@ -603,11 +636,11 @@ function htmlRows(page: string, id: string, width: number) {
 }
 
 describe("tables against a raw-row oracle", () => {
-  it("builds, warning only where Other cannot fold and leaving the formula table out", () => {
+  it("builds every table, formulas included, warning only where Other cannot fold", () => {
     expect(built.ok).toBe(true);
     const codes = new Set(built.diagnostics.map((d) => d.code));
-    expect([...codes].sort()).toEqual(["HM4023", "HM4026", "HM4027", "HM4063"]);
-    expect(data.main?.has("formula")).toBe(false);
+    expect([...codes].sort()).toEqual(["HM4026", "HM4027", "HM4063"]);
+    expect(data.main?.has("formula")).toBe(true);
   });
 
   for (const dash of ["main", "filtered"] as const) {

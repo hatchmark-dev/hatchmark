@@ -1,0 +1,13 @@
+label: Churned customers
+description: Customers whose MRR fell to zero.
+type: aggregate
+table: mrr_movements
+aggregate: count
+filters:
+  - column: kind
+    op: eq
+    value: churn
+time: moved_at
+format:
+  type: number
+better: down

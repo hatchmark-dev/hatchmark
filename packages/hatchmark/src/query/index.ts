@@ -1,16 +1,23 @@
 import {
+  type DashboardData,
   type DashboardExecutor,
   planDashboard,
+  type QueryPlan,
   readsNoData,
   runDashboard,
   unboundSelects,
 } from "../compiler/index.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { SpecDocument } from "../diagnostics/yaml.js";
-import type { Project } from "../spec/index.js";
+import type { GeographyId, Project } from "../spec/index.js";
 import { issuesToDiagnostics } from "../spec/zod-diagnostics.js";
 import { type QueryAnswer, toAnswer } from "./answer.js";
-import { QUERY_DASHBOARD, QUERY_DASHBOARD_FILE, queryDashboard } from "./dashboard.js";
+import {
+  QUERY_DASHBOARD,
+  QUERY_DASHBOARD_FILE,
+  type QueryDashboard,
+  queryDashboard,
+} from "./dashboard.js";
 import { exposedColumns, isExposed } from "./exposure.js";
 import { outboundDiagnostics } from "./outbound.js";
 import { type MetricQuery, metricQuerySchema } from "./schema.js";
@@ -66,6 +73,15 @@ export async function answerQuery(
   };
 }
 
+/** A fixed as_of dates the answer even when no metric reads data, such as a formula of numbers. */
+function datedByQuery(query: MetricQuery): boolean {
+  return (
+    query.as_of !== undefined &&
+    query.as_of !== "latest_data" &&
+    query.as_of !== "latest_common_data"
+  );
+}
+
 /** Diagnostics of the query's own dashboard lose their file location: that file is only in memory. */
 async function answerUnfiltered(
   project: Project,
@@ -73,6 +89,75 @@ async function answerUnfiltered(
   executor: DashboardExecutor,
   now?: Date,
 ): Promise<{ answer?: QueryAnswer; diagnostics: Diagnostic[] }> {
+  const asked = askedDashboard(project, query);
+  if ("diagnostics" in asked) return { diagnostics: asked.diagnostics };
+  const { built, page, geographies } = asked;
+  const run = await runDashboard(
+    built.project,
+    QUERY_DASHBOARD,
+    executor,
+    now,
+    built.bindings ?? {},
+    page === undefined
+      ? { readsData: datedByQuery(query) }
+      : {
+          voting: page.horizons.filter((h) => h.votes),
+          geographies,
+          readsData: !readsNoData(page) || datedByQuery(query),
+        },
+  );
+  return answerFrom(project, query, asked, run.data, asked.local(run.diagnostics));
+}
+
+/**
+ * Answers a block question from the data a built page shows in the state the question names
+ * (its range, filters and segments), instead of running the block's queries: the same plan,
+ * assembly checks and formatting as answerQuery, with that state's numbers.
+ */
+export function answerFromPage(
+  project: Project,
+  query: MetricQuery,
+  shown: DashboardData & { asOf?: string },
+): { answer?: QueryAnswer; diagnostics: Diagnostic[] } {
+  const asked = askedDashboard(project, query);
+  if ("diagnostics" in asked) return { diagnostics: outboundDiagnostics(asked.diagnostics) };
+  const block = shown.blocks.find((b) => b.id === query.block);
+  if (query.block === undefined || block === undefined) {
+    return {
+      diagnostics: [
+        {
+          code: "HM0002",
+          severity: "error",
+          message: `the page shows no block "${query.block ?? ""}" to answer from`,
+          docs: docsCommand("HM0002"),
+        },
+      ],
+    };
+  }
+  const { answer, diagnostics } = answerFrom(
+    project,
+    query,
+    asked,
+    { ...shown, blocks: [block] },
+    [],
+  );
+  return {
+    ...(answer !== undefined ? { answer } : {}),
+    diagnostics: outboundDiagnostics(diagnostics),
+  };
+}
+
+interface AskedDashboard {
+  built: QueryDashboard & { project: Project };
+  page: QueryPlan | undefined;
+  geographies: Readonly<Record<string, readonly GeographyId[]>>;
+  local(list: Diagnostic[]): Diagnostic[];
+}
+
+function askedDashboard(
+  project: Project,
+  query: MetricQuery,
+): AskedDashboard | { diagnostics: Diagnostic[] } {
   const built = queryDashboard(project, query);
   if (built.project === undefined) return { diagnostics: built.diagnostics };
   const own = new Set([QUERY_DASHBOARD_FILE, ...(built.segmentFile ? [built.segmentFile] : [])]);
@@ -99,28 +184,23 @@ async function answerUnfiltered(
             p.kind === "select" && p.geos !== undefined ? [[p.id, p.geos] as const] : [],
           ),
         );
-  const run = await runDashboard(
-    built.project,
-    QUERY_DASHBOARD,
-    executor,
-    now,
-    built.bindings ?? {},
-    page === undefined
-      ? {}
-      : {
-          voting: page.horizons.filter((h) => h.votes),
-          geographies,
-          readsData: !readsNoData(page),
-        },
-  );
-  const diagnostics = local(run.diagnostics);
+  return { built: { ...built, project: built.project }, page, geographies, local };
+}
+
+function answerFrom(
+  project: Project,
+  query: MetricQuery,
+  { built, page, geographies }: AskedDashboard,
+  data: (DashboardData & { asOf?: string }) | undefined,
+  diagnostics: Diagnostic[],
+): { answer?: QueryAnswer; diagnostics: Diagnostic[] } {
   const plan = planDashboard(
     built.project,
     QUERY_DASHBOARD,
     page === undefined ? {} : { geographies },
   ).plan;
-  if (run.data === undefined || plan === undefined) return { diagnostics };
-  const { asOf } = run.data;
+  if (data === undefined || plan === undefined) return { diagnostics };
+  const { asOf } = data;
   const pageFile =
     query.dashboard === undefined ? undefined : project.dashboards.get(query.dashboard);
   const unbound =
@@ -129,8 +209,8 @@ async function answerUnfiltered(
       : unboundSelects(pageFile?.spec?.filters, page);
   const blocks =
     unbound === undefined
-      ? run.data.blocks
-      : run.data.blocks.map((block) => {
+      ? data.blocks
+      : data.blocks.map((block) => {
           const planned = page?.blocks.find((b) => b.blockId === block.id);
           const unfiltered = planned === undefined || block.type === "text" ? [] : unbound(planned);
           return unfiltered.length > 0 ? { ...block, unfiltered } : block;
@@ -157,7 +237,7 @@ async function answerUnfiltered(
       { ...query, metrics: built.metrics ?? query.metrics },
       built.shape,
       built.blocks,
-      { ...run.data, blocks, asOf },
+      { ...data, blocks, asOf },
       plan,
       built.citable ? built.page : [],
       built.project,

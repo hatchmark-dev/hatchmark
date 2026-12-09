@@ -17,14 +17,22 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   `previous_year` or `{ shift: { unit: week, by: -1 } }`), with days clamped to the target
   month; under a `month` or `quarter` shift a first or last day on a month's end moves to the
   target month's end. `resolveRange()` in `src/compiler/windows.ts` is the definition of every range and
-  comparison. A row is in the window when its local time is.
+  comparison. Between whole-day bounds, a row is in the window when its local date is; a horizon
+  can still cut a window inside a day. A date bound starts at the first instant of that local
+  date, so where clocks fall back at midnight (America/Havana, Atlantic/Azores) a row in either
+  midnight hour belongs to that day in every window, custom range and day chart alike, and where
+  they spring forward past midnight the day starts at its first local time. A horizon that is a
+  date (a fixed as-of, `through`, a `DATE` column) ends that local date, and one that is an
+  instant (a timestamp's latest value) is never read past, even inside an hour a fall-back
+  brings back.
 - **Horizons.** A source is complete through its horizon: by default the latest value of the time
   column a metric uses, over all rows, ignoring filters. A timestamp gives that instant; a date is
   complete through the end of that day. The source's `freshness` can measure another column, take
   a lag off, or fix the date ([sources.md](sources.md#files)). Each build's DashboardData lists the horizons it used.
 - **latest_data** resolves once per dashboard, before any query runs, to the newest horizon the
-  dashboard reads; the as-of date is its last local date, and every block's window ends on that
+  dashboard reads; the as-of date is the latest local date begun before it, and every block's window ends on that
   day. `latest_common_data` takes the oldest horizon instead, so no source ends before the others.
+  A date horizon and an instant horizon compare by the last local date each reads.
   A source with `{ through: as_of }` doesn't vote; with no source left to vote, the build fails
   with HM4011. A page on which no block reads data has no as-of date and builds without one. Data checks warn when a source is more than a day behind the as-of (HM4010), when a
   column's newest value is more than a day after the build machine's clock (HM4012; the clock never
@@ -34,7 +42,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   (HM5041–HM5043); when that data cannot be read, `check` fails with the read's diagnostics rather
   than skip the report.
 - **Windows end at the horizon.** A measure is complete through the earliest horizon of the
-  sources it reads (a ratio through its laggiest operand) and never past the as-of. The page
+  sources it reads (a ratio or formula through its laggiest operand) and never past the as-of. The page
   decides every window once, from the page horizon (the newest source horizon, never past the
   as-of), and every block takes it: KPIs, tables, category charts, time series, their axes and the
   period text. A KPI, table or category chart keeps its range's dates and reads through the
@@ -44,7 +52,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   for to-date ranges, `last N` days, weeks, months, quarters or years and `all_time` alike; rows
   after a fixed as-of are ignored. A source that lags inside the page's window shows the days after
   its horizon as no data, never 0, and its KPI says how many days behind it is. A last complete
-  unit is never partial: it is the last unit the page horizon completes (September as of Oct 31,
+  unit is never partial: a day is complete once none of its rows can still come back after a clock change, and the unit is the last one the page horizon completes (September as of Oct 31,
   6:54 p.m.), and it compares with the whole unit before it, cut at the same elapsed time when its
   source lags inside the unit (at the same calendar day for a month or quarter shift, below). The comparison covers the same elapsed time of its own window, in local days and time
   of day, never past that window's end (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
@@ -57,7 +65,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   day (a source read through Sep 30 compares with one read through Aug 31, on a year-to-date page
   as on a `last_12_months` one), and a cutoff inside a day keeps its time. An
   explicit `{start, end}` range names whole days, so in every block it ends at the last complete
-  day, the local midnight at or before the horizon, and its comparison covers the same number of
+  day, the last local day that starts at or before the horizon, and its comparison covers the same number of
   days, except that a complete range of whole months compares with whole months (February 2025
   against all of February 2024, Feb 29 included), and a month or quarter shift ends on the same
   calendar day, a month's last day on the target month's last day (Feb 15 to 29, 2024 a month
@@ -135,11 +143,16 @@ Metric filters and dashboard select filters compare a column with a value:
   count's total counts each customer once; a ratio's total divides the two totals.
 - **Ratios** divide two metrics, possibly from different sources. Rows match on equal group values,
   null included. Division by zero or by an empty value is empty (null, shown as "—").
+- **Formulas** combine their metrics after aggregation, like ratios: each group, total, subtotal
+  and Other row computes every metric first, then the formula. Division by zero and arithmetic with
+  an empty value are empty; `coalesce` opts in to a fallback. See
+  [metrics.md](metrics.md#formula).
 - **avg** is sum over count of non-null values, so it stays right when groups are combined.
 - **limit** keeps the first rows after sorting, ties broken by the group values. It never counts
   the total row, and the total still covers every row.
 - **Other** (a table's `other: true`) is recomputed from the parts of the rows past the limit:
-  sums and counts add, min and max take the extreme, averages and ratios divide folded sums.
+  sums and counts add, min and max take the extreme, averages and ratios divide folded sums, and
+  formulas combine their folded metrics.
   Distinct counts, medians, non-additive SQL, any metric read with `over_time` min or max, and an
   average, min or max read with `over_time` avg cannot be folded and show "—" (HM4063). An additive
   SQL metric that gives a number other than 0 over no rows, such as `coalesce(sum(amount), 99)`,

@@ -22,6 +22,13 @@ import {
   snowflakeOrigin,
 } from "./snowflake.js";
 import { copyPath, literalGlob, shownPath, stateDir } from "./state.js";
+import {
+  loadStripe,
+  redactStripe,
+  STRIPE_TABLE,
+  type StripeSource,
+  stripeOrigin,
+} from "./stripe.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -186,6 +193,7 @@ const selectOf = (source: DatabaseSource): Select => ({
   ...("table" in source && source.table !== undefined ? { table: source.table } : {}),
   ...(source.query !== undefined ? { query_sha256: sha256(source.query) } : {}),
   ...(source.type === "posthog" ? { host: posthogOrigin(source), project: source.project } : {}),
+  ...(source.type === "stripe" && source.host !== undefined ? { host: stripeOrigin(source) } : {}),
   ...(source.type === "snowflake"
     ? {
         account: source.account,
@@ -428,6 +436,7 @@ export function singleStatement(
   const bq = type === "bigquery";
   const ch = type === "posthog";
   const sf = type === "snowflake";
+  let begin = 0;
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -474,6 +483,10 @@ export function singleStatement(
       }
       continue;
     }
+    if (type === "sqlserver" && c === ";" && end === 0) {
+      begin = ++i;
+      continue;
+    }
     if (semicolon !== undefined) return undefined;
     const start = i;
     const tag = pg
@@ -508,7 +521,7 @@ export function singleStatement(
     } else i++;
     end = Math.max(end, i, start + 1);
   }
-  return query.slice(0, end);
+  return query.slice(begin, end);
 }
 
 const oneStatement = (
@@ -653,11 +666,50 @@ function splitCtes(statement: string): { ctes: string; main: string } | undefine
   };
 }
 
-function sqlserverQuery(statement: string, select: string): string {
-  const split = splitCtes(statement);
+/** A trailing OPTION (...) clause of a SQL Server statement, which T-SQL accepts only at its end. */
+function splitOption(statement: string): { body: string; option: string } {
+  const tokens = sqlserverTokens(statement);
+  const last = tokens.at(-1);
+  if (last?.text !== ")") return { body: statement, option: "" };
+  let depth = 0;
+  for (let k = tokens.length - 1; k > 0; k--) {
+    const text = tokens[k]?.text;
+    if (text === ")") depth++;
+    else if (text === "(" && --depth === 0) {
+      const keyword = tokens[k - 1] as { text: string; start: number };
+      if (keyword.text.toUpperCase() !== "OPTION") break;
+      return {
+        body: statement.slice(0, keyword.start).trimEnd(),
+        option: `\n${statement.slice(keyword.start, last.start + 1)}`,
+      };
+    }
+  }
+  return { body: statement, option: "" };
+}
+
+/** An alias for the wrapped query that no name in the statement can be. */
+function freeAlias(statement: string): string {
+  const used = new Set(
+    sqlserverTokens(statement).map(({ text }) =>
+      text.replace(/^\[(.*)\]$|^"(.*)"$/s, "$1$2").toLowerCase(),
+    ),
+  );
+  let alias = "hm_q";
+  for (let n = 1; used.has(alias); n++) alias = `hm_q${n}`;
+  return alias;
+}
+
+/**
+ * A SQL Server statement as the derived table of `select`: CTEs stay in front, a trailing OPTION
+ * clause moves to the end, and the alias is a name the statement does not use.
+ */
+export function sqlserverQuery(statement: string, select: string): string {
+  const { body, option } = splitOption(statement);
+  const alias = freeAlias(statement);
+  const split = splitCtes(body);
   return split === undefined
-    ? `${select} FROM (\n${statement}\n) AS hm_q`
-    : `WITH ${split.ctes},\nhm_q AS (\n${split.main}\n)\n${select} FROM hm_q`;
+    ? `${select} FROM (\n${body}\n) AS ${alias}${option}`
+    : `WITH ${split.ctes},\n${alias} AS (\n${split.main}\n)\n${select} FROM ${alias}${option}`;
 }
 
 interface Relation {
@@ -736,6 +788,12 @@ async function relationOf(
   source: DatabaseSource,
 ): Promise<Relation> {
   if (source.type === "posthog") return { sql: POSTHOG_TABLE, statement: source.query };
+  if (source.type === "stripe") {
+    return {
+      sql: STRIPE_TABLE,
+      ...(source.query !== undefined ? { statement: source.query } : {}),
+    };
+  }
   if (source.type === "snowflake") {
     return {
       sql: SNOWFLAKE_TABLE,
@@ -849,6 +907,7 @@ const CONNECTION_EXAMPLES: Record<DatabaseSource["type"], string> = {
   bigquery: "the path of a service account key file, such as /etc/hatchmark/bigquery.json",
   snowflake: "the path of a PEM private key or JSON credential file, or its contents",
   posthog: "a PostHog personal API key with the Query Read scope",
+  stripe: "a Stripe restricted API key with read access, such as rk_live_...",
 };
 
 interface Credential {
@@ -1035,10 +1094,11 @@ async function withDatabase<T>(
   rows = true,
   output?: () => string,
   projection?: Projection,
+  state?: string,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await openDatabase(env, name, source, use, rows, output, projection);
+      return await openDatabase(env, name, source, use, rows, output, projection, state);
     } catch (error) {
       if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
@@ -1054,6 +1114,7 @@ async function openDatabase<T>(
   rows: boolean,
   output: (() => string) | undefined,
   projection: Projection | undefined,
+  state: string | undefined,
 ): Promise<T> {
   const secret = env[source.env];
   if (secret === undefined || secret === "") {
@@ -1065,6 +1126,10 @@ async function openDatabase<T>(
   }
   const writable = output?.();
   if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
+  if (source.type === "stripe") {
+    if (state === undefined) throw new TypeError("a stripe source needs the state directory");
+    return withStripe(env, name, source, secret, use, rows, state, writable);
+  }
   if (source.type === "snowflake") {
     return withSnowflake(env, name, source, secret, use, rows, projection);
   }
@@ -1286,6 +1351,53 @@ async function withPosthog<T>(
   }
 }
 
+/**
+ * Syncs a Stripe source's account into its mirror and reads its table or query into a table of a
+ * new in-memory DuckDB database, for use to read as its relation. Every message is redacted.
+ */
+async function withStripe<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: StripeSource,
+  secret: string,
+  use: (connection: DuckDBConnection) => Promise<T>,
+  rows: boolean,
+  state: string,
+  writable: string | undefined,
+): Promise<T> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  const scrub = (text: string) => redactStripe(redact(text, secret, source.type), secret).trim();
+  try {
+    await connection.run("SET TimeZone = 'UTC'");
+    const statement =
+      source.query === undefined ? undefined : oneStatement(name, source, source.query, false);
+    await loadStripe(connection, {
+      name,
+      source,
+      key: secret,
+      env,
+      state,
+      rows,
+      statement,
+      ...(writable !== undefined ? { writable } : {}),
+    });
+    return await use(connection);
+  } catch (error) {
+    if (error instanceof DatabaseError) {
+      throw new DatabaseError(
+        error.code,
+        scrub(error.message),
+        error.help === undefined ? undefined : scrub(error.help),
+      );
+    }
+    throw new DatabaseError("HM2015", scrub(`database source "${name}": ${message(error)}`));
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
 interface Described {
   columns: { name: string; type: string }[];
   decimals: string[];
@@ -1314,7 +1426,7 @@ async function describeRemote(
       throw new DatabaseError(
         "HM2051",
         `the query of database source "${sourceName}" fails in SQL Server: ${String(failure)}`,
-        "run the query in SQL Server to fix it. Hatchmark reads it as SELECT * FROM (<query>) AS hm_q, so it must be one SELECT, after WITH if it has CTEs, and cannot end in ORDER BY without TOP or OFFSET",
+        "run the query in SQL Server to fix it. Hatchmark reads it as SELECT * FROM (<query>), so it must be one SELECT, after WITH if it has CTEs and before OPTION if it has hints, and cannot end in ORDER BY without TOP or OFFSET",
       );
     }
     for (const row of rows) serverTypes.set(String(row[0]), String(row[1]).toLowerCase());
@@ -1430,6 +1542,7 @@ async function describeRemote(
         source.type !== "postgres" &&
         source.type !== "posthog" &&
         source.type !== "snowflake" &&
+        source.type !== "stripe" &&
         type === "VARCHAR" &&
         collated
       )
@@ -1525,7 +1638,7 @@ function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[
   );
 }
 
-type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog" | "snowflake">;
+type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog" | "snowflake" | "stripe">;
 
 interface Dialect {
   engine: string;
@@ -1739,6 +1852,27 @@ async function readHeader(file: string): Promise<Header | undefined> {
   }
 }
 
+interface RemoteSchema {
+  columns: { name: string; type: string }[];
+  decimals: string[];
+  chars: string[];
+}
+
+/**
+ * The columns describe last read from each database source, by source name, shared by the stores
+ * of one long-running process so a database is described once. An entry holds one definition and
+ * connection of its source; describing another replaces it. A store forgets the entry when a copy
+ * finds the source's columns changed, and counts that in changed.
+ */
+export interface SchemaMemo {
+  readonly entries: Map<string, { key: string; reading: Promise<RemoteSchema> }>;
+  changed: number;
+}
+
+export function createSchemaMemo(): SchemaMemo {
+  return { entries: new Map(), changed: 0 };
+}
+
 /**
  * A store of database copies for one project directory. env holds the connection strings and
  * HATCHMARK_STATE_DIR, where the copies are kept when it is set.
@@ -1749,6 +1883,8 @@ export function createDatabaseStore(options: {
   /** Fetch into .hatchmark/tmp and remove the copies on close, leaving the cache as it was. */
   readOnly?: boolean;
   now?: () => Date;
+  /** Reuses what earlier stores described; failed descriptions are not kept. */
+  schemas?: SchemaMemo;
 }): DatabaseStore & { state: string; root: string } {
   const { root } = options;
   const state = stateDir(root, options.env);
@@ -1873,6 +2009,8 @@ export function createDatabaseStore(options: {
       .digest("hex");
   const baseOf = (source: DatabaseSource) =>
     hmac({ format: FORMAT, source, connection: env[source.env] ?? null });
+  const memoKey = (source: DatabaseSource) =>
+    sha256(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }));
   const keyOf = async (source: DatabaseSource, columns: Projection | undefined) => {
     const base = await baseOf(source);
     const kept =
@@ -1906,6 +2044,11 @@ export function createDatabaseStore(options: {
         const copied = projected(kept, remote.columns);
         const seen = described.get(name);
         if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
+          const memo = options.schemas;
+          if (memo?.entries.get(name)?.key === memoKey(source)) {
+            memo.entries.delete(name);
+            memo.changed++;
+          }
           throw new DatabaseError(
             "HM2015",
             `the columns of database source "${name}" changed while the command ran`,
@@ -1956,6 +2099,7 @@ export function createDatabaseStore(options: {
         return fresh;
       },
       kept,
+      state,
     );
   };
 
@@ -2054,19 +2198,38 @@ export function createDatabaseStore(options: {
           return usable(name, source, newest);
         }
       }
-      return withDatabase(
-        env,
-        name,
-        source,
-        async (connection) => {
-          const remote = await describeRemote(connection, name, source);
-          const { columns, decimals } = remote;
-          described.set(name, JSON.stringify(columns));
-          chars.set(name, remote.chars);
-          return { columns, decimals, origin: "database" as const };
-        },
-        false,
-      );
+      const read = () =>
+        withDatabase(
+          env,
+          name,
+          source,
+          async (connection): Promise<RemoteSchema> => {
+            const remote = await describeRemote(connection, name, source);
+            return { columns: remote.columns, decimals: remote.decimals, chars: remote.chars };
+          },
+          false,
+          undefined,
+          undefined,
+          state,
+        );
+      const memo = options.schemas;
+      const key = memoKey(source);
+      const kept = memo?.entries.get(name);
+      let reading = kept?.key === key ? kept.reading : undefined;
+      if (reading === undefined) {
+        const started = read();
+        reading = started;
+        if (memo !== undefined) {
+          memo.entries.set(name, { key, reading: started });
+          started.catch(() => {
+            if (memo.entries.get(name)?.reading === started) memo.entries.delete(name);
+          });
+        }
+      }
+      const schema = await reading;
+      described.set(name, JSON.stringify(schema.columns));
+      chars.set(name, schema.chars);
+      return { columns: schema.columns, decimals: schema.decimals, origin: "database" as const };
     },
     checkChars(name, source, use) {
       checkChars(name, source, chars.get(name) ?? [], use);
@@ -2078,7 +2241,12 @@ export function createDatabaseStore(options: {
     async verify(name, source, use) {
       const copy = await store.copy(name, source);
       checkChars(name, source, headers.get(copy.file)?.chars ?? [], use);
-      if (source.type === "postgres" || source.type === "posthog" || source.type === "snowflake") {
+      if (
+        source.type === "postgres" ||
+        source.type === "posthog" ||
+        source.type === "snowflake" ||
+        source.type === "stripe"
+      ) {
         return;
       }
       const dialect = DIALECTS[source.type];

@@ -1,3 +1,5 @@
+import { type TableView, tableView } from "./table-view.js";
+
 interface RowNode {
   row: HTMLTableRowElement | undefined;
   index: number;
@@ -66,12 +68,13 @@ export function sortRows(
   groupRepeats(table);
 }
 
-function groupRepeats(table: HTMLTableElement): void {
+export function groupRepeats(table: HTMLTableElement): void {
   const body = table.tBodies[0];
   if (!body || body.querySelector("[data-hm-kind=subtotal]")) return;
   const width = table.tHead?.querySelectorAll("th.hm-key").length ?? 0;
   let previous: HTMLTableRowElement | undefined;
   for (const row of body.rows) {
+    if (row.hasAttribute("data-hm-off") || row.hasAttribute("data-hm-miss")) continue;
     if (row.dataset.hmKind !== "row") {
       previous = undefined;
       continue;
@@ -100,7 +103,7 @@ function field(text: string, isText: boolean): string {
 }
 
 // RFC 4180 CSV with CRLF line ends.
-export function tableCsv(table: HTMLTableElement): string {
+export function tableCsv(table: HTMLTableElement, searched = false): string {
   const lines: string[] = [];
   const line = (cells: Iterable<HTMLTableCellElement>, header: boolean) => {
     const out: string[] = [];
@@ -115,8 +118,11 @@ export function tableCsv(table: HTMLTableElement): string {
     lines.push(out.join(","));
   };
   for (const row of table.tHead?.rows ?? []) line(row.cells, true);
-  for (const body of table.tBodies) for (const row of body.rows) line(row.cells, false);
-  for (const row of table.tFoot?.rows ?? []) line(row.cells, false);
+  for (const body of table.tBodies)
+    for (const row of body.rows)
+      if (!searched || (row.dataset.hmKind === "row" && !row.hasAttribute("data-hm-miss")))
+        line(row.cells, false);
+  if (!searched) for (const row of table.tFoot?.rows ?? []) line(row.cells, false);
   return `${lines.join("\r\n")}\r\n`;
 }
 
@@ -153,7 +159,7 @@ function revealFocus(wrap: HTMLElement, table: HTMLTableElement, signal: AbortSi
 
 // CSS sticky cannot pin to the viewport here: on a phone the card scrolls sideways, so it
 // becomes the sticky container.
-export function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
+export function pinToViewport(table: HTMLTableElement, signal: AbortSignal): () => void {
   const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const foot = [...(table.tFoot?.rows[0]?.cells ?? [])];
   const bars = document.querySelectorAll<HTMLElement>(".hm-nav,.hm-band-controls");
@@ -190,29 +196,39 @@ export function pinToViewport(table: HTMLTableElement, signal: AbortSignal): voi
   addEventListener("scroll", queue, { signal, passive: true, capture: true });
   addEventListener("resize", queue, { signal });
   update();
+  return queue;
 }
 
-function naturalWidth(table: HTMLTableElement, th: HTMLTableCellElement): number {
-  let widest = th.querySelector("button")?.getBoundingClientRect().width ?? 0;
-  for (const body of table.tBodies)
-    for (const row of body.rows) {
-      const span = row.cells[th.cellIndex]?.querySelector<HTMLElement>("span:not(.hm-sr, .hm-m)");
-      if (!span) continue;
-      const probe = span.cloneNode(true) as HTMLElement;
-      probe.style.cssText =
-        "position:absolute;visibility:hidden;width:max-content;max-width:none;white-space:nowrap";
-      span.after(probe);
+function naturalWidths(table: HTMLTableElement, columns: HTMLTableCellElement[]): number[] {
+  const probes = columns.map((th) => {
+    const placed: HTMLElement[] = [];
+    for (const body of table.tBodies)
+      for (const row of body.rows) {
+        const span = row.cells[th.cellIndex]?.querySelector<HTMLElement>("span:not(.hm-sr, .hm-m)");
+        if (!span) continue;
+        const probe = span.cloneNode(true) as HTMLElement;
+        probe.style.cssText =
+          "position:absolute;visibility:hidden;width:max-content;max-width:none;white-space:nowrap";
+        span.after(probe);
+        placed.push(probe);
+      }
+    return placed;
+  });
+  const widths = columns.map((th, i) => {
+    let widest = th.querySelector("button")?.getBoundingClientRect().width ?? 0;
+    for (const probe of probes[i] ?? [])
       widest = Math.max(widest, probe.getBoundingClientRect().width);
-      probe.remove();
-    }
-  const style = getComputedStyle(th);
-  return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+    const style = getComputedStyle(th);
+    return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+  });
+  for (const placed of probes) for (const probe of placed) probe.remove();
+  return widths;
 }
 
-function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal): void {
+function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal): () => void {
   const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const keys = head.filter((th) => th.classList.contains("hm-key"));
-  if (keys.length < 2) return;
+  if (keys.length < 2) return () => {};
   let room = -1;
   const fit = () => {
     const style = getComputedStyle(wrap);
@@ -226,15 +242,16 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal
     for (const th of keys) th.style.removeProperty("--hm-w");
     if (keys.some((th) => getComputedStyle(th).maxWidth === "0px")) return;
     const last = keys[keys.length - 1] as HTMLTableCellElement;
-    if (
-      table.getBoundingClientRect().width <= room + 0.5 &&
-      naturalWidth(table, last) <= last.getBoundingClientRect().width + 0.5
-    )
-      return;
-    const natural = keys.map((th) => naturalWidth(table, th));
+    const lastWidth = last.getBoundingClientRect().width;
     const metrics = head
       .filter((th) => !th.classList.contains("hm-key"))
       .reduce((sum, th) => sum + th.getBoundingClientRect().width, 0);
+    if (
+      table.getBoundingClientRect().width <= room + 0.5 &&
+      (naturalWidths(table, [last])[0] ?? 0) <= lastWidth + 0.5
+    )
+      return;
+    const natural = naturalWidths(table, keys);
     const longest = Math.max(...natural);
     const label = natural.map((w) => w * 2 <= longest);
     const hug = natural.reduce((sum, w, i) => sum + (label[i] ? w + 1 : 0), 0);
@@ -250,11 +267,13 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal
   const observer = new ResizeObserver(fit);
   observer.observe(wrap);
   signal.addEventListener("abort", () => observer.disconnect(), { once: true });
-  document.fonts?.ready.then(() => {
+  const refit = () => {
     if (signal.aborted) return;
     room = -1;
     fit();
-  });
+  };
+  document.fonts?.ready.then(refit);
+  return refit;
 }
 
 function markOverflow(
@@ -336,13 +355,19 @@ export function wireTable(card: HTMLElement, signal: AbortSignal): void {
   if (!table) return;
   const wrap = table.closest<HTMLElement>(".hm-table-wrap");
   if (wrap) revealFocus(wrap, table, signal);
-  if (wrap) fitKeys(table, wrap, signal);
-  if (wrap?.classList.contains("hm-grow")) pinToViewport(table, signal);
+  const refit = wrap ? fitKeys(table, wrap, signal) : () => {};
+  const repin = wrap?.classList.contains("hm-grow") ? pinToViewport(table, signal) : () => {};
   const live = document.createElement("div");
   live.className = "hm-sr";
   live.setAttribute("aria-live", "polite");
   card.append(live);
   signal.addEventListener("abort", () => live.remove(), { once: true });
+  const view: TableView = card.querySelector("input[data-hm-search], .hm-pager")
+    ? tableView(card, table, live, signal, () => {
+        refit();
+        repin();
+      })
+    : { sorted: () => {}, searching: () => false };
   const marks = [...table.querySelectorAll<HTMLButtonElement>("button.hm-win")];
   const close = () => {
     for (const mark of marks) mark.parentElement?.classList.remove("hm-open");
@@ -442,6 +467,7 @@ export function wireTable(card: HTMLElement, signal: AbortSignal): void {
         sortRows(table, th.cellIndex, order, numeric);
         for (const other of headers) other.setAttribute("aria-sort", "none");
         th.setAttribute("aria-sort", order === "asc" ? "ascending" : "descending");
+        view.sorted({ column: th.cellIndex, order, numeric });
         live.textContent = `Sorted by ${button.textContent?.trim() ?? ""}, ${order === "asc" ? "ascending" : "descending"}`;
       },
       { signal },
@@ -452,7 +478,7 @@ export function wireTable(card: HTMLElement, signal: AbortSignal): void {
     csv.hidden = false;
     csv.addEventListener(
       "click",
-      () => download(`${csv.dataset.hmCsv ?? "table"}.csv`, tableCsv(table)),
+      () => download(`${csv.dataset.hmCsv ?? "table"}.csv`, tableCsv(table, view.searching())),
       { signal },
     );
   }

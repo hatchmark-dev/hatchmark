@@ -43,6 +43,7 @@ export function galleryHead(base: string): string {
       funnels: true,
       facets: true,
       notes: true,
+      tableTools: true,
     },
   );
 }

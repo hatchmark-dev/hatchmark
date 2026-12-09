@@ -1,0 +1,11 @@
+label: Net new MRR
+description: The change in MRR from every movement in the period.
+type: aggregate
+table: mrr_movements
+aggregate: sum
+column: amount_converted
+time: moved_at
+format:
+  type: currency
+  compact: true
+better: up

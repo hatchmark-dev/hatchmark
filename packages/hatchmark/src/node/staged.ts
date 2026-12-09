@@ -4,6 +4,12 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type FileSource, normalizePath, sourceCompanions } from "../spec/index.js";
 import { openableSource, openInside } from "./inside.js";
+import {
+  companionChanged,
+  sqliteHeaders,
+  sqliteReadInside,
+  stableSqliteCopy,
+} from "./sqlite-set.js";
 
 interface Held {
   stamp: string;
@@ -65,7 +71,16 @@ export function stagedSources(
           () => true,
           () => false,
         );
-        if (present) opened.push(await openIdentified(root, companion, suffix));
+        if (!present) continue;
+        const companionOpened = await openIdentified(root, companion, suffix).catch(
+          async (error: unknown) => {
+            if (source.type === "sqlite" && (await companionChanged(root, companion, error))) {
+              return undefined;
+            }
+            throw error;
+          },
+        );
+        if (companionOpened !== undefined) opened.push(companionOpened);
       }
       return opened;
     } catch (error) {
@@ -89,6 +104,7 @@ export function stagedSources(
           await drop(before);
           throw error;
         }
+        const close = (set: Opened[]) => Promise.all(set.map(({ handle }) => handle.close()));
         try {
           const stamp = JSON.stringify(opened.map(({ identity }) => identity));
           if (
@@ -101,18 +117,51 @@ export function stagedSources(
             return before;
           }
           await drop(before);
-          const at = path.join(dir, String(made++));
-          const copy = path.join(at, ...normalizePath(source.path).split("/"));
-          await mkdir(path.dirname(copy), { recursive: true });
-          for (const { suffix, handle } of opened) {
-            await pipeline(
-              handle.createReadStream({ start: 0, autoClose: false }),
-              createWriteStream(copy + suffix, { flags: "wx" }),
-            );
-          }
-          return { stamp, dir: at, copy };
+          const copySet = async (): Promise<Held> => {
+            const at = path.join(dir, String(made++));
+            const copy = path.join(at, ...normalizePath(source.path).split("/"));
+            await mkdir(path.dirname(copy), { recursive: true });
+            for (const { suffix, handle } of opened) {
+              await pipeline(
+                handle.createReadStream({ start: 0, autoClose: false }),
+                createWriteStream(copy + suffix, { flags: "wx" }),
+              );
+            }
+            return { stamp: JSON.stringify(opened.map(({ identity }) => identity)), dir: at, copy };
+          };
+          if (source.type !== "sqlite") return await copySet();
+          let fresh = true;
+          return await stableSqliteCopy(
+            file,
+            async () => {
+              if (!fresh) {
+                const reopened = await openAll(root, source, file);
+                await close(opened);
+                opened = reopened;
+              }
+              fresh = false;
+              return sqliteHeaders(
+                async (suffix) => opened.find((o) => o.suffix === suffix)?.handle,
+              );
+            },
+            copySet,
+            drop,
+            async () => {
+              const release = await sqliteReadInside(root, file);
+              if (release === undefined) return undefined;
+              try {
+                const reopened = await openAll(root, source, file);
+                await close(opened);
+                opened = reopened;
+                return release;
+              } catch (error) {
+                release();
+                throw error;
+              }
+            },
+          );
         } finally {
-          await Promise.all(opened.map(({ handle }) => handle.close()));
+          await close(opened);
         }
       })();
       held.set(file, next);

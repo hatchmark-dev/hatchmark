@@ -74,6 +74,8 @@ hatchmark data describe refunds
 - `mysql`, `sqlserver`, `bigquery` and `snowflake` work the same way;
   [database sources](../reference/sources.md#database-sources) has each connection string.
 - `posthog` reads the result of a HogQL query in PostHog; see [Use PostHog data](posthog.md).
+- `stripe` syncs a Stripe account and reads its subscriptions, invoices, payments and MRR; see
+  [Use Stripe data](stripe.md).
 - `query` in place of `table` runs one `SELECT` in the database, to cast, filter or join first.
 - `max_age` reuses the local copy of the rows while it is younger than an hour, so `dev` doesn't fetch
   on every save.

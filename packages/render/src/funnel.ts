@@ -1,4 +1,4 @@
-import { isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
+import { isNumber, metricOf, type RenderContext, resolveSubtitle, withheldText } from "./chart.js";
 import type { FunnelData } from "./compiler/dashboard-data.js";
 import { formatSpan, formatValue } from "./format.js";
 import { timeOf } from "./partial.js";
@@ -20,9 +20,12 @@ export function funnelHeading(
     : undefined;
   return {
     title: block.title ?? what,
-    subtitle: [[block.title ? what : undefined, span].filter(Boolean).join(", "), progress]
-      .filter(Boolean)
-      .join(" \u00B7 "),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      [[block.title ? what : undefined, span].filter(Boolean).join(", "), progress]
+        .filter(Boolean)
+        .join(" \u00B7 "),
+    ),
   };
 }
 

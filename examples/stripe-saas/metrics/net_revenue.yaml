@@ -1,0 +1,15 @@
+label: Net revenue
+description: Payments minus refunds and disputes, before Stripe fees, in US dollars as Stripe settled them.
+type: aggregate
+table: balance_transactions
+aggregate: sum
+column: amount
+filters:
+  - column: reporting_category
+    op: in
+    values: [charge, refund, dispute, dispute_reversal, partial_capture_reversal]
+time: created
+format:
+  type: currency
+  compact: true
+better: up

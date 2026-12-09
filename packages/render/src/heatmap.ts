@@ -1,4 +1,10 @@
-import { lowerFirst, metricOf, type RenderContext, withheldText } from "./chart.js";
+import {
+  lowerFirst,
+  metricOf,
+  type RenderContext,
+  resolveSubtitle,
+  withheldText,
+} from "./chart.js";
 import type { HeatmapCell, HeatmapData, MetricInfo } from "./compiler/dashboard-data.js";
 import { classOf } from "./compiler/map-scale.js";
 import { formatSpan, formatValue } from "./format.js";
@@ -38,7 +44,10 @@ export function heatmapHeading(
     block.more > 0 ? `first ${count(shown, ctx)} of ${count(shown + block.more, ctx)}` : undefined;
   return {
     title: block.title ?? what,
-    subtitle: [block.title ? what : undefined, span, extra].filter(Boolean).join(", "),
+    subtitle: resolveSubtitle(
+      block.subtitle,
+      [block.title ? what : undefined, span, extra].filter(Boolean).join(", "),
+    ),
   };
 }
 

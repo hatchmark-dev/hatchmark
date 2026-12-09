@@ -146,6 +146,8 @@ export interface BlockCommon {
   id: string;
   /** The title as the spec writes it, {{references}} included. */
   title?: string;
+  /** Overrides the auto-generated card subtitle: false omits it, a string replaces it. */
+  subtitle?: false | string;
   /** The values of the metrics the title references, as TextData.values; absent when it has none. */
   titleValues?: Record<string, TextValue>;
   /** Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI). */
@@ -646,6 +648,10 @@ export interface TableData extends BlockCommon {
   bars?: string[];
   /** Set when the spec chose how a tall table fits; otherwise the renderer picks from the layout. */
   overflow?: "page" | "scroll";
+  /** Rows per page; absent when the table shows every row at once. Subtotal rows don't count. */
+  rowsPerPage?: number;
+  /** True when readers can search the rows by their group values. */
+  search?: boolean;
   /** The text keys in the rows, in the order the build sorts them; absent when no key is text. */
   textOrder?: string[];
   /**

@@ -89,7 +89,7 @@ const kpi = (id: string): KpiData => {
 };
 
 describe("point-in-time captions in an hour a fall-back repeats at midnight", () => {
-  it("names a day inside the compared window for a snapshot the window places before its repeated midnight", async () => {
+  it("reads a snapshot in the first of two midnight hours as the new month's, never the compared one's", async () => {
     const [first] = await oracle.rows(
       "SELECT strftime(timezone('America/Havana', \"at\"), '%Y-%m-%d %H:%M') AS wall FROM read_csv('" +
         root +
@@ -98,21 +98,25 @@ describe("point-in-time captions in an hour a fall-back repeats at midnight", ()
     expect(first?.wall).toBe("2026-11-01 00:30");
     const block = kpi("last");
     expect(block.previous).toEqual({ start: "2026-10-01", end: "2026-11-01" });
-    expect(block.previousValue).toBe(2);
-    expect(block.previousAt).toBe("2026-10-31");
+    const local = `CAST(timezone('America/Havana', "at") AS DATE)`;
+    const [sql] = await oracle.rows(
+      `SELECT (SELECT value FROM read_csv('${root}/data/levels.csv') WHERE ${local} < DATE '2026-11-01' ORDER BY "at" DESC LIMIT 1) AS previous_last, (SELECT value FROM read_csv('${root}/data/levels.csv') WHERE ${local} >= DATE '2026-11-01' ORDER BY "at" ASC LIMIT 1) AS current_first`,
+    );
+    expect(sql).toEqual({ previous_last: 1, current_first: 2 });
+    expect(block.previousValue).toBe(sql?.previous_last);
+    expect(block.previousAt).toBe("2026-10-15");
     const note = /class="hm-kpi-note">([^<]*)</.exec(
       renderFragment({ ...data, blocks: [block] }),
     )?.[1];
-    expect(note).toBe("vs 2 in Oct");
+    expect(note).toBe("vs 1 in Oct");
     const firstCurrent = kpi("first");
-    expect([firstCurrent.value, firstCurrent.currentAt]).toEqual([3, "2026-11-01"]);
-    const [sql] = await oracle.rows(
-      `SELECT (SELECT value FROM read_csv('${root}/data/levels.csv') WHERE "at" < TIMESTAMPTZ '2026-11-01T05:00:00Z' ORDER BY "at" DESC LIMIT 1) AS previous_last, (SELECT value FROM read_csv('${root}/data/levels.csv') WHERE "at" >= TIMESTAMPTZ '2026-11-01T05:00:00Z' ORDER BY "at" ASC LIMIT 1) AS current_first`,
-    );
-    expect(sql).toEqual({ previous_last: 2, current_first: 3 });
+    expect([firstCurrent.value, firstCurrent.currentAt]).toEqual([
+      sql?.current_first,
+      "2026-11-01",
+    ]);
     expect(browser.blocks.find((b) => b.id === "last")).toMatchObject({
       previousValue: sql?.previous_last,
-      previousAt: "2026-10-31",
+      previousAt: "2026-10-15",
     });
     expect(browser.blocks.find((b) => b.id === "first")).toMatchObject({
       value: sql?.current_first,

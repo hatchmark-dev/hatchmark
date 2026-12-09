@@ -570,6 +570,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "height": {
           "description": "Card height: \"compact\", \"default\" or \"tall\". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.",
           "type": "string",
@@ -809,6 +822,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "height": {
           "description": "Card height: \"compact\", \"default\" or \"tall\". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.",
           "type": "string",
@@ -954,6 +980,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
         },
         "type": {
           "type": "string",
@@ -1194,6 +1233,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "height": {
           "description": "Card height: \"compact\", \"default\" or \"tall\". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.",
           "type": "string",
@@ -1249,6 +1301,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
         },
         "height": {
           "description": "Card height: \"compact\", \"default\" or \"tall\". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.",
@@ -1306,6 +1371,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "type": {
           "type": "string",
           "const": "bar_list"
@@ -1361,6 +1439,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "type": {
           "type": "string",
           "const": "table"
@@ -1412,10 +1503,20 @@
           "$ref": "#/$defs/Sort"
         },
         "limit": {
-          "description": "Rows shown, after sort. With subtotals, rows shown in each innermost group. Tables do not paginate.",
+          "description": "Rows kept, after sort. With subtotals, rows kept in each innermost group. rowsPerPage splits the kept rows into pages.",
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "rowsPerPage": {
+          "description": "Split the rows into pages of this many, with Previous and Next under the table. Subtotal rows don't count and repeat at the top of a page that continues their group. The total row, sorting and Download CSV cover every page.",
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100
+        },
+        "search": {
+          "description": "A search box that keeps the rows whose group values contain the text, ignoring case and accents. With subtotals, a group's name keeps all its rows. The total row still covers every row. Default false.",
+          "type": "boolean"
         },
         "other": {
           "description": "With limit: fold the rows past the limit into one \"Other\" row, recomputed from those rows.",
@@ -1467,6 +1568,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
         },
         "type": {
           "type": "string",
@@ -1538,6 +1652,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
         },
         "type": {
           "type": "string",
@@ -1750,6 +1877,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "type": {
           "type": "string",
           "const": "cohort"
@@ -1793,6 +1933,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
         },
         "type": {
           "type": "string",
@@ -1850,6 +2003,19 @@
           "minimum": 1,
           "maximum": 12
         },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
         "type": {
           "type": "string",
           "const": "funnel"
@@ -1890,6 +2056,19 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 12
+        },
+        "subtitle": {
+          "description": "Overrides the auto-generated card subtitle. Set to false to omit it, or to a string to show custom text.",
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
         },
         "type": {
           "type": "string",

@@ -1,5 +1,12 @@
 import { type Filter, type ResolvedGrain, WEEKDAYS } from "../spec/index.js";
-import { DAY_NS, firstAtWall, formatWall, parseInstant, toLocal } from "./instants.js";
+import {
+  datesSplitAt,
+  dayAtOrAfter,
+  firstAtWall,
+  formatWall,
+  parseInstant,
+  toLocal,
+} from "./instants.js";
 import { segmentValues, selectValues } from "./params.js";
 import type { ExecutionContext, MeasureComponent, PlannedQuery } from "./plan.js";
 import { column, isTimestamp, quote, type SqlSource } from "./sql.js";
@@ -88,24 +95,28 @@ function render(
   };
   const bounds = queryBounds(query, context);
   if (bounds === undefined) refuse("the comparison has no window");
+  if (bounds.until !== undefined) refuse("a horizon falls inside a repeated hour of its last day");
   const zone = context.timezone;
 
   const atOrAfter = (name: string, ns: bigint): { left: string; right: string } => {
     const type = naive(name);
     const q = quote(column(source, name).name);
     if (type === "DATE") {
-      const local = toLocal(ns, zone);
-      let day = local - (((local % DAY_NS) + DAY_NS) % DAY_NS);
-      if (firstAtWall(day, zone) < ns) day += DAY_NS;
-      return { left: q, right: dateLiteral(formatWall(day).slice(0, 10)) };
+      return { left: q, right: dateLiteral(formatWall(dayAtOrAfter(ns, zone)).slice(0, 10)) };
     }
     const right = `'${microInstant(ns)}'`;
     return type === "TIMESTAMP WITH TIME ZONE"
       ? { left: q, right: `CAST(${right}||'+00' AS timestamptz)` }
       : { left: q, right: `CAST(${right} AS timestamp)` };
   };
-  const boundNs = (value: string) =>
-    value.endsWith("Z") ? parseInstant(value) : firstAtWall(parseInstant(value), zone);
+  const boundNs = (value: string) => {
+    if (value.endsWith("Z")) return parseInstant(value);
+    const midnight = parseInstant(value);
+    if (!datesSplitAt(midnight, zone)) {
+      refuse(`local times before ${value} repeat after it starts in ${zone}`);
+    }
+    return firstAtWall(midnight, zone);
+  };
   const windowOn = (name: string | undefined): string[] => {
     if (name === undefined || bounds === undefined) return [];
     if (!(bounds.kind === "bounded" || bounds.end !== undefined)) return [];
@@ -287,6 +298,10 @@ function timeBucket(
     grain,
   );
   if (starts.length > 20_000) refuse("the column spans more than 20,000 buckets");
+  const after = bucketEnd(last, grain);
+  if (type !== "DATE" && !datesSplitAt(parseInstant(after), zone)) {
+    refuse(`local times before ${after} repeat after it starts in ${zone}`);
+  }
   const q = quote(column(source, name).name);
   const labels = `ARRAY[${starts.map((s) => `'${s}'`).join(", ")}]::text[]`;
   const thresholds =
@@ -294,7 +309,11 @@ function timeBucket(
       ? `ARRAY[${starts.map(dateLiteral).join(", ")}]::date[]`
       : `ARRAY[${starts
           .map((s) => {
-            const ns = firstAtWall(parseInstant(s), zone);
+            const midnight = parseInstant(s);
+            if (!datesSplitAt(midnight, zone)) {
+              refuse(`local times before ${s} repeat after it starts in ${zone}`);
+            }
+            const ns = firstAtWall(midnight, zone);
             return type === "TIMESTAMP WITH TIME ZONE"
               ? `'${microInstant(ns)}+00'`
               : `'${microInstant(ns)}'`;

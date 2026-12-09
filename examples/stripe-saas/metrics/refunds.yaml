@@ -1,0 +1,15 @@
+label: Refunds
+description: Money returned to customers, as a positive amount.
+type: sql
+table: balance_transactions
+sql: -sum(amount)
+additive: true
+filters:
+  - column: reporting_category
+    op: eq
+    value: refund
+time: created
+format:
+  type: currency
+  compact: true
+better: down

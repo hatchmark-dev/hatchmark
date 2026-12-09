@@ -70,6 +70,8 @@ import {
   TABLE_BARS,
   TABLE_BARS_NEGATIVE,
   TABLE_OTHER_DISTINCT,
+  TABLE_PAGES,
+  TABLE_PAGES_GROUPS,
   TABLE_SORTED,
   TABLE_SUBTOTALS,
   TABLE_SUBTOTALS_OTHER,
@@ -750,6 +752,30 @@ const TABLES: GalleryVariant[] = [
   one("table", "table-group-years", "Year and quarter with subtotals", TABLE_GROUP_YEARS),
   one("table", "table-group-seats", "Plan tier and a numeric seat count", TABLE_GROUP_SEATS),
   one("table", "table-group-empty", "An empty group value", TABLE_GROUP_EMPTY),
+  one(
+    "table",
+    "table-pages",
+    "50 states, 15 rows a page, with search: the total covers every state",
+    TABLE_PAGES,
+  ),
+  one(
+    "table",
+    "table-pages-groups",
+    "Census regions with subtotals, top 8 plus Other, 10 rows a page: a region that continues repeats its subtotal",
+    TABLE_PAGES_GROUPS,
+  ),
+  one(
+    "table",
+    "table-pages-shared",
+    "Paged and searchable beside a chart: scrolls inside its card",
+    { ...TABLE_PAGES, id: "pages_shared", span: 8, rowsPerPage: 25 },
+    { ...COUNTRY_BAR, id: "beside_pages", span: 4 },
+  ),
+  one("table", "table-search-products", "Search on category and product names, no pages", {
+    ...TABLE_GROUP_PRODUCTS,
+    id: "search_products",
+    search: true,
+  }),
 ];
 
 const GRAIN_LINES: GalleryVariant[] = [

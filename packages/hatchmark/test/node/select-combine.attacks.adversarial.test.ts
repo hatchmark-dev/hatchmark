@@ -221,7 +221,7 @@ it("keeps rows of an empty-text option in a set", async () => {
   );
 });
 
-it("counts the first hour of a repeated midnight in a preset that ends at the second", async () => {
+it("leaves the first hour of a repeated midnight out of a preset that ends on that day", async () => {
   const range = { start: "2025-11-01", end: "2025-11-02" };
   const state = await build({
     timezone: "America/Havana",
@@ -243,7 +243,7 @@ it("counts the first hour of a repeated midnight in a preset that ends at the se
   });
   const data = await state("d");
   const want = await sql(
-    "SELECT sum(amount) AS total FROM (VALUES (TIMESTAMPTZ '2025-11-01 23:00:00+00','A',10),(TIMESTAMPTZ '2025-11-02 04:30:00+00','B',20),(TIMESTAMPTZ '2025-11-02 05:30:00+00','B',40)) d(t,category,amount) WHERE category IN ('A','B') AND t < TIMESTAMPTZ '2025-11-02 05:00:00+00'",
+    "SELECT sum(amount) AS total FROM (VALUES (TIMESTAMPTZ '2025-11-01 23:00:00+00','A',10),(TIMESTAMPTZ '2025-11-02 04:30:00+00','B',20),(TIMESTAMPTZ '2025-11-02 05:30:00+00','B',40)) d(t,category,amount) WHERE category IN ('A','B') AND CAST(timezone('America/Havana', t) AS DATE) < DATE '2025-11-02'",
   );
   expect(kpi(data.states[stateKey([[]], "")]?.data)).toBe(want);
   expect(kpi(combined(data, ["A", "B"]))).toBe(want);

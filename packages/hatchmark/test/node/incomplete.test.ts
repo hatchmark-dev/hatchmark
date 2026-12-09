@@ -456,7 +456,7 @@ describe("last N and to-date KPIs and series at the horizon instant", () => {
 });
 
 describe("to-date cutoffs at zone edges", () => {
-  it("keeps the first of two midnights in a year-to-date window that ends at the repeated one", async () => {
+  it("leaves the first of two midnights out of a year-to-date window that ends on the day before", async () => {
     const { block } = await dashboard({
       timezone: "America/Havana",
       sources: {
@@ -470,10 +470,10 @@ describe("to-date cutoffs at zone edges", () => {
       blocks: [{ type: "kpi", id: "orders", metric: "orders" }],
     });
     const [sql] = await oracle.rows(
-      "SELECT sum(v) AS v FROM (VALUES (TIMESTAMPTZ '2026-01-01T06:00:00Z', 1), (TIMESTAMPTZ '2026-11-01T04:30:00Z', 2), (TIMESTAMPTZ '2026-11-01T06:00:00Z', 4)) t(ts, v) WHERE ts >= TIMESTAMPTZ '2026-01-01T05:00:00Z' AND ts < TIMESTAMPTZ '2026-11-01T05:00:00Z'",
+      "SELECT sum(v) AS v FROM (VALUES (TIMESTAMPTZ '2026-01-01T06:00:00Z', 1), (TIMESTAMPTZ '2026-11-01T04:30:00Z', 2), (TIMESTAMPTZ '2026-11-01T06:00:00Z', 4)) t(ts, v) WHERE CAST(timezone('America/Havana', ts) AS DATE) BETWEEN DATE '2026-01-01' AND DATE '2026-10-31'",
     );
-    expect(Number(sql?.v)).toBe(3);
-    expect(block<KpiData>("orders").value).toBe(3);
+    expect(Number(sql?.v)).toBe(1);
+    expect(block<KpiData>("orders").value).toBe(1);
   });
 
   it("fills a year-to-date KPI in its first minute east of UTC, with no HM4024", async () => {
@@ -515,7 +515,7 @@ describe("to-date cutoffs at zone edges", () => {
   });
 });
 
-describe("window bounds at a midnight that a fall-back repeats, against DuckDB", () => {
+describe("window bounds at a midnight that a fall-back repeats, against DuckDB local dates", () => {
   const sum = async (where: string, data: [string, number][]) => {
     const [row] = await oracle.rows(
       `SELECT coalesce(sum(v), 0) AS v FROM (VALUES ${data.map(([at, v]) => `(TIMESTAMPTZ '${at}', ${v})`).join(", ")}) t(ts, v) WHERE ${where}`,
@@ -523,7 +523,7 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
     return Number(row?.v);
   };
 
-  it("ends a comparison at the later of two midnights", async () => {
+  it("ends a comparison at the first of two midnights", async () => {
     const data: [string, number][] = [
       ["2024-06-01T12:00:00Z", 2],
       ["2024-11-03T04:30:00Z", 4],
@@ -538,14 +538,14 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
       blocks: [{ type: "kpi", id: "orders", metric: "orders" }],
     });
     const previous = await sum(
-      "ts >= timezone('America/Havana', TIMESTAMP '2024-01-01') AND ts < timezone('America/Havana', TIMESTAMP '2024-11-03')",
+      "CAST(timezone('America/Havana', ts) AS DATE) BETWEEN DATE '2024-01-01' AND DATE '2024-11-02'",
       data,
     );
-    expect(previous).toBe(6);
+    expect(previous).toBe(2);
     expect(block<KpiData>("orders")).toMatchObject({ value: 1, previousValue: previous });
   });
 
-  it("starts a day window at the later of two midnights", async () => {
+  it("starts a day window at the first of two midnights", async () => {
     const data: [string, number][] = [
       ["2024-11-03T04:30:00Z", 4],
       ["2024-11-03T06:00:00Z", 8],
@@ -557,18 +557,21 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
       period: { asOf: "latest_data", range: { to_date: "day" }, compare: "none" },
       blocks: [{ type: "kpi", id: "orders", metric: "orders" }],
     });
-    const value = await sum("ts >= timezone('America/Havana', TIMESTAMP '2024-11-03')", data);
-    expect(value).toBe(24);
+    const value = await sum(
+      "CAST(timezone('America/Havana', ts) AS DATE) >= DATE '2024-11-03'",
+      data,
+    );
+    expect(value).toBe(28);
     expect(block<KpiData>("orders").value).toBe(value);
   });
 
-  it("reads a horizon at the later midnight as the end of the day before, in charts and KPIs alike", async () => {
+  it("reads a horizon at the later midnight as inside its day, in charts and KPIs alike", async () => {
     const data: [string, number][] = [
       ["2024-11-02T12:00:00Z", 2],
       ["2024-11-03T04:59:59.999999Z", 4],
     ];
     const total = await sum(
-      "ts >= timezone('America/Havana', TIMESTAMP '2024-01-01') AND ts < timezone('America/Havana', TIMESTAMP '2024-11-03')",
+      "CAST(timezone('America/Havana', ts) AS DATE) BETWEEN DATE '2024-01-01' AND DATE '2024-11-03'",
       data,
     );
     expect(total).toBe(6);
@@ -581,15 +584,17 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
       });
     for (const incomplete of ["mark", "show"]) {
       const { data: page, block, diagnostics } = await built(incomplete);
-      expect(page?.asOf).toBe("2024-11-02");
+      expect(page?.asOf).toBe("2024-11-03");
       const line = block<LineData>("trend");
       expect(line.axis.kind === "time" ? line.axis.buckets : []).toEqual([
-        "2024-11-01",
         "2024-11-02",
+        "2024-11-03",
       ]);
-      expect(line.series[0]?.values).toEqual([0, 2]);
-      expect(line.series[0]?.partial).toBeUndefined();
-      expect(diagnostics.map((d) => d.code)).not.toContain("HM4014");
+      expect(line.series[0]?.values).toEqual([2, 4]);
+      expect(line.series[0]?.partial?.map((p) => p.index)).toEqual(
+        incomplete === "mark" ? [1] : undefined,
+      );
+      expect(diagnostics.map((d) => d.code).includes("HM4014")).toBe(incomplete === "show");
     }
     const ytd = await dashboard({
       timezone: "America/Havana",
@@ -599,9 +604,8 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
     });
     expect(ytd.block<KpiData>("orders")).toMatchObject({
       value: total,
-      current: { start: "2024-01-01", end: "2024-11-03" },
+      current: { start: "2024-01-01", end: "2024-11-04", endAt: "2024-11-03T00:00:00.000000" },
     });
-    expect(ytd.block<KpiData>("orders").current?.endAt).toBeUndefined();
   });
 });
 

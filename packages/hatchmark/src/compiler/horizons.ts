@@ -4,6 +4,12 @@ import type { PlannedQuery, QueryPlan } from "./plan.js";
 
 export type { SourceHorizon };
 
+/**
+ * A measured source horizon with its kind: date is set when through is the end of a calendar date
+ * (a DATE column or a declared through date) rather than a measured instant.
+ */
+export type ContextHorizon = SourceHorizon & { date?: string };
+
 /** A time column a plan reads, by source. */
 export interface TimeColumn {
   source: string;

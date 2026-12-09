@@ -439,7 +439,7 @@ describe("horizon edges", () => {
     ]);
   });
 
-  it("leaves the day before a repeated midnight incomplete when the horizon is in the first midnight hour", async () => {
+  it("completes the day before a repeated midnight once the horizon passes the first midnight", async () => {
     const { data, value } = await build(
       await project({
         timezone: "America/Havana",
@@ -463,9 +463,9 @@ describe("horizon edges", () => {
         blocks: [{ type: "line", id: "daily", metrics: ["revenue"], grain: "day" }],
       }),
     );
-    expect(value("revenue")).toBe(6);
+    expect(value("revenue")).toBe(7);
     const revenue = data?.blocks.find((b) => b.id === "revenue") as KpiData;
-    expect(revenue.current).toEqual({ start: "2026-10-25", end: "2026-10-31" });
+    expect(revenue.current).toEqual({ start: "2026-10-25", end: "2026-11-01" });
     const daily = data?.blocks.find((b) => b.id === "daily") as LineData;
     expect(daily.axis.buckets).toEqual([
       "2026-10-25",
@@ -474,8 +474,9 @@ describe("horizon edges", () => {
       "2026-10-28",
       "2026-10-29",
       "2026-10-30",
+      "2026-10-31",
     ]);
-    expect(daily.series[0]?.values).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(daily.series[0]?.values).toEqual([1, 1, 1, 1, 1, 1, 1]);
   });
 
   it("reads a lagging timestamp source inside an explicit range through its own last complete day", async () => {

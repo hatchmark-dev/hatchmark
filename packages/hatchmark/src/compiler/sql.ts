@@ -10,7 +10,7 @@ import {
 } from "../spec/index.js";
 import { exactNumberType, representable } from "../spec/select-default.js";
 import { canonicalJson } from "./hash.js";
-import { formatInstant, parseInstant } from "./instants.js";
+import { dayAtOrAfter, formatInstant, formatWall, parseInstant } from "./instants.js";
 import { segmentValues, selectValues } from "./params.js";
 import type {
   AmongKey,
@@ -648,16 +648,22 @@ function builtQuery(
     const local = [start, end].some((v) => v !== undefined && !v.endsWith("Z"))
       ? localTime(source, name, context.timezone, sql)
       : "";
-    const nanos = column(source, name).type === "TIMESTAMP_NS";
+    const type = column(source, name).type;
+    const nanos = type === "TIMESTAMP_NS";
+    const day = (value: string) =>
+      value.endsWith("Z")
+        ? formatWall(dayAtOrAfter(parseInstant(value), context.timezone)).slice(0, 10)
+        : value;
     const compare = (value: string, op: string) =>
-      !value.endsWith("Z")
-        ? `${local} ${op} CAST(${sql.bind(value)} AS DATE)`
+      !value.endsWith("Z") || type === "DATE"
+        ? `${type === "DATE" ? quote(column(source, name).name) : local} ${op} CAST(${sql.bind(day(value))} AS DATE)`
         : nanos
           ? `${snapshotKey(source, name, context.timezone, sql)} ${op} CAST(${sql.bind(String(parseInstant(value)))} AS BIGINT)`
           : `${instant(source, name, context.timezone, sql)} ${op} CAST(${sql.bind(micro(value))} AS TIMESTAMPTZ)`;
     return [
       ...(start === undefined ? [] : [compare(start, ">=")]),
       ...(end === undefined ? [] : [compare(end, "<")]),
+      ...(bounds.until === undefined ? [] : [compare(bounds.until, "<")]),
     ];
   };
   const perSet = query.measures.some((m) => m.components.some((c) => c.anyOf !== undefined));

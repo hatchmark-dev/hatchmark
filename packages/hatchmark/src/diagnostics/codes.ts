@@ -238,6 +238,11 @@ export const CODES = {
     explanation:
       'A table with overflow: page grows as tall as its rows, so a "height" preset on it has no effect. Remove "height" (the fix does, and is safe: the page does not change), or remove "overflow" so the table scrolls inside a card of that height.',
   },
+  HM2075: {
+    title: "rowsPerPage on a table that fits on one page",
+    explanation:
+      'A table with "limit" and no subtotals keeps at most that many rows (plus one Other row with other: true). When they fit on one page of "rowsPerPage", the table never shows Previous and Next, so the option has no effect. Remove "rowsPerPage" (the fix does, and is safe: the page does not change), or raise "limit" above it.',
+  },
   HM2028: {
     title: "cards side by side with different heights",
     explanation:
@@ -297,12 +302,12 @@ export const CODES = {
   HM2040: {
     title: "database credentials not set",
     explanation:
-      "A postgres or mysql source names, in env, the environment variable that holds its connection string, and that variable is not set. Connection strings never go in hatchmark.yaml. check then reads the source's columns from the newest local copy in .hatchmark/cache (a note), or, when there is none, leaves its columns unchecked (a warning); build and dev cannot read the rows and stop with an error. Set the variable in the shell or in CI secrets, such as SHOP_DATABASE_URL=postgresql://reader:...@db.example.com:5432/shop. For a snowflake source, the variable holds the path to a PEM private key or JSON credential file, or its contents. For a posthog source, the variable holds a PostHog personal API key with the Query Read scope.",
+      "A postgres or mysql source names, in env, the environment variable that holds its connection string, and that variable is not set. Connection strings never go in hatchmark.yaml. check then reads the source's columns from the newest local copy in .hatchmark/cache (a note), or, when there is none, leaves its columns unchecked (a warning); build and dev cannot read the rows and stop with an error. Set the variable in the shell or in CI secrets, such as SHOP_DATABASE_URL=postgresql://reader:...@db.example.com:5432/shop. For a snowflake source, the variable holds the path to a PEM private key or JSON credential file, or its contents. For a posthog source, the variable holds a PostHog personal API key with the Query Read scope. For a stripe source, it holds a Stripe restricted API key with read access; check then reads the newest synced copy of the account in .hatchmark/stripe, without contacting Stripe.",
   },
   HM2041: {
     title: "database cannot be reached",
     explanation:
-      "Connecting to a postgres or mysql source failed: the host or port is wrong or not reachable from this machine, the database refused the user or password, the database name is wrong, it did not answer within 30 seconds, or a URL password has an unencoded @ or / (write them as %40 and %2F). Hatchmark uses only the password in that variable: PGPASSWORD, ~/.pgpass, a PostgreSQL service file and MYSQL_PWD are ignored, so a connection string without a password connects only where the database needs none. The message carries the driver's reason with every password replaced by ***. Check the connection string in the variable the source's env names, and that a firewall or VPN lets this machine reach the database. For a bigquery source, the variable holds a credential file path, its JSON or an access token: it could not be read or parsed, BigQuery refused it (an access token expires after about an hour), or its account lacks BigQuery Job User and Read Session User on the project or Data Viewer on the dataset. GOOGLE_APPLICATION_CREDENTIALS, gcloud's default credentials and the metadata server are never used. For a snowflake source, the variable holds a PEM private key, a credential file path or JSON: it could not be read or parsed, Snowflake refused the key-pair JWT or role, no warehouse is active, or Snowflake could not be reached. For a posthog source, PostHog refused the API key (it needs the Query Read scope and access to the project), has no project with that id at host, or could not be reached; US Cloud is https://us.posthog.com and EU Cloud https://eu.posthog.com.",
+      "Connecting to a postgres or mysql source failed: the host or port is wrong or not reachable from this machine, the database refused the user or password, the database name is wrong, it did not answer within 30 seconds, or a URL password has an unencoded @ or / (write them as %40 and %2F). Hatchmark uses only the password in that variable: PGPASSWORD, ~/.pgpass, a PostgreSQL service file and MYSQL_PWD are ignored, so a connection string without a password connects only where the database needs none. The message carries the driver's reason with every password replaced by ***. Check the connection string in the variable the source's env names, and that a firewall or VPN lets this machine reach the database. For a bigquery source, the variable holds a credential file path, its JSON or an access token: it could not be read or parsed, BigQuery refused it (an access token expires after about an hour), or its account lacks BigQuery Job User and Read Session User on the project or Data Viewer on the dataset. GOOGLE_APPLICATION_CREDENTIALS, gcloud's default credentials and the metadata server are never used. For a snowflake source, the variable holds a PEM private key, a credential file path or JSON: it could not be read or parsed, Snowflake refused the key-pair JWT or role, no warehouse is active, or Snowflake could not be reached. For a posthog source, PostHog refused the API key (it needs the Query Read scope and access to the project), has no project with that id at host, or could not be reached; US Cloud is https://us.posthog.com and EU Cloud https://eu.posthog.com. For a stripe source, Stripe refused the key (a publishable pk_ key cannot read), the restricted key lacks Read access to a resource the message names (Customers, Products, Prices, Subscriptions, Invoices, Charges, Balance transaction sources or Events), Stripe kept failing or could not be reached, or another Hatchmark command was syncing the same account; the sync keeps what it stored, so running the command again goes on from there.",
   },
   HM2042: {
     title: "table not in database",
@@ -352,7 +357,7 @@ export const CODES = {
   HM2051: {
     title: "database query fails",
     explanation:
-      "The database refused the query of a database source, so Hatchmark could not read its columns. The message carries the database's own error. A SQL Server query is read as SELECT * FROM (<query>) AS hm_q, with any WITH clause kept in front: it must be one SELECT that names every column, and it cannot end in ORDER BY without TOP or OFFSET. A snowflake query is read as SELECT * FROM (<query>) AS hm_q, so it must be one SELECT that names every column. A posthog query is read as SELECT * FROM (<query>), so it must be one SELECT that names every column, and its result must hold fewer than 50,000 rows: aggregate in the query when it holds more. Run the query in the database to fix it.",
+      "The database refused the query of a database source, so Hatchmark could not read its columns. The message carries the database's own error. A SQL Server query is read as SELECT * FROM (<query>) AS hm_q, with any WITH clause kept in front: it must be one SELECT that names every column, and it cannot end in ORDER BY without TOP or OFFSET. A snowflake query is read as SELECT * FROM (<query>) AS hm_q, so it must be one SELECT that names every column. A posthog query is read as SELECT * FROM (<query>), so it must be one SELECT that names every column, and its result must hold fewer than 50,000 rows: aggregate in the query when it holds more. A stripe query is DuckDB SQL over the synced tables (customers, subscriptions, invoice_lines, mrr_segments and the others the sources reference lists), read as SELECT * FROM (<query>). Run the query in the database to fix it.",
   },
   HM2052: {
     title: "column not open to queries",
@@ -392,7 +397,7 @@ export const CODES = {
   HM2059: {
     title: "database API is limiting queries",
     explanation:
-      "The database API (PostHog or Snowflake) answered a query with 429 Too Many Requests. The message carries the server's reason and, when it sends one, how many seconds to wait. Run the command again after that time. Set max_age on the source so builds within that time reuse the local copy instead of querying again.",
+      "The database API (PostHog, Snowflake or Stripe) answered a query with 429 Too Many Requests. The message carries the server's reason and, when it sends one, how many seconds to wait. Run the command again after that time. A Stripe sync waits and retries on its own first, and stops only when the limit persists; it keeps what it stored, so the next run goes on from there. Set max_age on the source so builds within that time reuse the local copy instead of querying again.",
   },
   HM2060: {
     title: "brand logo not found",
@@ -618,7 +623,7 @@ export const CODES = {
   HM4032: {
     title: "nothing to answer",
     explanation:
-      "A query, from hatchmark query or the MCP server, asked about a block of a dashboard on which no block reads data, such as a page of text notes, or one whose every block that reads data is left out (HM4023). Such a page has no as-of date, so its blocks have no answer. A block on a dashboard where any block reads data, a text block included, is answered with that dashboard's as-of date: its fixed date, or the date its data resolves to, even when none of its metrics has a time column. Ask about a metric, or about a block of a dashboard that reads data.",
+      "A query, from hatchmark query or the MCP server, asked about a block of a dashboard on which no block reads data, such as a page of text notes, or one whose every block that reads data is left out (HM4023). Such a page has no as-of date, so its blocks have no answer unless the query sets a fixed as_of date. A block on a dashboard where any block reads data, a text block included, is answered with that dashboard's as-of date: its fixed date, or the date its data resolves to, even when none of its metrics has a time column. Ask about a metric, or about a block of a dashboard that reads data.",
   },
   HM4014: {
     title: "partial bucket shown as complete",
@@ -659,7 +664,7 @@ export const CODES = {
     title: "metric primitive not evaluated yet",
     unsupported: true,
     explanation:
-      "check accepts these metric features, but this version does not compute them yet: formula and per_entity metrics; the value, entity, active, trailing and scale options; a metric on a lookup source or with an in_table filter on a lookup source; a segment whose in_table filter uses a lookup source; and a metric on a snapshot source unless it is an aggregate with a time column and over_time last, first, avg, min or max. check and build both warn with this code, and build leaves out each block that shows such a metric rather than computing it as a plain sum, which would show a wrong number. The block appears once Hatchmark computes the feature. A target whose table is a lookup source is not computed yet either: the block keeps its numbers and shows no target, with this warning at its target.",
+      "check accepts these metric features, but this version does not compute them yet: per_entity metrics; the value, entity, active, trailing and scale options; a metric on a lookup source or with an in_table filter on a lookup source; a segment whose in_table filter uses a lookup source; a metric on a snapshot source unless it is an aggregate with a time column and over_time last, first, avg, min or max; and a ratio or formula over any metric that uses one of these. check and build both warn with this code, and build leaves out each block that shows such a metric rather than computing it as a plain sum, which would show a wrong number. The block appears once Hatchmark computes the feature. A target whose table is a lookup source is not computed yet either: the block keeps its numbers and shows no target, with this warning at its target.",
   },
   HM4030: {
     title: "test failed",

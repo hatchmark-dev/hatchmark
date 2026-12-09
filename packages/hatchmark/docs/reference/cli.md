@@ -268,7 +268,10 @@ the project at `--cwd`, over stdin and stdout.
 | `list_dashboards` | Every dashboard with its period, filters and blocks, and the metrics each block shows. Reads files only.                                                                               |
 
 - No tool changes data or files, and every tool is marked read-only.
-- Each call reads the project again, so an edit shows up on the next call. Calls run one at a time.
+- The server reads the project once and again only when a file it read changes, so an edit shows up
+  on the next call. Calls run one at a time.
+- A database source is described only when a tool reads its data, once per server run. The tools
+  that read files only never connect to a database.
 - Each result carries JSON in `structuredContent` and a short text for the model: at most 50 lines
   and 2,000 characters. A result over 60,000 characters is refused with a fix (HM0002).
 - Questions follow the rules of [query](#query): the same columns, codes and diagnostics.
@@ -346,7 +349,7 @@ each agent reads skills. Without `--agent` it writes both.
 {
   "format_version": "1",
   "ok": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "skills": [
     {
       "agent": "claude",

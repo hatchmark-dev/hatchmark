@@ -163,6 +163,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -516,6 +528,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -744,6 +768,18 @@
         "title": {
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
         },
         "titleValues": {
           "type": "object",
@@ -1279,6 +1315,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -1534,6 +1582,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -1765,6 +1825,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -1931,6 +2003,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -2078,6 +2162,14 @@
             "scroll"
           ],
           "description": "Set when the spec chose how a tall table fits; otherwise the renderer picks from the layout."
+        },
+        "rowsPerPage": {
+          "type": "number",
+          "description": "Rows per page; absent when the table shows every row at once. Subtotal rows don't count."
+        },
+        "search": {
+          "type": "boolean",
+          "description": "True when readers can search the rows by their group values."
         },
         "textOrder": {
           "type": "array",
@@ -2247,6 +2339,18 @@
         "title": {
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
         },
         "titleValues": {
           "type": "object",
@@ -2495,6 +2599,18 @@
         "title": {
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
         },
         "titleValues": {
           "type": "object",
@@ -2946,6 +3062,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -3064,6 +3192,18 @@
         "title": {
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
         },
         "titleValues": {
           "type": "object",
@@ -3214,6 +3354,18 @@
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
         },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
+        },
         "titleValues": {
           "type": "object",
           "additionalProperties": {
@@ -3356,6 +3508,18 @@
         "title": {
           "type": "string",
           "description": "The title as the spec writes it, {{references}} included."
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean",
+              "const": false
+            }
+          ],
+          "description": "Overrides the auto-generated card subtitle: false omits it, a string replaces it."
         },
         "titleValues": {
           "type": "object",
