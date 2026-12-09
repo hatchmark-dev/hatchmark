@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: hatchmark-dev/hatchmark@v0.1.0
+      - uses: hatchmark-dev/hatchmark@v0.2.0
 ```
 
 That is the whole setup when `hatchmark.yaml` is at the root of the repository. Pin the action to a
@@ -82,10 +82,10 @@ for a while, so don't rely on deleting it to take data back.
 Give each project its own step. Each one gets its own comment.
 
 ```yaml
-- uses: hatchmark-dev/hatchmark@v0.1.0
+- uses: hatchmark-dev/hatchmark@v0.2.0
   with:
     project: analytics/finance
-- uses: hatchmark-dev/hatchmark@v0.1.0
+- uses: hatchmark-dev/hatchmark@v0.2.0
   with:
     project: analytics/product
 ```
@@ -106,7 +106,7 @@ just work. For a database or cloud storage source in a private repository, give 
 environment variables that `hatchmark.yaml` names, from your repository's secrets:
 
 ```yaml
-- uses: hatchmark-dev/hatchmark@v0.1.0
+- uses: hatchmark-dev/hatchmark@v0.2.0
   env:
     SHOP_DATABASE_URL: ${{ secrets.SHOP_DATABASE_URL }}
 ```
