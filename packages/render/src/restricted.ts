@@ -42,14 +42,26 @@ const listed = (labels: readonly string[]) =>
     ? labels.join(" and ")
     : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
 
-export function restrictedKpi(block: RestrictedBlock): string {
+const BAR = '<span class="hm-pending-bar"></span>';
+
+const marked = (block: RestrictedBlock) =>
+  block.pending
+    ? `data-hm-pending="${esc(block.id)}" aria-busy="true"`
+    : `data-hm-restricted="${esc(block.id)}"`;
+
+export function restrictedKpi(block: RestrictedBlock, compared = false): string {
   const label = block.title ?? block.metrics[0] ?? "Metric";
-  return `<div class="hm-kpi hm-restricted" style="--span:${block.span}"${block.height && block.height !== "default" ? ` data-hm-height="${block.height}"` : ""} data-hm-restricted="${esc(block.id)}"><div class="hm-kpi-label">${esc(label)}</div><div class="hm-restricted-head">${LOCK}Restricted</div><div class="hm-restricted-note">You don't have access to this metric</div></div>`;
+  const body = block.pending
+    ? `<div class="hm-kpi-figure"><span class="hm-kpi-value">${BAR}</span></div><div class="hm-kpi-note">${BAR}${compared ? `<br>${BAR}` : ""}</div><div class="hm-kpi-note-m">${BAR}</div>${block.sparkline ? '<div class="hm-spark"></div>' : ""}`
+    : `<div class="hm-restricted-head">${LOCK}Restricted</div><div class="hm-restricted-note">You don't have access to this metric</div>`;
+  return `<div class="hm-kpi hm-${block.pending ? "pending" : "restricted"}" style="--span:${block.span}"${block.height && block.height !== "default" ? ` data-hm-height="${block.height}"` : ""} ${marked(block)}><div class="hm-kpi-label">${esc(label)}</div>${body}</div>`;
 }
 
 export function restrictedCard(block: RestrictedBlock, ctx: RenderContext, span: number): string {
-  const title = block.title ?? listed(block.metrics);
-  const id = `hm-${block.id}-t`;
+  const { pending } = block;
+  const text = pending && block.type === "text";
+  const title = block.title ?? (text ? "" : listed(block.metrics));
+  const id = `hm-${block.id}-${pending ? "p" : "t"}`;
   const kind = KIND[block.type] ?? "chart";
   const uses =
     block.metrics.length === 0
@@ -57,40 +69,16 @@ export function restrictedCard(block: RestrictedBlock, ctx: RenderContext, span:
       : `This ${kind} uses ${listed(block.metrics)}`;
   const { desktop, phone } = ctx.theme.height[block.height ?? "default"];
   const heading = title
-    ? `<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2></header>`
+    ? `<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${pending && !text ? `<p>${BAR}</p>` : ""}</header>`
     : "";
-  return `<section class="hm-card hm-restricted" style="--span:${span}"${title ? ` aria-labelledby="${esc(id)}"` : ""} data-hm-restricted="${esc(block.id)}">${heading}<div class="hm-restricted-box" style="--hm-restricted-h:${desktop.chart}px;--hm-restricted-phone-h:${phone.chart}px"><p class="hm-restricted-head">${LOCK}${esc(uses)}</p><p class="hm-restricted-note">You don't have access to this ${kind}.</p></div></section>`;
+  const body = text
+    ? `<div class="hm-prose"><p>${BAR}<br>${BAR}</p></div>`
+    : `<div class="hm-restricted-box" style="--hm-restricted-h:${desktop.chart}px;--hm-restricted-phone-h:${phone.chart}px">${pending ? "" : `<p class="hm-restricted-head">${LOCK}${esc(uses)}</p><p class="hm-restricted-note">You don't have access to this ${kind}.</p>`}</div>`;
+  return `<section class="hm-card hm-${pending ? "pending" : "restricted"}" style="--span:${span}"${title ? ` aria-labelledby="${esc(id)}"` : ""} ${marked(block)}>${heading}${body}</section>`;
 }
 
-const bar = (width: number) => `<span class="hm-pending-bar" style="width:${width}%"></span>`;
-
-const heightAttr = (block: RestrictedBlock) =>
-  block.height && block.height !== "default" ? ` data-hm-height="${block.height}"` : "";
-
-export function pendingKpi(block: RestrictedBlock, compared: boolean): string {
-  const label = block.title ?? block.metrics[0];
-  return `<div class="hm-kpi hm-pending" style="--span:${block.span}"${heightAttr(block)} data-hm-pending="${esc(block.id)}" aria-busy="true"><div class="hm-kpi-label">${label === undefined ? bar(40) : esc(label)}</div><div class="hm-kpi-figure" aria-hidden="true"><span class="hm-kpi-value">${bar(55)}</span></div><div class="hm-kpi-note" aria-hidden="true">${bar(70)}${compared ? `<br>${bar(45)}` : ""}</div><div class="hm-kpi-note-m" aria-hidden="true">${bar(70)}</div>${block.sparkline ? '<div class="hm-spark hm-pending-fill" aria-hidden="true"></div>' : ""}</div>`;
-}
-
-export function pendingCard(
-  block: RestrictedBlock,
-  ctx: RenderContext,
-  span: number,
-  rowHeight: HeightPreset,
-): string {
-  const id = `hm-${block.id}-p`;
-  const title = block.title ?? (block.type === "text" ? undefined : listed(block.metrics));
-  const heading = title
-    ? `<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${block.type === "text" ? "" : `<p aria-hidden="true">${bar(35)}</p>`}</header>`
-    : "";
-  const desktop = ctx.theme.height[rowHeight].desktop.chart;
-  const phone = ctx.theme.height[block.height ?? "default"].phone.chart;
-  const body =
-    block.type === "text"
-      ? `<div class="hm-prose" aria-hidden="true"><p>${bar(90)}<br>${bar(75)}</p></div>`
-      : `<div class="hm-pending-box hm-pending-fill" style="--hm-pending-h:${desktop}px;--hm-pending-phone-h:${phone}px" aria-hidden="true"></div>`;
-  return `<section class="hm-card hm-pending" style="--span:${span}"${title ? ` aria-labelledby="${esc(id)}"` : ""} data-hm-pending="${esc(block.id)}" aria-busy="true">${heading}${body}</section>`;
-}
+/** Styles for blocks drawn as placeholders while their data loads. */
+export const PENDING_STYLES = `.hm-pending-bar{display:inline-block;vertical-align:middle;width:60%;height:.75em;border-radius:4px;background:var(--hm-border)}br+.hm-pending-bar{width:40%}.hm-pending .hm-restricted-box{border:0}.hm-pending .hm-spark{border-radius:4px;background:var(--hm-card-alt)}@media (prefers-reduced-motion:no-preference){.hm-pending :is(.hm-pending-bar,.hm-spark,.hm-restricted-box){animation:hm-pending 1.6s infinite}}@keyframes hm-pending{50%{opacity:.5}}`;
 
 export function restrictedStyles(theme: Theme, edges: Edges = PAGE_EDGES): string {
   return [
@@ -100,7 +88,5 @@ export function restrictedStyles(theme: Theme, edges: Edges = PAGE_EDGES): strin
     `.hm-restricted-box{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px;background:var(--hm-card-alt);border:1px dashed var(--hm-border-strong);border-radius:${theme.radius.control}px;min-height:var(--hm-restricted-h)}${edges.phone}{.hm-restricted-box{min-height:var(--hm-restricted-phone-h)}}`,
     `.hm-restricted-note{color:var(--hm-text-muted)}`,
     `.hm-picks-off{margin:0;font-size:13px;line-height:18px;color:var(--hm-text-muted)}`,
-    `.hm-pending-bar{display:inline-block;vertical-align:middle;max-width:100%;height:.75em;border-radius:4px;background:var(--hm-border)}.hm-pending-fill{background:var(--hm-card-alt)}.hm-pending-box{flex:1;border-radius:${theme.radius.control}px;min-height:var(--hm-pending-h)}${edges.phone}{.hm-pending-box{min-height:var(--hm-pending-phone-h)}}.hm-spark.hm-pending-fill{border-radius:4px}`,
-    `@media (prefers-reduced-motion:no-preference){.hm-pending .hm-pending-bar,.hm-pending .hm-pending-fill{animation:hm-pending 1.6s ease-in-out infinite}}@keyframes hm-pending{50%{opacity:.5}}`,
   ].join("");
 }

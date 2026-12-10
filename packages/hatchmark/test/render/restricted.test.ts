@@ -100,8 +100,8 @@ describe("pending tiles", () => {
     ] as const) {
       const tile = at(pending(variant), id);
       const min = (name: string) => Number(new RegExp(`--${name}:(\\d+)px`).exec(tile)?.[1]);
-      expect(min("hm-pending-h")).toBe(DEFAULT_THEME.height[preset].desktop.chart);
-      expect(min("hm-pending-phone-h")).toBe(DEFAULT_THEME.height[preset].phone.chart);
+      expect(min("hm-restricted-h")).toBe(DEFAULT_THEME.height[preset].desktop.chart);
+      expect(min("hm-restricted-phone-h")).toBe(DEFAULT_THEME.height[preset].phone.chart);
     }
   });
 });

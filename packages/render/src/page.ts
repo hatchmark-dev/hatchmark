@@ -70,8 +70,7 @@ import { isPie, pieHeight, renderPie } from "./pie.js";
 import { inPage, type PageSelect, pageSections, reportBands } from "./report-layout.js";
 import {
   isRestricted,
-  pendingCard,
-  pendingKpi,
+  PENDING_STYLES,
   restrictedCard,
   restrictedKpi,
   restrictedStyles,
@@ -810,9 +809,7 @@ function strip(
   const period = lone ? undefined : stripPeriod(open, ctx.data);
   const parts = kpis.map((k) =>
     isRestricted(k)
-      ? k.pending
-        ? pendingKpi(k, ctx.data.period.previous !== undefined)
-        : restrictedKpi(k)
+      ? restrictedKpi(k, ctx.data.period.previous !== undefined)
       : renderKpi(k, ctx, period !== undefined),
   );
   const fit = deltaFit(
@@ -1015,9 +1012,7 @@ function gridItem(
   return {
     blocks: [block.id],
     html: isRestricted(block)
-      ? block.pending
-        ? pendingCard(block, ctx, slot.span, item.height)
-        : restrictedCard(block, ctx, slot.span)
+      ? restrictedCard(block, ctx, slot.span)
       : block.type === "map"
         ? mapCard(block, ctx, slot)
         : block.type === "text"
@@ -1822,7 +1817,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
       nav: options.nav !== undefined,
-    })}${options.nav ? `<style>${navStyles(theme, data.project)}</style>` : ""}`,
+    })}${options.whole ? `<style>${PENDING_STYLES}</style>` : ""}${options.nav ? `<style>${navStyles(theme, data.project)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,
     { title: data.title, site: data.project, description: data.description },
