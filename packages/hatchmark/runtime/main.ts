@@ -114,40 +114,44 @@ const elementKey = (el: Element) =>
     el.textContent,
   ].join("\n");
 
-function refocus(grid: HTMLElement, held: Element, block: string | undefined, key: string): void {
-  const mine = (el: Element) => {
-    const at = el.closest(BLOCK);
-    return block === undefined
-      ? at === null || !grid.contains(at)
-      : at !== null && blockKey(at) === block;
-  };
-  const twin = [...grid.getElementsByTagName(held.localName)].find(
-    (el) => elementKey(el) === key && mine(el),
-  );
-  const target =
-    twin ??
-    (block === undefined
-      ? undefined
-      : [...grid.querySelectorAll(BLOCK)].find((at) => blockKey(at) === block)) ??
-    grid;
-  if (!(target instanceof HTMLElement || target instanceof SVGElement)) return;
-  if (target !== twin && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
-  target.focus({ preventScroll: true });
+function blockIn(grid: HTMLElement, el: Element): Element | undefined {
+  const at = el.closest(BLOCK);
+  return at !== null && grid.contains(at) ? at : undefined;
 }
+
+function identity(grid: HTMLElement, el: Element): string {
+  const block = blockIn(grid, el);
+  return `${block ? blockKey(block) : ""}\n${elementKey(el)}`;
+}
+
+const peers = (grid: HTMLElement, localName: string, id: string) =>
+  [...grid.getElementsByTagName(localName)].filter((el) => identity(grid, el) === id);
+
+const sameBlocks = (grid: HTMLElement, key: string) =>
+  [...grid.querySelectorAll(BLOCK)].filter((at) => blockKey(at) === key);
 
 function paintGrid(grid: HTMLElement, blocks: string): void {
   const focused = document.activeElement;
   const held = focused && focused !== grid && grid.contains(focused) ? focused : undefined;
-  const container = held?.closest(BLOCK);
-  const block = container && grid.contains(container) ? blockKey(container) : undefined;
-  const key = held && elementKey(held);
+  const id = held && identity(grid, held);
+  const nth = held && id !== undefined ? peers(grid, held.localName, id).indexOf(held) : -1;
+  const container = held && blockIn(grid, held);
+  const block = container && blockKey(container);
+  const blockNth =
+    container && block !== undefined ? sameBlocks(grid, block).indexOf(container) : -1;
   const next = document.createElement("template");
   next.innerHTML = blocks;
   keepBands(grid, next.content);
   if (grid.childNodes.length === next.content.childNodes.length) patchChildren(grid, next.content);
   else grid.replaceChildren(next.content);
   hideIdle(grid);
-  if (held !== undefined && key !== undefined && !held.isConnected) refocus(grid, held, block, key);
+  if (held === undefined || id === undefined || held.isConnected) return;
+  const twin = peers(grid, held.localName, id)[nth];
+  const target =
+    twin ?? (block === undefined ? undefined : sameBlocks(grid, block)[blockNth]) ?? grid;
+  if (!(target instanceof HTMLElement || target instanceof SVGElement)) return;
+  if (target !== twin && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
 }
 
 function stall(): void {
