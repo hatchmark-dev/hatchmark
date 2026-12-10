@@ -41,6 +41,7 @@ import {
   PAGE_BUDGET,
   type PeriodData,
   pageWeight,
+  pendingDashboard,
   planDashboard,
   projectColumns,
   reusingResults,
@@ -402,7 +403,7 @@ async function buildOnce(
     const { periods, segments } = shown;
     const pageAssets = assetsFrom(pageRoot(data.name));
     const geographies = usedGeographies(data.blocks);
-    const rendered = renderDashboardPage(shown.data, {
+    const rendered = renderDashboardPage(split ? pendingDashboard(split) : shown.data, {
       assets: pageAssets,
       ...look,
       ...(links ? { pages: links } : {}),

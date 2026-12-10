@@ -145,6 +145,8 @@ async function open(site: string, route = "orders/") {
 
 const block = (p: Page, id: string) => p.locator(`section[aria-labelledby="hm-${id}-t"]`);
 const reading = (p: Page) => p.locator(".hm-kpi-value").allTextContents();
+const drawn = (p: Page) => p.locator(".hm-kpi:not(.hm-pending) .hm-kpi-value").count();
+const pending = (p: Page) => p.locator("main [data-hm-pending][aria-busy=true]");
 const caption = (p: Page) => p.locator("[data-hm-caption]").textContent();
 const map = (p: Page) => p.locator("svg[data-hm-kind=map] path[data-hm-r][d]").first();
 const region = (p: Page, key: string) =>
@@ -258,22 +260,29 @@ for (const mode of ["403", "404", "network", "truncated"]) {
   });
 }
 
-it("joins completed parts before controls mount, including a slow part", async () => {
+it("draws each block as its part arrives and mounts controls once every part is in", async () => {
   treatment = "slow";
   completedFast = false;
   const { page, pageErrors } = await open("split");
   try {
     await expect.poll(() => completedFast).toBe(true);
+    await expect.poll(() => drawn(page)).toBe(1);
+    expect(
+      await pending(page).evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("data-hm-pending")),
+      ),
+    ).toEqual(["revenue"]);
+    await block(page, "trend").waitFor();
     const btn = page.locator(".hm-period-button");
     const panel = page.locator(".hm-period-panel");
     await btn.click();
     expect(await panel.isHidden()).toBe(true);
-    expect(await page.locator(".hm-kpi-value").count()).toBe(0);
     const select = region(page, "EMEA");
     await select.click();
     expect(await select.getAttribute("aria-checked")).toBe("false");
     releaseSlow();
-    await expect.poll(() => page.locator(".hm-kpi-value").count()).toBe(2);
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await pending(page).count()).toBe(0);
     await btn.click();
     await panel.waitFor({ timeout: 2000 });
     await page.locator('[data-hm-preset="last_30_days"]').click();
@@ -281,6 +290,82 @@ it("joins completed parts before controls mount, including a slow part", async (
     expect(await page.locator(".hm-kpi-value").count()).toBe(2);
     await select.click();
     await expect.poll(() => new URL(page.url()).searchParams.get("region")).toBe("EMEA");
+    expect(pageErrors).toEqual([]);
+  } finally {
+    releaseSlow();
+    await page.close();
+  }
+});
+
+it("ships sized placeholders with titles before any script runs", async () => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 1280, height: 900 },
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/split/orders/`);
+    const ids = dashboard.blocks.map((b) => b.id);
+    expect(
+      await pending(page).evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("data-hm-pending")),
+      ),
+    ).toEqual(ids);
+    expect(await page.locator("main section.hm-pending h2").allTextContents()).toEqual(
+      await page
+        .locator("main section.hm-pending[aria-labelledby]")
+        .evaluateAll((nodes) =>
+          nodes.map(
+            (n) => document.getElementById(n.getAttribute("aria-labelledby") ?? "")?.textContent,
+          ),
+        ),
+    );
+    expect(await page.locator("main section.hm-pending h2").count()).toBe(4);
+    expect(await page.locator("main .hm-pending .hm-kpi-label").allTextContents()).toEqual([
+      "Revenue",
+      "Orders",
+    ]);
+    const size = (selector: string) =>
+      page.locator(selector).evaluate((n) => {
+        const { width, height } = n.getBoundingClientRect();
+        return { width: Math.round(width), height: Math.round(height) };
+      });
+    const placeholder = await size('[data-hm-pending="trend"]');
+    treatment = "";
+    const live = await open("split");
+    try {
+      await block(live.page, "trend").waitFor();
+      const final = await live.page
+        .locator(`section[aria-labelledby="hm-trend-t"]`)
+        .evaluate((n) => {
+          const { width, height } = n.getBoundingClientRect();
+          return { width: Math.round(width), height: Math.round(height) };
+        });
+      expect(placeholder).toEqual(final);
+    } finally {
+      await live.page.close();
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+it("keeps placeholders until every part is in when the address carries a state", async () => {
+  treatment = "slow";
+  completedFast = false;
+  const { page, pageErrors } = await open("split", "orders/?region=EMEA");
+  try {
+    await expect.poll(() => completedFast).toBe(true);
+    await page.waitForFunction(() => "hatchmarkPeriods" in globalThis);
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 100))),
+    );
+    expect(await drawn(page)).toBe(0);
+    expect(await pending(page).count()).toBe(dashboard.blocks.length);
+    releaseSlow();
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await pending(page).count()).toBe(0);
+    expect(new URL(page.url()).searchParams.get("region")).toBe("EMEA");
     expect(pageErrors).toEqual([]);
   } finally {
     releaseSlow();

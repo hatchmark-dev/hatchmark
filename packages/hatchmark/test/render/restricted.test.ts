@@ -65,3 +65,43 @@ describe("restricted tiles", () => {
     }
   });
 });
+
+describe("pending tiles", () => {
+  const pending = (variant: string) => {
+    const found = GALLERY.find((v) => v.variant === variant);
+    if (found === undefined) throw new Error(`gallery variant ${variant} missing`);
+    const blocks = found.data.blocks.map((b) =>
+      (b as { restricted?: boolean }).restricted ? { ...b, pending: true } : b,
+    );
+    return renderBlocks(blocks, { data: found.data, theme: DEFAULT_THEME, paint: cssPaint });
+  };
+  const at = (markup: string, id: string) => {
+    const start = markup.lastIndexOf("<", markup.indexOf(`data-hm-pending="${id}"`));
+    expect(start).toBeGreaterThan(-1);
+    const close = markup.startsWith("<section", start) ? "</section>" : "</div></div>";
+    return markup.slice(start, markup.indexOf(close, start) + close.length);
+  };
+
+  it("draws a busy placeholder with the block's title and no access notice", () => {
+    const kpi = at(pending("restricted-kpi"), "gross_margin");
+    expect(kpi).toContain('aria-busy="true"');
+    expect(text(kpi)).toBe("Gross margin");
+    const chart = at(pending("restricted-chart"), "margin_by_month");
+    expect(chart).toContain('aria-busy="true"');
+    expect(chart).toContain('aria-labelledby="hm-margin_by_month-p"');
+    expect(text(chart)).toBe("Gross margin by month");
+    expect(pending("restricted-chart")).not.toContain("hm-lock");
+  });
+
+  it("holds the chart height of its preset on desktop and phone", () => {
+    for (const [variant, id, preset] of [
+      ["restricted-tall", "cost_trend", "tall"],
+      ["restricted-chart", "margin_by_month", "default"],
+    ] as const) {
+      const tile = at(pending(variant), id);
+      const min = (name: string) => Number(new RegExp(`--${name}:(\\d+)px`).exec(tile)?.[1]);
+      expect(min("hm-pending-h")).toBe(DEFAULT_THEME.height[preset].desktop.chart);
+      expect(min("hm-pending-phone-h")).toBe(DEFAULT_THEME.height[preset].phone.chart);
+    }
+  });
+});

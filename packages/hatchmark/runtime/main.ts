@@ -10,7 +10,11 @@ import {
   segmented,
   selectGrain,
 } from "@hatchmark/render/interact";
-import { loadEngine, type PeriodView } from "@hatchmark/render/interact/period-engine.js";
+import {
+  type Engine,
+  loadEngine,
+  type PeriodView,
+} from "@hatchmark/render/interact/period-engine.js";
 import {
   crossKey,
   currentPick,
@@ -135,8 +139,6 @@ function start(): void {
   readMetrics(params);
   addEventListener("popstate", followMetrics);
   mount(document);
-  mountNav(document);
-  mountFind(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
   }
@@ -499,16 +501,55 @@ async function loadParts(): Promise<void> {
     ...(periods?.textContent ? { periods: JSON.parse(periods.textContent) } : {}),
     ...(segments?.textContent ? { segments: readSegments(JSON.parse(segments.textContent)) } : {}),
   };
-  const fetched = Promise.all(
-    split.parts.map((part) =>
-      fetch(part.href)
-        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
-        .catch(() => undefined),
-    ),
+  const ranges = () =>
+    JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
+  const arrived: unknown[] = [];
+  let ready: Engine | undefined;
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    const parts = arrived.filter((part) => part !== undefined);
+    if (ready === undefined || parts.length === 0) return;
+    const blocks = new Set(
+      split.parts.flatMap((part, i) => (arrived[i] === undefined ? [] : [part.block])),
+    );
+    ready.restrict(
+      split.stubs.flatMap((stub) => (blocks.has(stub.id) ? [] : [{ ...stub, pending: true }])),
+      split.order.blocks,
+    );
+    const scrolled = window.scrollY;
+    fillGrid(
+      grid,
+      ready.render(ready.join({ page, order: split.order }, parts).data, ranges()).blocks,
+    );
+    if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
+  };
+  const progressive = location.search === "";
+  const schedule = () => {
+    if (progressive && frame === 0) frame = requestAnimationFrame(paint);
+  };
+  const loading = loadEngine(split.engine, split.geo);
+  const request = (part: SplitPage["parts"][number], i: number) =>
+    fetch(part.href, part.pick === undefined ? {} : { priority: "low" })
+      .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+      .catch(() => undefined)
+      .then((body) => {
+        if (body !== undefined && part.pick === undefined) {
+          arrived[i] = body;
+          schedule();
+        }
+        return body;
+      });
+  const blocksFirst = split.parts.map((part, i) =>
+    part.pick === undefined ? request(part, i) : undefined,
   );
-  const engine = await loadEngine(split.engine, split.geo);
+  const fetched = Promise.all(split.parts.map((part, i) => blocksFirst[i] ?? request(part, i)));
+  const engine = await loading;
   engine.look(split.palette);
+  ready = engine;
+  schedule();
   const loaded = await fetched;
+  cancelAnimationFrame(frame);
   const failed = (pick: boolean) =>
     split.parts.filter((part, i) => loaded[i] === undefined && (part.pick !== undefined) === pick);
   const refused = new Set(failed(false).map((part) => part.block));
@@ -546,14 +587,15 @@ async function loadParts(): Promise<void> {
   }
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
-  const ranges = JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
-  const { blocks, caption } = engine.render(joined.data, ranges);
+  const { blocks, caption } = engine.render(joined.data, ranges());
   fillGrid(grid, blocks);
   const shown = document.querySelector("[data-hm-caption]");
   if (shown) shown.textContent = caption;
 }
 
 window.hatchmark = { mount, release, refresh };
+mountNav(document);
+mountFind(document);
 void loadParts()
   .catch((error: unknown) => console.error(error))
   .then(() => {
