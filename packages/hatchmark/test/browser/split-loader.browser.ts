@@ -35,7 +35,7 @@ const dashboard = {
     {
       type: "text",
       id: "note",
-      markdown: "Revenue was {{revenue}}. [Docs](https://example.com/).",
+      markdown: "Revenue was {{revenue}}. [Docs](../by-region/).",
     },
   ],
 };
@@ -429,6 +429,7 @@ it("keeps focus on a drawn link when another block's part arrives", async () => 
   try {
     const link = page.getByRole("link", { name: "Docs" });
     await link.waitFor();
+    await expect.poll(() => link.getAttribute("data-hm-page")).toBe("");
     await link.focus();
     releaseSlow();
     await expect.poll(() => drawn(page)).toBe(2);

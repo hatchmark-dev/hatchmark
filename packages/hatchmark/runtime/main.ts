@@ -64,17 +64,25 @@ function hideIdle(grid: HTMLElement): void {
   }
 }
 
-const sameShell = (a: Element, b: Element) =>
-  a.tagName === b.tagName &&
-  a.childNodes.length === b.childNodes.length &&
-  a.attributes.length === b.attributes.length &&
-  [...a.attributes].every((attribute) => b.getAttribute(attribute.name) === attribute.value);
+function syncAttributes(node: Element, next: Element): void {
+  for (const { name } of [...node.attributes])
+    if (!next.hasAttribute(name)) node.removeAttribute(name);
+  for (const { namespaceURI, name, value } of next.attributes)
+    if (node.getAttribute(name) !== value) node.setAttributeNS(namespaceURI, name, value);
+}
 
 function patch(node: Node, next: Node): void {
   if (node.isEqualNode(next)) return;
-  if (node instanceof Element && next instanceof Element && sameShell(node, next))
+  if (
+    node instanceof Element &&
+    next instanceof Element &&
+    node.namespaceURI === next.namespaceURI &&
+    node.localName === next.localName &&
+    node.childNodes.length === next.childNodes.length
+  ) {
+    syncAttributes(node, next);
     patchChildren(node, next);
-  else node.parentNode?.replaceChild(next, node);
+  } else node.parentNode?.replaceChild(next, node);
 }
 
 function patchChildren(parent: Node, next: Node): void {
@@ -82,13 +90,29 @@ function patchChildren(parent: Node, next: Node): void {
   for (const [i, child] of [...parent.childNodes].entries()) patch(child, fresh[i] as Node);
 }
 
+function pathTo(root: Node, node: Node): number[] {
+  const path: number[] = [];
+  for (let at = node; at !== root && at.parentNode; at = at.parentNode)
+    path.unshift([...at.parentNode.childNodes].indexOf(at as ChildNode));
+  return path;
+}
+
 function paintGrid(grid: HTMLElement, blocks: string): void {
+  const focused = document.activeElement;
+  const path = focused && focused !== grid && grid.contains(focused) ? pathTo(grid, focused) : [];
   const next = document.createElement("template");
   next.innerHTML = blocks;
   keepBands(grid, next.content);
   if (grid.childNodes.length === next.content.childNodes.length) patchChildren(grid, next.content);
   else grid.replaceChildren(next.content);
   hideIdle(grid);
+  if (focused === null || path.length === 0 || focused.isConnected) return;
+  const twin = path.reduce<Node | undefined>((at, i) => at?.childNodes[i], grid);
+  if (
+    (twin instanceof HTMLElement || twin instanceof SVGElement) &&
+    twin.localName === focused.localName
+  )
+    twin.focus({ preventScroll: true });
 }
 
 function stall(): void {
