@@ -118,6 +118,27 @@ beforeAll(async () => {
     const project = await writeExample({ palette: "berry" }, { orders: dashboard });
     await mkdir(path.join(project, "reports"));
     await writeFile(path.join(project, "reports", "by-region.md"), report);
+    await writeFile(
+      path.join(project, "reports", "shape.md"),
+      [
+        "---",
+        "title: Report with a page break",
+        "---",
+        "",
+        "[Before](../orders/)",
+        "",
+        "---",
+        "",
+        `${fence}hatchmark`,
+        "type: kpi",
+        "id: slow",
+        "metric: revenue",
+        fence,
+        "",
+        "[After](../orders/)",
+        "",
+      ].join("\n"),
+    );
     const result = await buildProject(project, site === "split" ? ["--split"] : []);
     expect(result.code, JSON.stringify(result.report)).toBe(0);
     roots.set(site, path.join(project, "dist"));
@@ -436,6 +457,32 @@ it("keeps focus on a drawn link when another block's part arrives", async () => 
     expect(await link.evaluate((el) => document.activeElement === el)).toBe(true);
   } finally {
     releaseSlow();
+    await page.close();
+  }
+});
+
+it("keeps the same link focused when a late block reflows a report's page breaks", async () => {
+  treatment = "";
+  const page = await browser.newPage();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.route("**/shape/_blocks/slow.json", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${origin}/split/shape/`, { waitUntil: "domcontentloaded" });
+    const after = page.getByRole("link", { name: "After", exact: true });
+    await after.waitFor();
+    expect(await pending(page).count()).toBe(1);
+    await after.focus();
+    release();
+    await expect.poll(() => pending(page).count()).toBe(0);
+    expect(await after.evaluate((el) => document.activeElement === el)).toBe(true);
+  } finally {
+    release();
     await page.close();
   }
 });

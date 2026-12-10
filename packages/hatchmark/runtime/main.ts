@@ -65,8 +65,9 @@ function hideIdle(grid: HTMLElement): void {
 }
 
 function syncAttributes(node: Element, next: Element): void {
+  const kept = node === document.activeElement ? "tabindex" : undefined;
   for (const { name } of [...node.attributes])
-    if (!next.hasAttribute(name)) node.removeAttribute(name);
+    if (name !== kept && !next.hasAttribute(name)) node.removeAttribute(name);
   for (const { namespaceURI, name, value } of next.attributes)
     if (node.getAttribute(name) !== value) node.setAttributeNS(namespaceURI, name, value);
 }
@@ -90,29 +91,63 @@ function patchChildren(parent: Node, next: Node): void {
   for (const [i, child] of [...parent.childNodes].entries()) patch(child, fresh[i] as Node);
 }
 
-function pathTo(root: Node, node: Node): number[] {
-  const path: number[] = [];
-  for (let at = node; at !== root && at.parentNode; at = at.parentNode)
-    path.unshift([...at.parentNode.childNodes].indexOf(at as ChildNode));
-  return path;
+const BLOCK = ".hm-kpi, .hm-card";
+
+function blockKey(block: Element): string {
+  const id =
+    block.getAttribute("data-hm-pending") ??
+    block.getAttribute("data-hm-restricted") ??
+    /^hm-(.+)-[tp]$/.exec(block.getAttribute("aria-labelledby") ?? "")?.[1] ??
+    block.querySelector("[data-hm-chart]")?.getAttribute("data-hm-chart");
+  return id ?? block.querySelector(".hm-kpi-label, h2")?.textContent ?? block.textContent ?? "";
+}
+
+const elementKey = (el: Element) =>
+  [
+    el.localName,
+    el.id,
+    el.getAttribute("name"),
+    el.getAttribute("aria-controls"),
+    el instanceof HTMLElement && el.dataset.hmHref !== undefined
+      ? el.dataset.hmHref
+      : el.getAttribute("href"),
+    el.textContent,
+  ].join("\n");
+
+function refocus(grid: HTMLElement, held: Element, block: string | undefined, key: string): void {
+  const mine = (el: Element) => {
+    const at = el.closest(BLOCK);
+    return block === undefined
+      ? at === null || !grid.contains(at)
+      : at !== null && blockKey(at) === block;
+  };
+  const twin = [...grid.getElementsByTagName(held.localName)].find(
+    (el) => elementKey(el) === key && mine(el),
+  );
+  const target =
+    twin ??
+    (block === undefined
+      ? undefined
+      : [...grid.querySelectorAll(BLOCK)].find((at) => blockKey(at) === block)) ??
+    grid;
+  if (!(target instanceof HTMLElement || target instanceof SVGElement)) return;
+  if (target !== twin && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
 }
 
 function paintGrid(grid: HTMLElement, blocks: string): void {
   const focused = document.activeElement;
-  const path = focused && focused !== grid && grid.contains(focused) ? pathTo(grid, focused) : [];
+  const held = focused && focused !== grid && grid.contains(focused) ? focused : undefined;
+  const container = held?.closest(BLOCK);
+  const block = container && grid.contains(container) ? blockKey(container) : undefined;
+  const key = held && elementKey(held);
   const next = document.createElement("template");
   next.innerHTML = blocks;
   keepBands(grid, next.content);
   if (grid.childNodes.length === next.content.childNodes.length) patchChildren(grid, next.content);
   else grid.replaceChildren(next.content);
   hideIdle(grid);
-  if (focused === null || path.length === 0 || focused.isConnected) return;
-  const twin = path.reduce<Node | undefined>((at, i) => at?.childNodes[i], grid);
-  if (
-    (twin instanceof HTMLElement || twin instanceof SVGElement) &&
-    twin.localName === focused.localName
-  )
-    twin.focus({ preventScroll: true });
+  if (held !== undefined && key !== undefined && !held.isConnected) refocus(grid, held, block, key);
 }
 
 function stall(): void {
