@@ -32,7 +32,11 @@ const dashboard = {
       groups: [{ label: "Acquisition", series: ["Social", "Organic search"] }],
     },
     { type: "map", id: "countries", geo: "world-countries", region: "country", value: "revenue" },
-    { type: "text", id: "note", markdown: "Revenue was {{revenue}}." },
+    {
+      type: "text",
+      id: "note",
+      markdown: "Revenue was {{revenue}}. [Docs](https://example.com/).",
+    },
   ],
 };
 
@@ -367,6 +371,68 @@ it("keeps placeholders until every part is in when the address carries a state",
     expect(await pending(page).count()).toBe(0);
     expect(new URL(page.url()).searchParams.get("region")).toBe("EMEA");
     expect(pageErrors).toEqual([]);
+  } finally {
+    releaseSlow();
+    await page.close();
+  }
+});
+
+it("carries the address's filters and theme through the finder while a part is loading", async () => {
+  for (const slow of [false, true]) {
+    treatment = slow ? "slow" : "";
+    completedFast = false;
+    const { page } = await open("split", "orders/?region=EMEA&theme=dark");
+    try {
+      await expect.poll(() => completedFast).toBe(true);
+      if (!slow) await expect.poll(() => drawn(page)).toBe(2);
+      await page.locator("[data-hm-find]:visible").first().click();
+      const box = page.getByRole("combobox", { name: "Find a page" });
+      await box.fill("By region");
+      await box.press("Enter");
+      await page.waitForURL(/by-region\//);
+      const query = new URL(page.url()).searchParams;
+      expect([query.get("region"), query.get("theme")], `slow=${slow}`).toEqual(["EMEA", "dark"]);
+    } finally {
+      releaseSlow();
+      await page.close();
+    }
+  }
+});
+
+it("ends the busy state and says so when the period engine fails to load", async () => {
+  treatment = "";
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.route(/hatchmark-periods[^/]*\.js$/, (route) => route.abort());
+    await page.goto(`${origin}/split/orders/`, { waitUntil: "networkidle" });
+    expect(errors.join("\n")).toContain("period engine did not load");
+    expect(await drawn(page)).toBe(0);
+    expect(await pending(page).count()).toBe(0);
+    expect(await page.getByRole("alert").textContent()).toBe(
+      "This page's data didn't load. Reload the page to try again.",
+    );
+    await page.locator(".hm-period-button").click();
+    expect(await page.locator(".hm-period-panel").isHidden()).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
+it("keeps focus on a drawn link when another block's part arrives", async () => {
+  treatment = "slow";
+  completedFast = false;
+  const { page } = await open("split");
+  try {
+    const link = page.getByRole("link", { name: "Docs" });
+    await link.waitFor();
+    await link.focus();
+    releaseSlow();
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await link.evaluate((el) => document.activeElement === el)).toBe(true);
   } finally {
     releaseSlow();
     await page.close();

@@ -35,21 +35,72 @@ import { mountSelect, type SelectHandle } from "./select.js";
 
 let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 
-function fillGrid(grid: HTMLElement, blocks: string): void {
+function keepBands(grid: HTMLElement, next: ParentNode): void {
   const bands = new Map(
     [...grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")].map((b) => [
       b.dataset.hmFilterBand,
       b,
     ]),
   );
-  grid.innerHTML = blocks;
-  for (const band of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
+  for (const band of next.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
     const live = bands.get(band.dataset.hmFilterBand);
     if (live) band.replaceChildren(...live.childNodes);
+  }
+}
+
+function fillGrid(grid: HTMLElement, blocks: string): void {
+  const next = document.createElement("template");
+  next.innerHTML = blocks;
+  keepBands(grid, next.content);
+  grid.replaceChildren(next.content);
+  hideIdle(grid);
+}
+
+function hideIdle(grid: HTMLElement): void {
+  for (const band of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
     const idle = new Set(band.dataset.hmIdle?.split(" "));
     for (const control of band.querySelectorAll<HTMLElement>("[data-hm-select]"))
       control.hidden = idle.has(control.dataset.hmSelect ?? "");
   }
+}
+
+const sameShell = (a: Element, b: Element) =>
+  a.tagName === b.tagName &&
+  a.childNodes.length === b.childNodes.length &&
+  a.attributes.length === b.attributes.length &&
+  [...a.attributes].every((attribute) => b.getAttribute(attribute.name) === attribute.value);
+
+function patch(node: Node, next: Node): void {
+  if (node.isEqualNode(next)) return;
+  if (node instanceof Element && next instanceof Element && sameShell(node, next))
+    patchChildren(node, next);
+  else node.parentNode?.replaceChild(next, node);
+}
+
+function patchChildren(parent: Node, next: Node): void {
+  const fresh = [...next.childNodes];
+  for (const [i, child] of [...parent.childNodes].entries()) patch(child, fresh[i] as Node);
+}
+
+function paintGrid(grid: HTMLElement, blocks: string): void {
+  const next = document.createElement("template");
+  next.innerHTML = blocks;
+  keepBands(grid, next.content);
+  if (grid.childNodes.length === next.content.childNodes.length) patchChildren(grid, next.content);
+  else grid.replaceChildren(next.content);
+  hideIdle(grid);
+}
+
+function stall(): void {
+  const grid = document.querySelector<HTMLElement>("main");
+  const waiting = grid?.querySelectorAll("[data-hm-pending][aria-busy]") ?? [];
+  if (!grid || waiting.length === 0) return;
+  for (const block of waiting) block.removeAttribute("aria-busy");
+  const note = document.createElement("p");
+  note.className = "hm-load-failed";
+  note.setAttribute("role", "alert");
+  note.textContent = "This page's data didn't load. Reload the page to try again.";
+  grid.before(note);
 }
 
 function redraw(view: PeriodView): void {
@@ -518,7 +569,7 @@ async function loadParts(): Promise<void> {
       split.order.blocks,
     );
     const scrolled = window.scrollY;
-    fillGrid(
+    paintGrid(
       grid,
       ready.render(ready.join({ page, order: split.order }, parts).data, ranges()).blocks,
     );
@@ -588,7 +639,7 @@ async function loadParts(): Promise<void> {
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
   const { blocks, caption } = engine.render(joined.data, ranges());
-  fillGrid(grid, blocks);
+  paintGrid(grid, blocks);
   const shown = document.querySelector("[data-hm-caption]");
   if (shown) shown.textContent = caption;
 }
@@ -596,9 +647,8 @@ async function loadParts(): Promise<void> {
 window.hatchmark = { mount, release, refresh };
 mountNav(document);
 mountFind(document);
-void loadParts()
-  .catch((error: unknown) => console.error(error))
-  .then(() => {
-    start();
-    linkPages();
-  });
+linkPages();
+void loadParts().then(start, (error: unknown) => {
+  console.error(error);
+  stall();
+});
