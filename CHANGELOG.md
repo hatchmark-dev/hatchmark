@@ -3,6 +3,15 @@
 All notable changes to the published packages: `hatchmark`, `@hatchmark/render`,
 `@hatchmark/elements` and `@hatchmark/react`. They share one version.
 
+## 0.2.1
+
+- **Split pages draw as their data arrives.** A page built with `hatchmark build --split` shows a
+  placeholder card for every block, at its final size and with its title, before any script runs,
+  and draws each block as soon as its data loads instead of waiting for the whole page. Filters,
+  periods and picks work once every part has loaded; a link that opens the page with a filter or
+  period keeps the placeholders until then, so no block shows numbers for the wrong view. If the
+  page's chart engine fails to load, a note asks the reader to reload.
+
 ## 0.2.0
 
 Numbers that are right and fast on a real team's data: large tables build and load quickly, readers

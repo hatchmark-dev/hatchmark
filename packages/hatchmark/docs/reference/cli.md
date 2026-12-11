@@ -346,7 +346,7 @@ each agent reads skills. Without `--agent` it writes both.
 {
   "format_version": "1",
   "ok": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "skills": [
     {
       "agent": "claude",
