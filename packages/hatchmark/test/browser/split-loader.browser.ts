@@ -373,6 +373,14 @@ it("ships sized placeholders with titles before any script runs", async () => {
         .locator(".hm-period, [data-hm-select]")
         .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).opacity)),
     ).toEqual(["0.45", "0.45"]);
+    expect(await held(page)).toEqual(["true"]);
+    const plain = await context.newPage();
+    await plain.goto(`${origin}/plain/orders/`);
+    expect(await held(plain)).toEqual([null]);
+    expect(await plain.locator("[data-hm-held], [data-hm-loading]").count()).toBe(0);
+    expect(await plain.locator(".hm-period").evaluate((n) => getComputedStyle(n).opacity)).toBe(
+      "1",
+    );
     expect(await page.locator("main .hm-pending .hm-kpi-label").allTextContents()).toEqual([
       "Revenue",
       "Orders",
@@ -399,6 +407,41 @@ it("ships sized placeholders with titles before any script runs", async () => {
     }
   } finally {
     await context.close();
+  }
+});
+
+it("announces the controls as disabled before the runtime runs and enables them once every part is in", async () => {
+  treatment = "";
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  let release = () => {};
+  let requested = false;
+  await page.route(/\/hatchmark\.[0-9a-f]+\.js$/, async (route) => {
+    requested = true;
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  try {
+    await page.goto(`${origin}/split/orders/`, { waitUntil: "commit" });
+    await expect.poll(() => requested).toBe(true);
+    const button = page.locator(".hm-period-button");
+    await button.focus();
+    expect(await button.ariaSnapshot()).toContain("[disabled]");
+    expect(await held(page)).toEqual(["true"]);
+    await page.keyboard.press("Enter");
+    expect(await page.locator(".hm-period-panel").isHidden()).toBe(true);
+    release();
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await held(page)).toEqual([null]);
+    expect(await page.locator("[data-hm-held], [data-hm-loading]").count()).toBe(0);
+    await button.focus();
+    expect(await button.ariaSnapshot()).not.toContain("[disabled]");
+    await page.keyboard.press("Enter");
+    await page.locator(".hm-period-panel").waitFor();
+  } finally {
+    release();
+    await page.close();
   }
 });
 

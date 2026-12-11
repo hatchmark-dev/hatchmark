@@ -620,12 +620,11 @@ async function loadParts(): Promise<void> {
   };
   const ranges = () =>
     JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
-  const held = new Set<Element>();
   const hold = () => {
     for (const button of document.querySelectorAll(CONTROLS))
       if (!button.hasAttribute("aria-disabled")) {
         button.setAttribute("aria-disabled", "true");
-        held.add(button);
+        button.setAttribute("data-hm-held", "");
       }
   };
   hold();
@@ -715,7 +714,10 @@ async function loadParts(): Promise<void> {
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
   const { blocks, caption } = engine.render(joined.data, ranges());
-  for (const button of held) button.removeAttribute("aria-disabled");
+  for (const button of document.querySelectorAll("[data-hm-held]")) {
+    button.removeAttribute("aria-disabled");
+    button.removeAttribute("data-hm-held");
+  }
   document.querySelector("[data-hm-loading]")?.removeAttribute("data-hm-loading");
   paintGrid(grid, blocks);
   const shown = document.querySelector("[data-hm-caption]");

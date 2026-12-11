@@ -1732,6 +1732,10 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const geo = Object.keys(options.geographies ?? {}).flatMap(
     (id) => options.assets.geo?.[id as GeographyId] ?? [],
   );
+  const held = (html: string) =>
+    options.whole
+      ? html.replace(/<button(?![^>]*aria-disabled)/g, '<button aria-disabled="true" data-hm-held')
+      : html;
   const controls = [
     data.periodFilter
       ? periodControl(
@@ -1760,7 +1764,9 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
         ),
       ),
     options.segments?.crossfilter ? PICK_SLOT : "",
-  ].join("");
+  ]
+    .map(held)
+    .join("");
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
     : "";
@@ -1795,10 +1801,12 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? ` data-hm-engine="${esc(options.assets.periods)}"${options.periods || options.segments ? geoAttr(geo) : ""}`
       : "";
   const control = (filter: PageSelect) =>
-    selectControl(
-      filter,
-      options.segments?.selects?.find((s) => s.id === filter.id),
-      theme,
+    held(
+      selectControl(
+        filter,
+        options.segments?.selects?.find((s) => s.id === filter.id),
+        theme,
+      ),
     );
   const main = data.report
     ? `<main class="hm-sections"${engine}>${reportSections(data, ctx, control)}</main>`
