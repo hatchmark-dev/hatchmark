@@ -181,6 +181,20 @@ const map = (p: Page) => p.locator("svg[data-hm-kind=map] path[data-hm-r][d]").f
 const region = (p: Page, key: string) =>
   p.locator(`[data-hm-select="region"] [data-hm-option="${key}"]`);
 const sortedQuery = (search: string) => [...new URLSearchParams(search)].sort();
+const held = (p: Page) =>
+  p
+    .locator(".hm-period-button, [data-hm-select] button")
+    .evaluateAll((nodes) => [...new Set(nodes.map((n) => n.getAttribute("aria-disabled")))]);
+const look = (p: Page) =>
+  p.evaluate(() => {
+    const style = (selector: string) =>
+      getComputedStyle(document.querySelector(selector) as Element);
+    return {
+      period: style(".hm-period").opacity,
+      select: style("[data-hm-select]").opacity,
+      zoom: style('[data-hm-zoom="trend"] .hm-v svg').cursor,
+    };
+  });
 
 for (const query of [
   "",
@@ -302,16 +316,20 @@ it("draws each block as its part arrives and mounts controls once every part is 
       ),
     ).toEqual(["revenue"]);
     await block(page, "trend").waitFor();
+    expect(await held(page)).toEqual(["true"]);
+    expect(await look(page)).toEqual({ period: "0.45", select: "0.45", zoom: "default" });
     const btn = page.locator(".hm-period-button");
     const panel = page.locator(".hm-period-panel");
-    await btn.click();
+    await btn.click({ force: true });
     expect(await panel.isHidden()).toBe(true);
     const select = region(page, "EMEA");
-    await select.click();
+    await select.click({ force: true });
     expect(await select.getAttribute("aria-checked")).toBe("false");
     releaseSlow();
     await expect.poll(() => drawn(page)).toBe(2);
     expect(await pending(page).count()).toBe(0);
+    expect(await held(page)).toEqual([null]);
+    expect(await look(page)).toEqual({ period: "1", select: "1", zoom: "crosshair" });
     await btn.click();
     await panel.waitFor({ timeout: 2000 });
     await page.locator('[data-hm-preset="last_30_days"]').click();
@@ -350,6 +368,11 @@ it("ships sized placeholders with titles before any script runs", async () => {
         ),
     );
     expect(await page.locator("main section.hm-pending h2").count()).toBe(4);
+    expect(
+      await page
+        .locator(".hm-period, [data-hm-select]")
+        .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).opacity)),
+    ).toEqual(["0.45", "0.45"]);
     expect(await page.locator("main .hm-pending .hm-kpi-label").allTextContents()).toEqual([
       "Revenue",
       "Orders",
@@ -440,7 +463,8 @@ it("ends the busy state and says so when the period engine fails to load", async
     expect(await page.getByRole("alert").textContent()).toBe(
       "This page's data didn't load. Reload the page to try again.",
     );
-    await page.locator(".hm-period-button").click();
+    expect(await held(page)).toEqual(["true"]);
+    await page.locator(".hm-period-button").click({ force: true });
     expect(await page.locator(".hm-period-panel").isHidden()).toBe(true);
   } finally {
     await page.close();

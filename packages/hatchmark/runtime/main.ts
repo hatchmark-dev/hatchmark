@@ -93,6 +93,9 @@ function patchChildren(parent: Node, next: Node): void {
 
 const BLOCK = ".hm-kpi, .hm-card";
 
+const CONTROLS =
+  ":is([data-hm-period],[data-hm-select],[data-hm-segment-filter],[data-hm-grain-filter],main .hm-seg) button";
+
 function blockKey(block: Element): string {
   const id =
     block.getAttribute("data-hm-pending") ??
@@ -617,6 +620,15 @@ async function loadParts(): Promise<void> {
   };
   const ranges = () =>
     JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
+  const held = new Set<Element>();
+  const hold = () => {
+    for (const button of document.querySelectorAll(CONTROLS))
+      if (!button.hasAttribute("aria-disabled")) {
+        button.setAttribute("aria-disabled", "true");
+        held.add(button);
+      }
+  };
+  hold();
   const arrived: unknown[] = [];
   let ready: Engine | undefined;
   let frame = 0;
@@ -636,6 +648,7 @@ async function loadParts(): Promise<void> {
       grid,
       ready.render(ready.join({ page, order: split.order }, parts).data, ranges()).blocks,
     );
+    hold();
     if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
   };
   const progressive = location.search === "";
@@ -702,6 +715,8 @@ async function loadParts(): Promise<void> {
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
   const { blocks, caption } = engine.render(joined.data, ranges());
+  for (const button of held) button.removeAttribute("aria-disabled");
+  document.querySelector("[data-hm-loading]")?.removeAttribute("data-hm-loading");
   paintGrid(grid, blocks);
   const shown = document.querySelector("[data-hm-caption]");
   if (shown) shown.textContent = caption;

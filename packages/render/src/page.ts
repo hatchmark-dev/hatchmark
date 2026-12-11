@@ -1803,7 +1803,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const main = data.report
     ? `<main class="hm-sections"${engine}>${reportSections(data, ctx, control)}</main>`
     : `<main class="hm-grid"${engine}>${renderBlocks(data.blocks, ctx)}</main>`;
-  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
+  const body = `<div class="hm-page${data.report ? " hm-report" : ""}"${options.whole ? " data-hm-loading" : ""}>${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
     data.project ? `${data.title} \u00B7 ${data.project}` : data.title,
     `${pageHead(options.assets, theme, {
