@@ -32,7 +32,11 @@ const dashboard = {
       groups: [{ label: "Acquisition", series: ["Social", "Organic search"] }],
     },
     { type: "map", id: "countries", geo: "world-countries", region: "country", value: "revenue" },
-    { type: "text", id: "note", markdown: "Revenue was {{revenue}}." },
+    {
+      type: "text",
+      id: "note",
+      markdown: "Revenue was {{revenue}}. [Docs](../by-region/).",
+    },
   ],
 };
 
@@ -114,6 +118,31 @@ beforeAll(async () => {
     const project = await writeExample({ palette: "berry" }, { orders: dashboard });
     await mkdir(path.join(project, "reports"));
     await writeFile(path.join(project, "reports", "by-region.md"), report);
+    for (const [name, first, last] of [
+      ["shape", "Before", "After"],
+      ["twins", "Orders", "Orders"],
+    ])
+      await writeFile(
+        path.join(project, "reports", `${name}.md`),
+        [
+          "---",
+          `title: Report ${name}`,
+          "---",
+          "",
+          `[${first}](../orders/)`,
+          "",
+          "---",
+          "",
+          `${fence}hatchmark`,
+          "type: kpi",
+          "id: slow",
+          "metric: revenue",
+          fence,
+          "",
+          `[${last}](../orders/)`,
+          "",
+        ].join("\n"),
+      );
     const result = await buildProject(project, site === "split" ? ["--split"] : []);
     expect(result.code, JSON.stringify(result.report)).toBe(0);
     roots.set(site, path.join(project, "dist"));
@@ -145,6 +174,8 @@ async function open(site: string, route = "orders/") {
 
 const block = (p: Page, id: string) => p.locator(`section[aria-labelledby="hm-${id}-t"]`);
 const reading = (p: Page) => p.locator(".hm-kpi-value").allTextContents();
+const drawn = (p: Page) => p.locator(".hm-kpi:not(.hm-pending) .hm-kpi-value").count();
+const pending = (p: Page) => p.locator("main [data-hm-pending][aria-busy=true]");
 const caption = (p: Page) => p.locator("[data-hm-caption]").textContent();
 const map = (p: Page) => p.locator("svg[data-hm-kind=map] path[data-hm-r][d]").first();
 const region = (p: Page, key: string) =>
@@ -258,22 +289,29 @@ for (const mode of ["403", "404", "network", "truncated"]) {
   });
 }
 
-it("joins completed parts before controls mount, including a slow part", async () => {
+it("draws each block as its part arrives and mounts controls once every part is in", async () => {
   treatment = "slow";
   completedFast = false;
   const { page, pageErrors } = await open("split");
   try {
     await expect.poll(() => completedFast).toBe(true);
+    await expect.poll(() => drawn(page)).toBe(1);
+    expect(
+      await pending(page).evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("data-hm-pending")),
+      ),
+    ).toEqual(["revenue"]);
+    await block(page, "trend").waitFor();
     const btn = page.locator(".hm-period-button");
     const panel = page.locator(".hm-period-panel");
     await btn.click();
     expect(await panel.isHidden()).toBe(true);
-    expect(await page.locator(".hm-kpi-value").count()).toBe(0);
     const select = region(page, "EMEA");
     await select.click();
     expect(await select.getAttribute("aria-checked")).toBe("false");
     releaseSlow();
-    await expect.poll(() => page.locator(".hm-kpi-value").count()).toBe(2);
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await pending(page).count()).toBe(0);
     await btn.click();
     await panel.waitFor({ timeout: 2000 });
     await page.locator('[data-hm-preset="last_30_days"]').click();
@@ -287,6 +325,180 @@ it("joins completed parts before controls mount, including a slow part", async (
     await page.close();
   }
 });
+
+it("ships sized placeholders with titles before any script runs", async () => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 1280, height: 900 },
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/split/orders/`);
+    const ids = dashboard.blocks.map((b) => b.id);
+    expect(
+      await pending(page).evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("data-hm-pending")),
+      ),
+    ).toEqual(ids);
+    expect(await page.locator("main section.hm-pending h2").allTextContents()).toEqual(
+      await page
+        .locator("main section.hm-pending[aria-labelledby]")
+        .evaluateAll((nodes) =>
+          nodes.map(
+            (n) => document.getElementById(n.getAttribute("aria-labelledby") ?? "")?.textContent,
+          ),
+        ),
+    );
+    expect(await page.locator("main section.hm-pending h2").count()).toBe(4);
+    expect(await page.locator("main .hm-pending .hm-kpi-label").allTextContents()).toEqual([
+      "Revenue",
+      "Orders",
+    ]);
+    const size = (selector: string) =>
+      page.locator(selector).evaluate((n) => {
+        const { width, height } = n.getBoundingClientRect();
+        return { width: Math.round(width), height: Math.round(height) };
+      });
+    const placeholder = await size('[data-hm-pending="trend"]');
+    treatment = "";
+    const live = await open("split");
+    try {
+      await block(live.page, "trend").waitFor();
+      const final = await live.page
+        .locator(`section[aria-labelledby="hm-trend-t"]`)
+        .evaluate((n) => {
+          const { width, height } = n.getBoundingClientRect();
+          return { width: Math.round(width), height: Math.round(height) };
+        });
+      expect(placeholder).toEqual(final);
+    } finally {
+      await live.page.close();
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+it("keeps placeholders until every part is in when the address carries a state", async () => {
+  treatment = "slow";
+  completedFast = false;
+  const { page, pageErrors } = await open("split", "orders/?region=EMEA");
+  try {
+    await expect.poll(() => completedFast).toBe(true);
+    await page.waitForFunction(() => "hatchmarkPeriods" in globalThis);
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 100))),
+    );
+    expect(await drawn(page)).toBe(0);
+    expect(await pending(page).count()).toBe(dashboard.blocks.length);
+    releaseSlow();
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await pending(page).count()).toBe(0);
+    expect(new URL(page.url()).searchParams.get("region")).toBe("EMEA");
+    expect(pageErrors).toEqual([]);
+  } finally {
+    releaseSlow();
+    await page.close();
+  }
+});
+
+it("carries the address's filters and theme through the finder while a part is loading", async () => {
+  for (const slow of [false, true]) {
+    treatment = slow ? "slow" : "";
+    completedFast = false;
+    const { page } = await open("split", "orders/?region=EMEA&theme=dark");
+    try {
+      await expect.poll(() => completedFast).toBe(true);
+      if (!slow) await expect.poll(() => drawn(page)).toBe(2);
+      await page.locator("[data-hm-find]:visible").first().click();
+      const box = page.getByRole("combobox", { name: "Find a page" });
+      await box.fill("By region");
+      await box.press("Enter");
+      await page.waitForURL(/by-region\//);
+      const query = new URL(page.url()).searchParams;
+      expect([query.get("region"), query.get("theme")], `slow=${slow}`).toEqual(["EMEA", "dark"]);
+    } finally {
+      releaseSlow();
+      await page.close();
+    }
+  }
+});
+
+it("ends the busy state and says so when the period engine fails to load", async () => {
+  treatment = "";
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.route(/hatchmark-periods[^/]*\.js$/, (route) => route.abort());
+    await page.goto(`${origin}/split/orders/`, { waitUntil: "networkidle" });
+    expect(errors.join("\n")).toContain("period engine did not load");
+    expect(await drawn(page)).toBe(0);
+    expect(await pending(page).count()).toBe(0);
+    expect(await page.getByRole("alert").textContent()).toBe(
+      "This page's data didn't load. Reload the page to try again.",
+    );
+    await page.locator(".hm-period-button").click();
+    expect(await page.locator(".hm-period-panel").isHidden()).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
+it("keeps focus on a drawn link when another block's part arrives", async () => {
+  treatment = "slow";
+  completedFast = false;
+  const { page } = await open("split");
+  try {
+    const link = page.getByRole("link", { name: "Docs" });
+    await link.waitFor();
+    await expect.poll(() => link.getAttribute("data-hm-page")).toBe("");
+    await link.focus();
+    releaseSlow();
+    await expect.poll(() => drawn(page)).toBe(2);
+    expect(await link.evaluate((el) => document.activeElement === el)).toBe(true);
+  } finally {
+    releaseSlow();
+    await page.close();
+  }
+});
+
+for (const [report, name, count] of [
+  ["shape", "After", 1],
+  ["twins", "Orders", 2],
+] as const) {
+  it(`keeps the same link focused when a late block reflows a report's page breaks (${report})`, async () => {
+    treatment = "";
+    const page = await browser.newPage();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await page.route(`**/${report}/_blocks/slow.json`, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(`${origin}/split/${report}/`, { waitUntil: "domcontentloaded" });
+      const links = page.locator("main").getByRole("link", { name, exact: true });
+      const focused = () =>
+        links.evaluateAll((nodes) => nodes.indexOf(document.activeElement as HTMLElement));
+      await expect.poll(() => links.count()).toBe(count);
+      expect(await pending(page).count()).toBe(1);
+      await links.last().focus();
+      const at = await focused();
+      expect(at).toBeGreaterThan(-1);
+      release();
+      await expect.poll(() => pending(page).count()).toBe(0);
+      expect(await focused()).toBe(at);
+    } finally {
+      release();
+      await page.close();
+    }
+  });
+}
 
 it("changes the same KPI values via live selects and keyboard crossfilter picks", async () => {
   treatment = "";

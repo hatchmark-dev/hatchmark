@@ -68,7 +68,13 @@ import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText }
 import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { inPage, type PageSelect, pageSections, reportBands } from "./report-layout.js";
-import { isRestricted, restrictedCard, restrictedKpi, restrictedStyles } from "./restricted.js";
+import {
+  isRestricted,
+  PENDING_STYLES,
+  restrictedCard,
+  restrictedKpi,
+  restrictedStyles,
+} from "./restricted.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, type SelectChoices, selectControl, selectStyles } from "./select.js";
@@ -802,7 +808,9 @@ function strip(
   const open = kpis.filter((k) => !isRestricted(k));
   const period = lone ? undefined : stripPeriod(open, ctx.data);
   const parts = kpis.map((k) =>
-    isRestricted(k) ? restrictedKpi(k) : renderKpi(k, ctx, period !== undefined),
+    isRestricted(k)
+      ? restrictedKpi(k, ctx.data.period.previous !== undefined)
+      : renderKpi(k, ctx, period !== undefined),
   );
   const fit = deltaFit(
     open,
@@ -1509,7 +1517,9 @@ function sectionItems(data: DashboardData, ctx: RenderContext) {
 function placedBands(data: DashboardData, items: readonly GridItem[]) {
   const plan = data.report?.bands;
   if (plan === undefined) return reportBands(data, items).map((band) => ({ ...band, idle: [] }));
-  const shown = new Set(data.blocks.flatMap((b) => (isRestricted(b) ? [] : [b.id])));
+  const shown = new Set(
+    data.blocks.flatMap((b) => (isRestricted(b) && b.pending !== true ? [] : [b.id])),
+  );
   const byId = new Map((data.selectFilters ?? []).map((f) => [f.id, f]));
   return plan.map((band) => {
     const own = new Set(band.blocks);
@@ -1807,7 +1817,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
       nav: options.nav !== undefined,
-    })}${options.nav ? `<style>${navStyles(theme, data.project)}</style>` : ""}`,
+    })}${options.whole ? `<style>${PENDING_STYLES}</style>` : ""}${options.nav ? `<style>${navStyles(theme, data.project)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,
     { title: data.title, site: data.project, description: data.description },

@@ -10,7 +10,11 @@ import {
   segmented,
   selectGrain,
 } from "@hatchmark/render/interact";
-import { loadEngine, type PeriodView } from "@hatchmark/render/interact/period-engine.js";
+import {
+  type Engine,
+  loadEngine,
+  type PeriodView,
+} from "@hatchmark/render/interact/period-engine.js";
 import {
   crossKey,
   currentPick,
@@ -31,21 +35,135 @@ import { mountSelect, type SelectHandle } from "./select.js";
 
 let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 
-function fillGrid(grid: HTMLElement, blocks: string): void {
+function keepBands(grid: HTMLElement, next: ParentNode): void {
   const bands = new Map(
     [...grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")].map((b) => [
       b.dataset.hmFilterBand,
       b,
     ]),
   );
-  grid.innerHTML = blocks;
-  for (const band of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
+  for (const band of next.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
     const live = bands.get(band.dataset.hmFilterBand);
     if (live) band.replaceChildren(...live.childNodes);
+  }
+}
+
+function fillGrid(grid: HTMLElement, blocks: string): void {
+  const next = document.createElement("template");
+  next.innerHTML = blocks;
+  keepBands(grid, next.content);
+  grid.replaceChildren(next.content);
+  hideIdle(grid);
+}
+
+function hideIdle(grid: HTMLElement): void {
+  for (const band of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
     const idle = new Set(band.dataset.hmIdle?.split(" "));
     for (const control of band.querySelectorAll<HTMLElement>("[data-hm-select]"))
       control.hidden = idle.has(control.dataset.hmSelect ?? "");
   }
+}
+
+function syncAttributes(node: Element, next: Element): void {
+  const kept = node === document.activeElement ? "tabindex" : undefined;
+  for (const { name } of [...node.attributes])
+    if (name !== kept && !next.hasAttribute(name)) node.removeAttribute(name);
+  for (const { namespaceURI, name, value } of next.attributes)
+    if (node.getAttribute(name) !== value) node.setAttributeNS(namespaceURI, name, value);
+}
+
+function patch(node: Node, next: Node): void {
+  if (node.isEqualNode(next)) return;
+  if (
+    node instanceof Element &&
+    next instanceof Element &&
+    node.namespaceURI === next.namespaceURI &&
+    node.localName === next.localName &&
+    node.childNodes.length === next.childNodes.length
+  ) {
+    syncAttributes(node, next);
+    patchChildren(node, next);
+  } else node.parentNode?.replaceChild(next, node);
+}
+
+function patchChildren(parent: Node, next: Node): void {
+  const fresh = [...next.childNodes];
+  for (const [i, child] of [...parent.childNodes].entries()) patch(child, fresh[i] as Node);
+}
+
+const BLOCK = ".hm-kpi, .hm-card";
+
+function blockKey(block: Element): string {
+  const id =
+    block.getAttribute("data-hm-pending") ??
+    block.getAttribute("data-hm-restricted") ??
+    /^hm-(.+)-[tp]$/.exec(block.getAttribute("aria-labelledby") ?? "")?.[1] ??
+    block.querySelector("[data-hm-chart]")?.getAttribute("data-hm-chart");
+  return id ?? block.querySelector(".hm-kpi-label, h2")?.textContent ?? block.textContent ?? "";
+}
+
+const elementKey = (el: Element) =>
+  [
+    el.localName,
+    el.id,
+    el.getAttribute("name"),
+    el.getAttribute("aria-controls"),
+    el instanceof HTMLElement && el.dataset.hmHref !== undefined
+      ? el.dataset.hmHref
+      : el.getAttribute("href"),
+    el.textContent,
+  ].join("\n");
+
+function blockIn(grid: HTMLElement, el: Element): Element | undefined {
+  const at = el.closest(BLOCK);
+  return at !== null && grid.contains(at) ? at : undefined;
+}
+
+function identity(grid: HTMLElement, el: Element): string {
+  const block = blockIn(grid, el);
+  return `${block ? blockKey(block) : ""}\n${elementKey(el)}`;
+}
+
+const peers = (grid: HTMLElement, localName: string, id: string) =>
+  [...grid.getElementsByTagName(localName)].filter((el) => identity(grid, el) === id);
+
+const sameBlocks = (grid: HTMLElement, key: string) =>
+  [...grid.querySelectorAll(BLOCK)].filter((at) => blockKey(at) === key);
+
+function paintGrid(grid: HTMLElement, blocks: string): void {
+  const focused = document.activeElement;
+  const held = focused && focused !== grid && grid.contains(focused) ? focused : undefined;
+  const id = held && identity(grid, held);
+  const nth = held && id !== undefined ? peers(grid, held.localName, id).indexOf(held) : -1;
+  const container = held && blockIn(grid, held);
+  const block = container && blockKey(container);
+  const blockNth =
+    container && block !== undefined ? sameBlocks(grid, block).indexOf(container) : -1;
+  const next = document.createElement("template");
+  next.innerHTML = blocks;
+  keepBands(grid, next.content);
+  if (grid.childNodes.length === next.content.childNodes.length) patchChildren(grid, next.content);
+  else grid.replaceChildren(next.content);
+  hideIdle(grid);
+  if (held === undefined || id === undefined || held.isConnected) return;
+  const twin = peers(grid, held.localName, id)[nth];
+  const target =
+    twin ?? (block === undefined ? undefined : sameBlocks(grid, block)[blockNth]) ?? grid;
+  if (!(target instanceof HTMLElement || target instanceof SVGElement)) return;
+  if (target !== twin && !target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+
+function stall(): void {
+  const grid = document.querySelector<HTMLElement>("main");
+  const waiting = grid?.querySelectorAll("[data-hm-pending][aria-busy]") ?? [];
+  if (!grid || waiting.length === 0) return;
+  for (const block of waiting) block.removeAttribute("aria-busy");
+  const note = document.createElement("p");
+  note.className = "hm-load-failed";
+  note.setAttribute("role", "alert");
+  note.textContent = "This page's data didn't load. Reload the page to try again.";
+  grid.before(note);
 }
 
 function redraw(view: PeriodView): void {
@@ -135,8 +253,6 @@ function start(): void {
   readMetrics(params);
   addEventListener("popstate", followMetrics);
   mount(document);
-  mountNav(document);
-  mountFind(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
   }
@@ -499,16 +615,55 @@ async function loadParts(): Promise<void> {
     ...(periods?.textContent ? { periods: JSON.parse(periods.textContent) } : {}),
     ...(segments?.textContent ? { segments: readSegments(JSON.parse(segments.textContent)) } : {}),
   };
-  const fetched = Promise.all(
-    split.parts.map((part) =>
-      fetch(part.href)
-        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
-        .catch(() => undefined),
-    ),
+  const ranges = () =>
+    JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
+  const arrived: unknown[] = [];
+  let ready: Engine | undefined;
+  let frame = 0;
+  const paint = () => {
+    frame = 0;
+    const parts = arrived.filter((part) => part !== undefined);
+    if (ready === undefined || parts.length === 0) return;
+    const blocks = new Set(
+      split.parts.flatMap((part, i) => (arrived[i] === undefined ? [] : [part.block])),
+    );
+    ready.restrict(
+      split.stubs.flatMap((stub) => (blocks.has(stub.id) ? [] : [{ ...stub, pending: true }])),
+      split.order.blocks,
+    );
+    const scrolled = window.scrollY;
+    paintGrid(
+      grid,
+      ready.render(ready.join({ page, order: split.order }, parts).data, ranges()).blocks,
+    );
+    if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
+  };
+  const progressive = location.search === "";
+  const schedule = () => {
+    if (progressive && frame === 0) frame = requestAnimationFrame(paint);
+  };
+  const loading = loadEngine(split.engine, split.geo);
+  const request = (part: SplitPage["parts"][number], i: number) =>
+    fetch(part.href, part.pick === undefined ? {} : { priority: "low" })
+      .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+      .catch(() => undefined)
+      .then((body) => {
+        if (body !== undefined && part.pick === undefined) {
+          arrived[i] = body;
+          schedule();
+        }
+        return body;
+      });
+  const blocksFirst = split.parts.map((part, i) =>
+    part.pick === undefined ? request(part, i) : undefined,
   );
-  const engine = await loadEngine(split.engine, split.geo);
+  const fetched = Promise.all(split.parts.map((part, i) => blocksFirst[i] ?? request(part, i)));
+  const engine = await loading;
   engine.look(split.palette);
+  ready = engine;
+  schedule();
   const loaded = await fetched;
+  cancelAnimationFrame(frame);
   const failed = (pick: boolean) =>
     split.parts.filter((part, i) => loaded[i] === undefined && (part.pick !== undefined) === pick);
   const refused = new Set(failed(false).map((part) => part.block));
@@ -546,17 +701,17 @@ async function loadParts(): Promise<void> {
   }
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
-  const ranges = JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
-  const { blocks, caption } = engine.render(joined.data, ranges);
-  fillGrid(grid, blocks);
+  const { blocks, caption } = engine.render(joined.data, ranges());
+  paintGrid(grid, blocks);
   const shown = document.querySelector("[data-hm-caption]");
   if (shown) shown.textContent = caption;
 }
 
 window.hatchmark = { mount, release, refresh };
-void loadParts()
-  .catch((error: unknown) => console.error(error))
-  .then(() => {
-    start();
-    linkPages();
-  });
+mountNav(document);
+mountFind(document);
+linkPages();
+void loadParts().then(start, (error: unknown) => {
+  console.error(error);
+  stall();
+});

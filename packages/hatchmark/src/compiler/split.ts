@@ -629,9 +629,19 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
       span: b.span,
       ...(b.height === undefined ? {} : { height: b.height }),
       metrics: (reach.shown.get(b.id) ?? []).map(label),
+      ...(b.type === "kpi" && b.sparkline !== undefined ? { sparkline: true as const } : {}),
     };
   });
   return { shell: { page: shell, order: { blocks, queries } }, parts, stubs };
+}
+
+/** The shell's dashboard with every block drawn as a placeholder of its size until its part loads. */
+export function pendingDashboard(split: SplitPage): DashboardData {
+  const blocks: (BlockData | RestrictedBlock)[] = split.stubs.map((stub) => ({
+    ...stub,
+    pending: true,
+  }));
+  return { ...split.shell.page.data, blocks: blocks as BlockData[] };
 }
 
 function shownKeys(page: PageData, block: string): Set<string> {
