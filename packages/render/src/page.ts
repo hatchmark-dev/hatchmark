@@ -69,6 +69,7 @@ import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { inPage, type PageSelect, pageSections, reportBands } from "./report-layout.js";
 import {
+  holdButtons,
   isRestricted,
   PENDING_STYLES,
   restrictedCard,
@@ -1732,10 +1733,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const geo = Object.keys(options.geographies ?? {}).flatMap(
     (id) => options.assets.geo?.[id as GeographyId] ?? [],
   );
-  const held = (html: string) =>
-    options.whole
-      ? html.replace(/<button(?![^>]*aria-disabled)/g, '<button aria-disabled="true" data-hm-held')
-      : html;
+  const held = (html: string) => (options.whole ? holdButtons(html) : html);
   const controls = [
     data.periodFilter
       ? periodControl(

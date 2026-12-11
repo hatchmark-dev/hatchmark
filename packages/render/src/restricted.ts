@@ -80,6 +80,13 @@ export function restrictedCard(block: RestrictedBlock, ctx: RenderContext, span:
 /** Styles for blocks drawn as placeholders while their data loads. */
 export const PENDING_STYLES = `.hm-pending-bar{display:inline-block;vertical-align:middle;width:60%;height:.75em;border-radius:4px;background:var(--hm-border)}br+.hm-pending-bar{width:40%}.hm-pending .hm-kpi-value{flex:1}.hm-pending .hm-restricted-box{border:0}.hm-pending .hm-spark{border-radius:4px;background:var(--hm-card-alt)}@media (prefers-reduced-motion:no-preference){.hm-pending[aria-busy] :is(.hm-pending-bar,.hm-spark,.hm-restricted-box){animation:hm-pending 1.6s infinite}}@keyframes hm-pending{50%{opacity:.5}}.hm-load-failed{margin:0;font-size:13px;line-height:18px;color:var(--hm-text-muted)}@media screen{[data-hm-loading] :is([data-hm-period],[data-hm-select],[data-hm-segment-filter],[data-hm-grain-filter],main .hm-seg){opacity:.45}[data-hm-loading] :is([data-hm-period],[data-hm-select],[data-hm-segment-filter],[data-hm-grain-filter],main .hm-seg) button,[data-hm-loading] [data-hm-zoom] .hm-v svg{cursor:default}}`;
 
+export const holdButtons = (html: string): string =>
+  html.replace(/<button((?:\s+[\w-]+(?:="[^"]*")?)*)/g, (tag, attributes: string) =>
+    /\saria-disabled(?=[\s=]|$)/.test(attributes.replace(/="[^"]*"/g, ""))
+      ? tag
+      : `<button aria-disabled="true" data-hm-held${attributes}`,
+  );
+
 export function restrictedStyles(theme: Theme, edges: Edges = PAGE_EDGES): string {
   return [
     `.hm-restricted-head{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--hm-text)}`,

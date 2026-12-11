@@ -1,4 +1,5 @@
 import { cssPaint, DEFAULT_THEME, renderBlocks } from "@hatchmark/render/index.js";
+import { holdButtons } from "@hatchmark/render/restricted.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 
@@ -103,5 +104,26 @@ describe("pending tiles", () => {
       expect(min("hm-restricted-h")).toBe(DEFAULT_THEME.height[preset].desktop.chart);
       expect(min("hm-restricted-phone-h")).toBe(DEFAULT_THEME.height[preset].phone.chart);
     }
+  });
+});
+
+describe("held controls", () => {
+  it("marks every button by its real attributes, not by text inside attribute values", () => {
+    const markup = [
+      '<button type="button" role="radio" aria-checked="true" data-hm-all>All</button>',
+      '<button type="button" role="radio" data-hm-option="aria-disabled">aria-disabled</button>',
+      '<button type="button" aria-label="aria-disabled=&quot;true&quot;">x</button>',
+      '<button type="button" aria-disabled="false">kept</button>',
+      "<button>bare</button>",
+    ].join("");
+    expect(holdButtons(markup)).toBe(
+      [
+        '<button aria-disabled="true" data-hm-held type="button" role="radio" aria-checked="true" data-hm-all>All</button>',
+        '<button aria-disabled="true" data-hm-held type="button" role="radio" data-hm-option="aria-disabled">aria-disabled</button>',
+        '<button aria-disabled="true" data-hm-held type="button" aria-label="aria-disabled=&quot;true&quot;">x</button>',
+        '<button type="button" aria-disabled="false">kept</button>',
+        '<button aria-disabled="true" data-hm-held>bare</button>',
+      ].join(""),
+    );
   });
 });
