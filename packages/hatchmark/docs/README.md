@@ -52,6 +52,7 @@ Every field and option, complete.
 - [cli.md](reference/cli.md): every command and option.
 - [build.md](reference/build.md): `hatchmark build` and the pages it writes.
 - [render.md](reference/render.md): a dashboard or a block as a PNG, or a PDF report.
+- [api.md](reference/api.md): the read-only JSON API `hatchmark serve` answers beside the pages.
 - [embed.md](reference/embed.md): the chart elements, React components and server rendering.
 - [diagnostics.md](reference/diagnostics.md): the diagnostic format. `hatchmark explain <code>` explains one code.
 - [suggest.md](reference/suggest.md): what `hatchmark suggest` sends.

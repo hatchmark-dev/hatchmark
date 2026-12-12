@@ -178,7 +178,8 @@ The diagnostics setup runs into most often (`hatchmark docs diagnostics` has the
 
 - `HM0004` from `init`: the directory already has files `init` would write. Use another directory,
   or reuse the project if it has a `hatchmark.yaml`.
-- `HM2010`: a source's `path` points at no file. Paths are relative to `hatchmark.yaml`.
+- `HM2010`: a source's `path` points at no file, or at a folder or pipe. Paths are relative to
+  `hatchmark.yaml`.
 - `HM2018` or `HM2015`: a metric names a column the data does not have, or the data cannot be
   read. Compare with `hatchmark data describe <source> --json`.
 - `HM2040`: the variable a database source names in `env` is not set. Ask the user to set it.
